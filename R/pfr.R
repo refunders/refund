@@ -253,8 +253,14 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   # Process mgcv-type terms
   where.mgcv <- c(where.par, where.s, where.te, where.t2)
   if (length(where.mgcv)) {
-    if ("data" %in% names(call))
-      frmlenv <- list2env(eval(call$data, envir = frmlenv), frmlenv)
+    if (!is.null(evalenv)) {
+      data_list <- if (is.environment(evalenv)) {
+        as.list(evalenv, all.names = TRUE)
+      } else {
+        evalenv
+      }
+      frmlenv <- list2env(data_list, envir = new.env(parent = frmlenv))
+    }
     lapply(terms[where.mgcv], function(x) {
       nms <- if (!is.null(names(x))) {
         all.vars(x[names(x) == ""])
@@ -272,8 +278,8 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   # Finalize call to fitter
   newfrml <- formula(paste(newfrml, paste(newtrmstrings, collapse="+")))
   environment(newfrml) <- newfrmlenv
-  pfrdata <- list2df(as.list(newfrmlenv))
-  datameans <- sapply(as.list(newfrmlenv), function(x){
+  pfrdata <- list2df(as.list(newfrmlenv, all.names = TRUE))
+  datameans <- sapply(as.list(newfrmlenv, all.names = TRUE), function(x){
     if (is.numeric(x) | is.logical(x)) {
       mean(x)
     }else if (is.factor(x)){

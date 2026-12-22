@@ -129,7 +129,7 @@ fgam <- function(formula,fitter=NA,tensortype=c('te','t2'),...){
   newfrml <- paste(responsename, "~", sep = "")
   newfrmlenv <- new.env()
   evalenv <- if ("data" %in% names(call))
-    eval(call$data)
+    eval.parent(call$data)
   else NULL
   nobs <- length(eval(responsename, envir = evalenv, enclos = frmlenv))
 
@@ -175,8 +175,14 @@ fgam <- function(formula,fitter=NA,tensortype=c('te','t2'),...){
 
   where.notf <- c(where.par,where.s,where.te,where.t2)
   if (length(where.notf)) {
-    if ("data" %in% names(call))
-      frmlenv <- list2env(eval(call$data), frmlenv)
+    if (!is.null(evalenv)) {
+      data_list <- if (is.environment(evalenv)) {
+        as.list(evalenv, all.names = TRUE)
+      } else {
+        evalenv
+      }
+      frmlenv <- list2env(data_list, envir = new.env(parent = frmlenv))
+    }
     lapply(terms[where.notf], function(x) {
       nms <- if (!is.null(names(x))) {
         all.vars(x[names(x) == ""])
@@ -193,8 +199,8 @@ fgam <- function(formula,fitter=NA,tensortype=c('te','t2'),...){
 
   newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
   environment(newfrml) <- newfrmlenv
-  fgamdata <- list2df(as.list(newfrmlenv))
-  datameans <- sapply(as.list(newfrmlenv), function(x){
+  fgamdata <- list2df(as.list(newfrmlenv, all.names = TRUE))
+  datameans <- sapply(as.list(newfrmlenv, all.names = TRUE), function(x){
     if (is.numeric(x) | is.logical(x)) {
       mean(x)
     }else if (is.factor(x)){
