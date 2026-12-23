@@ -110,36 +110,56 @@
 #'
 #' par(mfrow=c(1,1))
 #' ylm <- range(est1$value)*1.35
-#' plot(value ~ X.argvals, type="l", data=est1, ylim=ylm)
-#' lines(value ~ X.argvals, col=2, data=est2)
-#' lines(value ~ X.argvals, col=3, data=est3)
+#' plot(value ~ NIR.argvals, type="l", data=est1, ylim=ylm)
+#' lines(value ~ NIR.argvals, col=2, data=est2)
+#' lines(value ~ NIR.argvals, col=3, data=est3)
 #'
 #' @seealso \code{{lf}}, \code{{smooth.construct.fpc.smooth.spec}}
 #' @importFrom methods is
 #' @export
 
-fpc <- function(X, argvals=NULL,
-                method=c("svd", "fpca.sc", "fpca.face", "fpca.ssvd"),
-                ncomp=NULL, pve=0.99, penalize=(method=="svd"),
-                bs="ps", k=40, ...) {
+fpc <- function(
+  X,
+  argvals = NULL,
+  method = c("svd", "fpca.sc", "fpca.face", "fpca.ssvd"),
+  ncomp = NULL,
+  pve = 0.99,
+  penalize = (method == "svd"),
+  bs = "ps",
+  k = 40,
+  ...
+) {
   method <- match.arg(method)
+  # Get the covariate's name before X is modified below
+  xname <- deparse1(substitute(X))
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
     if (is.null(argvals))
-      argvals <- seq(X$basis$rangeval[1], X$basis$rangeval[2],
-                                length = length(X$fdnames[[1]]))
+      argvals <- seq(
+        X$basis$rangeval[1],
+        X$basis$rangeval[2],
+        length = length(X$fdnames[[1]])
+      )
     X <- t(eval.fd(argvals, X))
-  } else if (is.null(argvals))
-    argvals <- seq(0, 1, l = ncol(X))
+  } else if (is.null(argvals)) argvals <- seq(0, 1, l = ncol(X))
 
-  if("xt" %in% names(list(...)))
-    stop("fpc() does not accept an xt-argument.")
-  xt <- call("list", X=substitute(X), method=method, npc=ncomp, pve=pve,
-             penalize=penalize, bs=bs)
-  lf (X=X, argvals=argvals, bs="fpc", k=k, xt=xt, ...)
+  if ("xt" %in% names(list(...))) stop("fpc() does not accept an xt-argument.")
+  xt <- call(
+    "list",
+    X = substitute(X),
+    method = method,
+    npc = ncomp,
+    pve = pve,
+    penalize = penalize,
+    bs = bs
+  )
+  term <- lf(X = X, argvals = argvals, bs = "fpc", k = k, xt = xt, ...)
+  # Before terms were named after their covariate, fpc() could be combined with
+  # lf() or af() terms for the same covariate. A separate prefix keeps this
+  # possible: those terms can use other data under the name "L.<covariate>".
+  rename_lf_term(term, xname, LX_prefix = "L_fpc.")
 }
-
 
 
 #' Basis constructor for FPC terms
@@ -189,7 +209,9 @@ fpc <- function(X, argvals=NULL,
 smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   xt <- object$xt
   if (is.null(xt$npc) & is.null(xt$pve))
-    stop("Need either the number of PC's or the PVE used to determine this number")
+    stop(
+      "Need either the number of PC's or the PVE used to determine this number"
+    )
   if (is.null(xt$X)) stop("X matrix must be supplied as part of xt")
   if (is.null(xt$bs)) xt$bs <- "ps"
 
@@ -199,30 +221,37 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   class(obj) <- sub("fpc", xt$bs, class(obj))
   obj$xt <- obj$xt[!(names(obj$xt) %in% c("bs", "X", "npc", "pve"))]
   obj$sp <- 0
-  sm <- mgcv::smooth.construct(obj, data=data[obj$term], knots=NULL)
+  sm <- mgcv::smooth.construct(obj, data = data[obj$term], knots = NULL)
 
   # Create PC Basis: need X, B, and V.A
   XB <- xt$X %*% sm$X
-  res <- switch(xt$method,
-                svd = {
-                  XB.svd <- svd(XB)
-                  pve <- XB.svd$d/sum(XB.svd$d)
-                  npc <- ifelse(is.null(xt$npc),
-                                min(which(cumsum(pve) > xt$pve)),
-                                #min(which(cumsum(XB.svd$d) > xt$pve * sum(XB.svd$d))),
-                                xt$npc)
-                  list(V.A = XB.svd$v[,1:npc], pve=pve[1:npc])
-                }, fpca.sc = {
-                  fp <- fpca.sc(XB, npc=xt$npc, pve=xt$pve)
-                  list(V.A=fp$efunctions, pve=cumsum(fp$evalues)/sum(fp$evalues))
-                }, fpca.face = {
-                  if (!is.null(xt$npc)) xt$pve <- 1
-                  fp <- fpca.face(XB, npc=xt$npc, pve=xt$pve)
-                  list(V.A=fp$efunctions, pve=cumsum(fp$evalues)/sum(fp$evalues))
-                }, fpca.ssvd = {
-                  fp <- fpca.ssvd(XB, npc=ifelse(is.null(xt$npc), NA, xt$npc))
-                  list(V.A=fp$efunctions, pve=cumsum(fp$evalues)/sum(fp$evalues))
-                })
+  res <- switch(
+    xt$method,
+    svd = {
+      XB.svd <- svd(XB)
+      pve <- XB.svd$d / sum(XB.svd$d)
+      npc <- ifelse(
+        is.null(xt$npc),
+        min(which(cumsum(pve) > xt$pve)),
+        #min(which(cumsum(XB.svd$d) > xt$pve * sum(XB.svd$d))),
+        xt$npc
+      )
+      list(V.A = XB.svd$v[, 1:npc], pve = pve[1:npc])
+    },
+    fpca.sc = {
+      fp <- fpca.sc(XB, npc = xt$npc, pve = xt$pve)
+      list(V.A = fp$efunctions, pve = cumsum(fp$evalues) / sum(fp$evalues))
+    },
+    fpca.face = {
+      if (!is.null(xt$npc)) xt$pve <- 1
+      fp <- fpca.face(XB, npc = xt$npc, pve = xt$pve)
+      list(V.A = fp$efunctions, pve = cumsum(fp$evalues) / sum(fp$evalues))
+    },
+    fpca.ssvd = {
+      fp <- fpca.ssvd(XB, npc = ifelse(is.null(xt$npc), NA, xt$npc))
+      list(V.A = fp$efunctions, pve = cumsum(fp$evalues) / sum(fp$evalues))
+    }
+  )
   V.A <- res$V.A
   npc <- ncol(V.A)
 
@@ -239,10 +268,10 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   # Other stuff... need to check these
   object$null.space.dim <- npc - qr(object$S[[1]])$rank
   object$rank <- npc - object$null.space.dim
-  object$df   <- npc #need this for gamm
-  object$sm   <- sm
-  object$V.A  <- V.A
-  object$pve  <- res$pve
+  object$df <- npc #need this for gamm
+  object$sm <- sm
+  object$V.A <- V.A
+  object$pve <- res$pve
   class(object) <- "fpc.smooth"
   object
 }
@@ -261,6 +290,3 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
 Predict.matrix.fpc.smooth <- function(object, data) {
   mgcv::Predict.matrix(object$sm, data) %*% object$V.A
 }
-
-
-

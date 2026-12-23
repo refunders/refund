@@ -196,6 +196,20 @@ test_that("peer() does not change an af() term of the same covariate", {
     unname(fit_same$pfr$ft[[1]]$L)
   )
   expect_equal(fitted(fit_same), fitted(fit_copy), tolerance = 1e-6)
+
+  # the same holds for predictions
+  new <- list(X = dat$X[1:7, ] + 0.01)
+  new_copy <- list(X = new$X, X_copy = new$X)
+  expect_equal(
+    as.numeric(predict(fit_same, newdata = new, PredOutOfRange = TRUE)),
+    as.numeric(predict(fit_copy, newdata = new_copy, PredOutOfRange = TRUE)),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    as.numeric(predict(fit_same, newdata = list(X = dat$X))),
+    as.numeric(fitted(fit_same)),
+    tolerance = 1e-6
+  )
 })
 
 test_that("peer() accepts expressions as functional covariate", {
