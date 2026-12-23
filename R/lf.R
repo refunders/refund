@@ -21,9 +21,12 @@
 #'   \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
 #'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object.)
 #' @param xind same as argvals. It will not be supported in the next version of refund.
-#' @param integration method used for numerical integration. Defaults to \code{"simpson"}'s rule
-#'   for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-#'   \code{"trapezoidal"} or \code{"riemann"}.
+#' @param integration Numerical integration method. The default \code{"simpson"}
+#'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+#'   on the last three intervals for even grid sizes of at least four.
+#'   Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+#'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
+#'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
 #' @param L an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 #'   integration over \code{t}. If present, overrides \code{integration}.
 #' @param presmooth string indicating the method to be used for preprocessing functional predictor prior
@@ -92,7 +95,7 @@ lf <- function(
   X,
   argvals = NULL,
   xind = NULL,
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   presmooth = NULL,
   presmooth.opts = NULL,
@@ -136,7 +139,7 @@ lf <- function(
 
   n = nrow(X)
   nt = ncol(X)
-  integration <- match.arg(integration)
+  integration <- match_pfr_integration(integration)
 
   tindname <- paste(deparse(substitute(X)), ".tmat", sep = "")
   LXname <- paste("L.", deparse(substitute(X)), sep = "")
@@ -165,32 +168,7 @@ lf <- function(
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == nt)
   } else {
-    L <- switch(
-      integration,
-      simpson = {
-        ((xind[, nt] - xind[, 1]) / nt) /
-          3 *
-          matrix(
-            c(1, rep(c(4, 2), length = nt - 2), 1),
-            nrow = n,
-            ncol = nt,
-            byrow = T
-          )
-      },
-      trapezoidal = {
-        diffs <- t(apply(xind, 1, diff))
-        0.5 *
-          cbind(
-            diffs[, 1],
-            t(apply(diffs, 1, filter, filter = c(1, 1)))[, -(nt - 1)],
-            diffs[, (nt - 1)]
-          )
-      },
-      riemann = {
-        diffs <- t(apply(xind, 1, diff))
-        cbind(rep(mean(diffs), n), diffs)
-      }
-    )
+    L <- compute_integration_weights(xind, integration)
   }
   LX <- L * X
   data <- list(xind, LX)
@@ -217,4 +195,12 @@ lf <- function(
     res$prep.func <- prep.func
   }
   return(res)
+}
+
+# Preserve previously unambiguous abbreviations such as "s" and "simp".
+match_pfr_integration <- function(integration) {
+  choices <- c("simpson", "trapezoidal", "riemann")
+  if (identical(integration, c(choices, "simpson_legacy"))) return("simpson")
+  if (identical(integration, "simpson_legacy")) return(integration)
+  match.arg(integration, choices)
 }

@@ -14,9 +14,12 @@
 #' @param basistype defaults to \code{"te"}, i.e. a tensor product spline to represent \eqn{F(x,t)} Alternatively,
 #' use \code{"s"} for bivariate basis functions (see \code{{s}}) or \code{"t2"} for an alternative
 #' parameterization of tensor product splines (see \code{{t2}})
-#' @param integration method used for numerical integration. Defaults to \code{"simpson"}'s rule for
-#' calculating entries in \code{L}. Alternatively and for non-equidistant grids, \code{"trapezoidal"}
-#' or \code{"riemann"}. \code{"riemann"} integration is always used if \code{L} is specified
+#' @param integration Numerical integration method. The default \code{"simpson"}
+#'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+#'   on the last three intervals for even grid sizes of at least four.
+#'   Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+#'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
+#'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
 #' @param splinepars optional arguments specifying options for representing and penalizing the
 #' function \eqn{F(x,t)}. Defaults to a cubic tensor product B-spline with marginal second-order
 #' difference penalties, i.e. \code{list(bs="ps", m=list(c(2, 2), c(2, 2))}, see \code{{te}} or
@@ -64,7 +67,7 @@ af_old <- function(
   argvals = seq(0, 1, l = ncol(X)),
   xind = NULL,
   basistype = c("te", "t2", "s"),
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   splinepars = list(
     bs = "ps",
@@ -87,7 +90,7 @@ af_old <- function(
   n = nrow(X)
   nt = ncol(X)
   basistype <- match.arg(basistype)
-  integration <- match.arg(integration)
+  integration <- match_pfr_integration(integration)
   if (is.null(splinepars$bs)) splinepars$bs <- 'ps'
   if (is.null(splinepars$k))
     splinepars$k <- c(
@@ -150,32 +153,7 @@ af_old <- function(
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == nt)
   } else {
-    L <- switch(
-      integration,
-      simpson = {
-        ((xind[, nt] - xind[, 1]) / nt) /
-          3 *
-          matrix(
-            c(1, rep(c(4, 2), length = nt - 2), 1),
-            nrow = n,
-            ncol = nt,
-            byrow = T
-          )
-      },
-      trapezoidal = {
-        diffs <- t(apply(xind, 1, diff))
-        0.5 *
-          cbind(
-            diffs[, 1],
-            t(apply(diffs, 1, filter, filter = c(1, 1)))[, -(nt - 1)],
-            diffs[, (nt - 1)]
-          )
-      },
-      riemann = {
-        diffs <- t(apply(xind, 1, diff))
-        cbind(rep(mean(diffs), n), diffs)
-      }
-    )
+    L <- compute_integration_weights(xind, integration)
   }
 
   data <- list(X, xind, L)

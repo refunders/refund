@@ -2,7 +2,7 @@
 % Please edit documentation in R/pffr-utilities.R
 \name{compute_integration_weights}
 \alias{compute_integration_weights}
-\title{Compute integration weights for ff/sff terms}
+\title{Compute integration weights for functional regression terms}
 \usage{
 compute_integration_weights(xind, integration = "simpson")
 }
@@ -18,7 +18,7 @@ Matrix of integration weights (n x nxgrid).
 }
 \description{
 Computes numerical integration weights using Simpson's rule, trapezoidal
-rule, or Riemann sums. Used by [ff()] and [sff()] for constructing
+rule, or Riemann sums. Used by [ff()], [sff()], [lf()], [af()] and related
 functional regression terms.
 }
 \details{
