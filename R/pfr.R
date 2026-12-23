@@ -148,15 +148,17 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
     return(fit)
   }
 
-  call <- match.call()
-  dots <- list(...)
+  dots <- eval_fitter_args(
+    as.list(match.call(expand.dots = FALSE)$...),
+    parent.frame()
+  )
   if (length(dots)) {
     validDots <- if (!is.na(fitter) && fitter == "gamm4") {
       c(names(formals(gamm4)), names(formals(lmer)))
     } else {
       c(names(formals(gam)), names(formals(gam.fit3)))
     }
-    notUsed <- names(dots)[!(names(dots) %in% validDots)]
+    notUsed <- setdiff(names(dots), c(validDots, ""))
     if (length(notUsed))
       warning(
         "Arguments <",
@@ -206,27 +208,25 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
   # Set up new formula and response
   responsename <- attr(tf, "variables")[2][[1]]
   newfrml <- paste(responsename, "~", sep = "")
-  newfrmlenv <- new.env()
-  evalenv <- if ("data" %in% names(call)) eval.parent(call$data) else NULL
-  nobs <- length(eval(responsename, envir = evalenv, enclos = frmlenv))
+  evalenv <- make_var_env(dots[["data"]], frmlenv)
+  where.mgcv <- c(where.par, where.s, where.te, where.t2)
+  fitenv <- make_fit_env(terms[where.mgcv], evalenv)
+  newfrmlenv <- new.env(parent = fitenv)
+  nobs <- length(eval(responsename, envir = evalenv))
 
   if (missing(fitter) || is.na(fitter)) {
     fitter <- ifelse(nobs > 1e+05, "bam", "gam")
   }
 
   fitter <- as.symbol(fitter)
-  if (
-    as.character(fitter) == "bam" &&
-      !("chunk.size" %in%
-        names(call))
-  ) {
-    call$chunk.size <- max(nobs / 5, 10000)
+  if (as.character(fitter) == "bam" && !("chunk.size" %in% names(dots))) {
+    dots$chunk.size <- max(nobs / 5, 10000)
   }
   if (as.character(fitter) == "gamm4") stopifnot(length(where.te) < 1)
 
   assign(
     x = deparse(responsename),
-    value = as.vector(t(eval(responsename, envir = evalenv, enclos = frmlenv))),
+    value = as.vector(t(eval(responsename, envir = evalenv))),
     envir = newfrmlenv
   )
 
@@ -246,7 +246,7 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
   )
   if (length(where.refund)) {
     fterms <- lapply(terms[where.refund], function(x) {
-      eval(x, envir = evalenv, enclos = frmlenv)
+      eval(x, envir = evalenv)
     })
     newtrmstrings[where.refund] <- sapply(fterms, function(x) {
       safeDeparse(x$call)
@@ -256,48 +256,20 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
         assign(x = nm, value = x$data[[nm]], envir = newfrmlenv)
         invisible(NULL)
       })
-      # allow for unevaluated variable names in xt arguments:
-      if ("xt" %in% names(x$call)) {
-        xtvars <- all.vars(x$call$xt)
-        if (length(xtvars)) {
-          sapply(xtvars, function(xtvar) {
-            xtvarval <- eval(as.name(xtvar), envir = evalenv, enclos = frmlenv)
-            #assign into parent of newfrmlenv because these are not
-            #necessarily covariates so list2df(newfrmlenv) below would fail
-            assign(x = xtvar, value = xtvarval, envir = parent.env(newfrmlenv))
-            invisible(NULL)
-          })
-        }
-      }
       invisible(NULL)
     })
     fterms <- lapply(fterms, function(x) x[names(x) != "data"])
   } else fterms <- NULL
 
   # Process mgcv-type terms
-  where.mgcv <- c(where.par, where.s, where.te, where.t2)
-  if (length(where.mgcv)) {
-    if ("data" %in% names(call))
-      frmlenv <- list2env(eval(call$data, envir = frmlenv), frmlenv)
-    lapply(terms[where.mgcv], function(x) {
-      nms <- if (!is.null(names(x))) {
-        all.vars(x[names(x) == ""])
-      } else all.vars(x)
-      sapply(nms, function(nm) {
-        stopifnot(length(get(nm, envir = frmlenv)) == nobs)
-        assign(x = nm, value = get(nm, envir = frmlenv), envir = newfrmlenv)
-        invisible(NULL)
-      })
-      invisible(NULL)
-    })
-  }
+  assign_covariates(terms[where.mgcv], evalenv, nobs, newfrmlenv)
 
   # Finalize call to fitter
   newfrml <- formula(paste(newfrml, paste(newtrmstrings, collapse = "+")))
   environment(newfrml) <- newfrmlenv
-  pfrdata <- list2df(as.list(newfrmlenv))
+  pfrdata <- list2df(as.list(newfrmlenv, all.names = TRUE))
   datameans <- sapply(
-    as.list(newfrmlenv),
+    as.list(newfrmlenv, all.names = TRUE),
     function(x) {
       if (is.numeric(x) | is.logical(x)) {
         mean(x)
@@ -307,15 +279,22 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
     },
     simplify = FALSE
   )
-  newcall <- expand.call(pfr, call)
-  newcall$fitter <- newcall$bs.int <- newcall$bs.yindex <- NULL
-  newcall$formula <- newfrml
-  newcall$data <- quote(pfrdata)
-  newcall$method <- method
-  newcall[[1]] <- fitter
+  newcall <- as.call(c(
+    list(fitter, formula = newfrml, data = quote(pfrdata), method = method),
+    dots[!(names(dots) %in% c("data", "bs.int", "bs.yindex"))]
+  ))
 
   # Evaluate call
-  res <- eval(newcall)
+  callenv <- new.env(parent = fitenv)
+  callenv$bam <- bam # called by gam() if discrete = TRUE
+  callenv[[as.character(fitter)]] <- get(
+    as.character(fitter),
+    mode = "function"
+  )
+  callenv$pfrdata <- if (as.character(fitter) %in% c("gamm4", "gamm")) {
+    add_unused_variables(pfrdata, dots[["data"]])
+  } else pfrdata
+  res <- eval(newcall, callenv)
 
   # Post-process fit
   res.smooth <- if (as.character(fitter) %in% c("gamm4", "gamm")) {
