@@ -92,7 +92,7 @@ predict.pfr <- function(
       if (length(trms) != 0) {
         for (trm in trms) {
           is.af <- object$pfr$termtype[trm] == "af"
-          is.lf <- object$pfr$termtype[trm] == "lf"
+          is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer")
           if (is.af) {
             af <- object$pfr$ft[[grep(
               paste(cov, "[,\\)]", sep = ""),
@@ -213,6 +213,16 @@ predict.pfr <- function(
                 'does not have same observation times as original data',
                 sep = ''
               ))
+            }
+            if (object$pfr$termtype[trm] == "peer") {
+              # L and tmat below are those of the first curve
+              tmat.fit <- as.matrix(object$model[[lf$tindname]])
+              if (any(tmat.fit != tmat.fit[rep(1, nrow(tmat.fit)), ])) {
+                stop(
+                  "Prediction for new data is not implemented for peer() ",
+                  "terms with subject-specific argvals."
+                )
+              }
             }
             L <- matrix(lf$L[1, ], nobs, J, byrow = T)
             tmat <- matrix(lf$xind, nobs, J, byrow = TRUE)
