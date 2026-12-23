@@ -117,7 +117,7 @@ Kundu, M. G., Harezlak, J., and Randolph, T. W. (2012). Longitudinal
 functional models with structured penalties (arXiv:1211.4763 [stat.AP]).
 }
 \seealso{
-\code{{pfr}}, \code{{.smooth.spec}}
+\code{{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
 }
 \author{
 Jonathan Gellar \email{JGellar@mathematica-mpr.com} and

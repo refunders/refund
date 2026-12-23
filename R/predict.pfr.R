@@ -48,10 +48,16 @@
 #' #abline(a=0,b=1)
 #' @importFrom mgcv predict.gam
 #' @importFrom splines spline.des
-predict.pfr <- function (object, newdata, type = "response", se.fit = FALSE,
-                          terms = NULL, PredOutOfRange = FALSE, ...) {
-
-  if (!("pfr"%in% class(object))) {
+predict.pfr <- function(
+  object,
+  newdata,
+  type = "response",
+  se.fit = FALSE,
+  terms = NULL,
+  PredOutOfRange = FALSE,
+  ...
+) {
+  if (!("pfr" %in% class(object))) {
     # Call predict.pfr_old()
     call <- sys.call()
     call[[1]] <- as.symbol("predict.pfr_old")
@@ -64,74 +70,116 @@ predict.pfr <- function (object, newdata, type = "response", se.fit = FALSE,
   if (!missing(newdata)) {
     nobs <- nrow(as.matrix(newdata[[1]]))
 
-    stopifnot(length(unique(sapply(newdata, function(x)
-      ifelse(is.matrix(x), nrow(x), length(x))))) == 1)
+    stopifnot(
+      length(unique(sapply(
+        newdata,
+        function(x) ifelse(is.matrix(x), nrow(x), length(x))
+      ))) ==
+        1
+    )
     gamdata <- list()
-    varmap <- sapply(object$pfr$termnames, function(x)
-      all.vars(formula(paste("~", x))), simplify = FALSE)
+    varmap <- sapply(
+      object$pfr$termnames,
+      function(x) all.vars(formula(paste("~", x))),
+      simplify = FALSE
+    )
     for (cov in names(newdata)) {
-      trms <- which(sapply(varmap, function(x)
-        any(grep(paste("^", cov, "$", sep = ""), x))))
+      trms <- which(sapply(
+        varmap,
+        function(x) any(grep(paste("^", cov, "$", sep = ""), x))
+      ))
       J <- ncol(as.matrix(newdata[[cov]]))
       if (length(trms) != 0) {
         for (trm in trms) {
-          is.af <- object$pfr$termtype[trm]=="af"
-          is.lf <- object$pfr$termtype[trm]=="lf"
+          is.af <- object$pfr$termtype[trm] == "af"
+          is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer")
           if (is.af) {
-            af <- object$pfr$ft[[grep(paste(cov, "[,\\)]", sep = ""),
-                                      names(object$pfr$ft))]]
+            af <- object$pfr$ft[[grep(
+              paste(cov, "[,\\)]", sep = ""),
+              names(object$pfr$ft)
+            )]]
 
-            if(J!=length(af$xind) & type!='lpmatrix'){
-              stop(paste('Provided data for functional covariate', cov,
-                         'does not have same observation times as original data',
-                         sep=''))
+            if (J != length(af$xind) & type != 'lpmatrix') {
+              stop(paste(
+                'Provided data for functional covariate',
+                cov,
+                'does not have same observation times as original data',
+                sep = ''
+              ))
             }
             L <- matrix(af$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(af$xind,nobs,J,byrow=TRUE)
-            if (grepl(paste(cov, "\\.[ot]mat", sep = ""),
-                      deparse(af$call$x))) {
+            tmat <- matrix(af$xind, nobs, J, byrow = TRUE)
+            if (grepl(paste(cov, "\\.[ot]mat", sep = ""), deparse(af$call$x))) {
               if (length(attr(newdata, "L"))) {
-                if(type!='lpmatrix'){
-                  warning('Supplying new L matrix of quadrature weights only implemented for type=\'lpmatrix\' and supplied L will be ignored')
-                }else{
-                  if (sum(dim(as.matrix(attr(newdata, "L")))==dim(as.matrix(newdata[[cov]])))!=2) {
-                    warning(paste('Supplied L matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
-
-                  }else{
+                if (type != 'lpmatrix') {
+                  warning(
+                    'Supplying new L matrix of quadrature weights only implemented for type=\'lpmatrix\' and supplied L will be ignored'
+                  )
+                } else {
+                  if (
+                    sum(
+                      dim(as.matrix(attr(newdata, "L"))) ==
+                        dim(as.matrix(newdata[[cov]]))
+                    ) !=
+                      2
+                  ) {
+                    warning(paste(
+                      'Supplied L matrix for',
+                      cov,
+                      'is not the same dimension as the matrix of observations and will be ignored',
+                      sep = ''
+                    ))
+                  } else {
                     L <- as.vector(attr(newdata, "L"))
                   }
                 }
               }
               if (length(attr(newdata, "tmat"))) {
-                if(type!='lpmatrix'){
-                  warning('Supplying new tmat matrix of observation times only implemented for type=\'lpmatrix\' and supplied L will be ignored')
-                }else{
-                  if (sum(dim(as.matrix(attr(newdata, "tmat")))==dim(as.matrix(newdata[[cov]])))!=2) {
-                    warning(paste('Supplied tmat matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
-                  }else{
+                if (type != 'lpmatrix') {
+                  warning(
+                    'Supplying new tmat matrix of observation times only implemented for type=\'lpmatrix\' and supplied L will be ignored'
+                  )
+                } else {
+                  if (
+                    sum(
+                      dim(as.matrix(attr(newdata, "tmat"))) ==
+                        dim(as.matrix(newdata[[cov]]))
+                    ) !=
+                      2
+                  ) {
+                    warning(paste(
+                      'Supplied tmat matrix for',
+                      cov,
+                      'is not the same dimension as the matrix of observations and will be ignored',
+                      sep = ''
+                    ))
+                  } else {
                     tmat <- as.vector(attr(newdata, "tmat"))
                   }
                 }
               }
               if (PredOutOfRange) {
-                newdata[[cov]][newdata[[cov]]>af$Xrange[2]]  <- af$Xrange[2]
-                newdata[[cov]][newdata[[cov]]<af$Xrange[1]]  <- af$Xrange[1]
+                newdata[[cov]][newdata[[cov]] > af$Xrange[2]] <- af$Xrange[2]
+                newdata[[cov]][newdata[[cov]] < af$Xrange[1]] <- af$Xrange[1]
               }
               if (!is.null(af$presmooth)) {
-                if(type=='lpmatrix' & J!=length(af$xind)){
-                  warning('Presmoothing of new functional covariates is only implemented for when new covariates observed at same time points as original data. No presmoothing of new covariates done.')
+                if (type == 'lpmatrix' & J != length(af$xind)) {
+                  warning(
+                    'Presmoothing of new functional covariates is only implemented for when new covariates observed at same time points as original data. No presmoothing of new covariates done.'
+                  )
                 } else if (is.logical(af$presmooth)) {
                   # af_old term
                   if (af$presmooth) {
-                    newXfd <- fd(tcrossprod(af$Xfd$y2cMap,
-                                            newdata[[cov]]), af$Xfd$basis)
+                    newXfd <- fd(
+                      tcrossprod(af$Xfd$y2cMap, newdata[[cov]]),
+                      af$Xfd$basis
+                    )
                     newdata[[cov]] <- t(eval.fd(af$xind, newXfd))
                   }
                 } else {
                   # af() term
                   newdata[[cov]] <- af$prep.func(newX = newdata[[cov]])
                 }
-
               }
 
               #if (af$Qtransform) {
@@ -146,64 +194,110 @@ predict.pfr <- function (object, newdata, type = "response", se.fit = FALSE,
               #                                               ])
               #  }
               #}
-              if(type=='lpmatrix') newdata[[cov]] <- as.vector(newdata[[cov]])
+              if (type == 'lpmatrix')
+                newdata[[cov]] <- as.vector(newdata[[cov]])
               gamdata[[paste(cov, ".omat", sep = "")]] <- newdata[[cov]]
               gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
               gamdata[[paste("L.", cov, sep = "")]] <- L
             }
           }
           if (is.lf) {
-            lf <- object$pfr$ft[[grep(paste(cov, "[,\\)]",
-                                             sep = ""), names(object$pfr$ft))]]
-            if(J!=length(lf$xind) & type!='lpmatrix'){
-              stop(paste('Provided data for functional covariate',cov,'does not have same observation times as original data',sep=''))
+            lf <- object$pfr$ft[[grep(
+              paste(cov, "[,\\)]", sep = ""),
+              names(object$pfr$ft)
+            )]]
+            if (J != length(lf$xind) & type != 'lpmatrix') {
+              stop(paste(
+                'Provided data for functional covariate',
+                cov,
+                'does not have same observation times as original data',
+                sep = ''
+              ))
+            }
+            if (object$pfr$termtype[trm] == "peer") {
+              # L and tmat below are those of the first curve
+              tmat.fit <- as.matrix(object$model[[lf$tindname]])
+              if (any(tmat.fit != tmat.fit[rep(1, nrow(tmat.fit)), ])) {
+                stop(
+                  "Prediction for new data is not implemented for peer() ",
+                  "terms with subject-specific argvals."
+                )
+              }
             }
             L <- matrix(lf$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(lf$xind,nobs,J,byrow=TRUE)
-            if (grepl(paste(cov, "\\.[t]mat", sep = ""),
-                      deparse(lf$call$x))) {
+            tmat <- matrix(lf$xind, nobs, J, byrow = TRUE)
+            if (grepl(paste(cov, "\\.[t]mat", sep = ""), deparse(lf$call$x))) {
               if (length(attr(newdata, "L"))) {
-                if(type!='lpmatrix'){
-                  warning('Supplying new L matrix of quadrature weights only implemented for type=\'lpmatrix\' and supplied L will be ignored')
-                }else{
-                  if (sum(dim(as.matrix(attr(newdata, "L")))==dim(as.matrix(newdata[[cov]])))!=2) {
-                    warning(paste('Supplied L matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
-
-                  }else{
+                if (type != 'lpmatrix') {
+                  warning(
+                    'Supplying new L matrix of quadrature weights only implemented for type=\'lpmatrix\' and supplied L will be ignored'
+                  )
+                } else {
+                  if (
+                    sum(
+                      dim(as.matrix(attr(newdata, "L"))) ==
+                        dim(as.matrix(newdata[[cov]]))
+                    ) !=
+                      2
+                  ) {
+                    warning(paste(
+                      'Supplied L matrix for',
+                      cov,
+                      'is not the same dimension as the matrix of observations and will be ignored',
+                      sep = ''
+                    ))
+                  } else {
                     L <- as.vector(attr(newdata, "L"))
                   }
                 }
               }
               if (length(attr(newdata, "tmat"))) {
-                if(type!='lpmatrix'){
-                  warning('Supplying new tmat matrix of observation times only implemented for type=\'lpmatrix\' and supplied L will be ignored')
-                }else{
-                  if (sum(dim(as.matrix(attr(newdata, "tmat")))==dim(as.matrix(newdata[[cov]])))!=2) {
-                    warning(paste('Supplied tmat matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
-                  }else{
+                if (type != 'lpmatrix') {
+                  warning(
+                    'Supplying new tmat matrix of observation times only implemented for type=\'lpmatrix\' and supplied L will be ignored'
+                  )
+                } else {
+                  if (
+                    sum(
+                      dim(as.matrix(attr(newdata, "tmat"))) ==
+                        dim(as.matrix(newdata[[cov]]))
+                    ) !=
+                      2
+                  ) {
+                    warning(paste(
+                      'Supplied tmat matrix for',
+                      cov,
+                      'is not the same dimension as the matrix of observations and will be ignored',
+                      sep = ''
+                    ))
+                  } else {
                     tmat <- as.vector(attr(newdata, "tmat"))
                   }
                 }
               }
               if (!is.null(lf$presmooth)) {
-                if(type=='lpmatrix' & J!=length(lf$xind)){
-                  warning('Presmoothing of new functional covariates is only implemented for when new covariates observed at same time points as original data. No presmoothing of new covariates done.')
+                if (type == 'lpmatrix' & J != length(lf$xind)) {
+                  warning(
+                    'Presmoothing of new functional covariates is only implemented for when new covariates observed at same time points as original data. No presmoothing of new covariates done.'
+                  )
                 } else if (is.logical(lf$presmooth)) {
                   # lf_old term
                   if (lf$presmooth) {
-                    newXfd <- fd(tcrossprod(lf$Xfd$y2cMap,
-                                            newdata[[cov]]), lf$Xfd$basis)
+                    newXfd <- fd(
+                      tcrossprod(lf$Xfd$y2cMap, newdata[[cov]]),
+                      lf$Xfd$basis
+                    )
                     newdata[[cov]] <- t(eval.fd(lf$xind, newXfd))
                   }
                 } else {
                   # lf() term
                   newdata[[cov]] <- lf$prep.func(newX = newdata[[cov]])
                 }
-
               }
-              if(type=='lpmatrix') newdata[[cov]] <- as.vector(newdata[[cov]])
+              if (type == 'lpmatrix')
+                newdata[[cov]] <- as.vector(newdata[[cov]])
               gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[paste("L.", cov, sep = "")]] <- L *
+              gamdata[[lf$LXname]] <- L *
                 newdata[[cov]]
             }
           }
@@ -215,28 +309,33 @@ predict.pfr <- function (object, newdata, type = "response", se.fit = FALSE,
     }
     gamdata <- list2df(gamdata)
     call[["newdata"]] <- gamdata
-  }
-  else {
+  } else {
     call$newdata <- eval(call$newdata)
     nobs <- object$pfr$nobs
   }
   if (PredOutOfRange) {
-    suppressMessages(trace(splines::spline.des, at = 2, quote({
-      outer.ok <- TRUE
-    }), print = FALSE))
-    on.exit(suppressMessages(try(untrace(splines::spline.des),
-                                 silent = TRUE)))
+    suppressMessages(trace(
+      splines::spline.des,
+      at = 2,
+      quote({
+        outer.ok <- TRUE
+      }),
+      print = FALSE
+    ))
+    on.exit(suppressMessages(try(untrace(splines::spline.des), silent = TRUE)))
   }
   oterms <- terms
-  if (type %in% c("terms", "iterms") & !all(terms %in% c(names(object$smooth),
-                                                         attr(object$pterms, "term.labels")))) {
+  if (
+    type %in%
+      c("terms", "iterms") &
+      !all(
+        terms %in% c(names(object$smooth), attr(object$pterms, "term.labels"))
+      )
+  ) {
     if (terms %in% unlist(varmap)) {
-      tnames <- c(names(object$smooth), attr(object$pterms,
-                                             "term.labels"))
-      terms <- tnames[grep(paste(string, "[,\\.\\)]", sep = ""),
-                           tnames)]
-    }
-    else {
+      tnames <- c(names(object$smooth), attr(object$pterms, "term.labels"))
+      terms <- tnames[grep(paste(string, "[,\\.\\)]", sep = ""), tnames)]
+    } else {
       stop("Invalid terms specified")
     }
   }
@@ -244,8 +343,6 @@ predict.pfr <- function (object, newdata, type = "response", se.fit = FALSE,
   call$object <- as.name("object")
   call$terms <- terms
   res <- eval(call)
-  if (type %in% c("terms", "iterms"))
-    colnames(res) <- oterms
+  if (type %in% c("terms", "iterms")) colnames(res) <- oterms
   return(res)
 }
-

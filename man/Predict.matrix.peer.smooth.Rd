@@ -8,7 +8,7 @@
 }
 \arguments{
 \item{object}{a \code{peer.smooth} object created by
-\code{{.smooth.spec}}, see
+\code{\link{smooth.construct.peer.smooth.spec}}, see
 \code{[mgcv]{smooth.construct}}}
 
 \item{data}{see \code{[mgcv]{smooth.construct}}}

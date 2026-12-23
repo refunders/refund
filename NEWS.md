@@ -153,6 +153,16 @@
   silently yielding all-NA intervals.
 * `coef.pffr(cluster = ...)` with a single cluster now errors cleanly
   instead of dividing by zero in the small-sample factor.
+* `peer()` terms in `pfr()` work again. Since refund 0.1-37 they failed with
+  "no applicable method for 'smooth.construct'" because the basis constructor
+  `smooth.construct.peer.smooth.spec()` had accidentally been renamed to
+  `.smooth.spec()`. The name and its S3 registration are restored, and the
+  unintended export `.smooth.spec()` is gone. `predict()` with `newdata` now
+  works for `peer()` terms if all curves share the same `argvals`, and models
+  with `peer()` terms for several covariates no longer use the data of the last
+  one for all of them. For this, the terms are now labelled by covariate, as for
+  `lf()`: e.g. `coef()` returns a column `cca.argvals` instead of `X.argvals`
+  for `peer(cca)`.
 
 # refund 0.1-40
 

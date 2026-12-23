@@ -68,7 +68,7 @@
 #'
 #' @return A list suitable for use as a term in a \code{\link{pfr}} formula,
 #'   produced by \code{\link{lf}} with the PEER basis and penalty.
-#' @seealso \code{{pfr}}, \code{{.smooth.spec}}
+#' @seealso \code{{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
 #' @export
 #' @examples
 #'
@@ -125,6 +125,10 @@ peer <- function(
     return(ret)
   }
 
+  # Get the covariate's name before X is modified below. Expressions such as
+  # log(A) or d$A must be turned into valid variable names.
+  xname <- make.names(deparse1(substitute(X)))
+
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
     if (is.null(argvals))
@@ -145,7 +149,18 @@ peer <- function(
     L = L,
     Q = substitute(Q)
   )
-  lf(X = X, argvals = argvals, bs = "peer", xt = xt, ...)
+  term <- lf(X = X, argvals = argvals, bs = "peer", xt = xt, ...)
+
+  # lf() only sees the local name "X": use the covariate's name instead, so that
+  # several peer() terms don't overwrite each other's data and predict.pfr()
+  # finds the term. The weighted curves get a prefix of their own because af()
+  # terms store unweighted integration weights as "L.<covariate>".
+  term$tindname <- paste0(xname, ".tmat")
+  term$LXname <- paste0("L_peer.", xname)
+  names(term$data) <- c(term$tindname, term$LXname)
+  term$call$x <- as.symbol(term$tindname)
+  term$call$by <- as.symbol(term$LXname)
+  term
 }
 
 
@@ -193,7 +208,7 @@ peer <- function(
 #'
 #' @export
 
-.smooth.spec <- function(object, data, knots) {
+smooth.construct.peer.smooth.spec <- function(object, data, knots) {
   # Constuctor Method for PEER basis and penalization
 
   #if(!is.null(argvals))
@@ -284,7 +299,7 @@ peer <- function(
 #' mgcv-style constructor for prediction of PEER terms
 #'
 #' @param object a \code{peer.smooth} object created by
-#'   \code{{.smooth.spec}}, see
+#'   \code{\link{smooth.construct.peer.smooth.spec}}, see
 #'   \code{[mgcv]{smooth.construct}}
 #' @param data  see \code{[mgcv]{smooth.construct}}
 #' @return design matrix for PEER terms
