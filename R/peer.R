@@ -153,9 +153,10 @@ peer <- function(
 
   # lf() only sees the local name "X": use the covariate's name instead, so that
   # several peer() terms don't overwrite each other's data and predict.pfr()
-  # finds the term.
+  # finds the term. The weighted curves get a prefix of their own because af()
+  # terms store unweighted integration weights as "L.<covariate>".
   term$tindname <- paste0(xname, ".tmat")
-  term$LXname <- paste0("L.", xname)
+  term$LXname <- paste0("L_peer.", xname)
   names(term$data) <- c(term$tindname, term$LXname)
   term$call$x <- as.symbol(term$tindname)
   term$call$by <- as.symbol(term$LXname)

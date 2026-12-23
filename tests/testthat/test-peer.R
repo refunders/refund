@@ -164,7 +164,7 @@ test_that("models with several peer() terms keep the covariates apart", {
   # Both covariates have an effect; the order of the terms is irrelevant
   fit_first <- pfr(y ~ peer(X) + peer(Z), data = dat)
   fit_last <- pfr(y ~ peer(Z) + peer(X), data = dat)
-  expect_named(fit_first$smooth, c("s(X.tmat):L.X", "s(Z.tmat):L.Z"))
+  expect_named(fit_first$smooth, c("s(X.tmat):L_peer.X", "s(Z.tmat):L_peer.Z"))
   expect_gt(cor(fitted(fit_first), dat$y), 0.9)
   expect_equal(fitted(fit_first), fitted(fit_last), tolerance = 1e-4)
 
@@ -181,6 +181,21 @@ test_that("models with several peer() terms keep the covariates apart", {
       drop(new$X %*% (weights * beta_x) + new$Z %*% (weights * beta_z)),
     tolerance = 1e-8
   )
+})
+
+test_that("peer() does not change an af() term of the same covariate", {
+  set.seed(1110)
+  sim <- sim_peer_data()
+  dat <- sim$data
+  dat$X_copy <- dat$X
+  fit_same <- pfr(y ~ af(X, k = c(5, 5)) + peer(X), data = dat)
+  fit_copy <- pfr(y ~ af(X, k = c(5, 5)) + peer(X_copy), data = dat)
+  # af() uses the integration weights, peer() the weighted curves
+  expect_equal(
+    unname(as.matrix(fit_same$model[["L.X"]])),
+    unname(fit_same$pfr$ft[[1]]$L)
+  )
+  expect_equal(fitted(fit_same), fitted(fit_copy), tolerance = 1e-6)
 })
 
 test_that("peer() accepts expressions as functional covariate", {

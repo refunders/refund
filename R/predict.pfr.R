@@ -297,7 +297,7 @@ predict.pfr <- function(
               if (type == 'lpmatrix')
                 newdata[[cov]] <- as.vector(newdata[[cov]])
               gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[paste("L.", cov, sep = "")]] <- L *
+              gamdata[[lf$LXname]] <- L *
                 newdata[[cov]]
             }
           }
