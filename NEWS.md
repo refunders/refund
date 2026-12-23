@@ -1,5 +1,14 @@
 # refund (development version)
 
+* `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
+  environment, usually the global environment, where they overwrote variables
+  of the same name (#101; based on a proposal by Mark Colley, #135). Variables
+  in all arguments of a term are now looked up in `data` first, then in the
+  formula's environment, so that e.g. `s(z, by = u)`, `s(z, k = K)` and
+  `poly(x = z, degree = 2)` can also be fitted inside functions. `weights`, `subset`
+  and `offset` are looked up in the same order, as in `mgcv::gam()`. `data` is
+  evaluated only once: with, e.g., `data = d[sample(nrow(d)), ]`, the response
+  and scalar covariates used to come from different samples.
 * **`pffr()` inference now implements one procedure.** By default
   (`sandwich = TRUE`) standard errors and intervals use the curve-clustered
   CL2 sandwich with the full-block leverage adjustment in its Bayesian form,
