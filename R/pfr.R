@@ -133,13 +133,14 @@
 #' plot(fit.peer)
 #' }
 
-pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
-
+pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
   if (!is(formula, "formula")) {
-    warning(paste0("The interface for pfr() has changed to using a formula ",
-                   "argument, with linear functional terms specified by lf(). ",
-                   "See ?pfr for details. The old interface will be deprecated ",
-                   "in the next refund release."))
+    warning(paste0(
+      "The interface for pfr() has changed to using a formula ",
+      "argument, with linear functional terms specified by lf(). ",
+      "See ?pfr for details. The old interface will be deprecated ",
+      "in the next refund release."
+    ))
     # Call pfr_old()
     call <- sys.call()
     call[[1]] <- as.symbol("pfr_old")
@@ -152,35 +153,51 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   if (length(dots)) {
     validDots <- if (!is.na(fitter) && fitter == "gamm4") {
       c(names(formals(gamm4)), names(formals(lmer)))
-    }
-    else {
+    } else {
       c(names(formals(gam)), names(formals(gam.fit3)))
     }
     notUsed <- names(dots)[!(names(dots) %in% validDots)]
     if (length(notUsed))
-      warning("Arguments <", paste(notUsed, collapse = ", "),
-              "> supplied but not used.")
+      warning(
+        "Arguments <",
+        paste(notUsed, collapse = ", "),
+        "> supplied but not used."
+      )
   }
 
   # Set up terms
-  tf <- terms.formula(formula, specials = c("s", "te", "t2", "lf", "af",
-                                            "lf.vd", "re", "peer", "fpc"))
+  tf <- terms.formula(
+    formula,
+    specials = c("s", "te", "t2", "lf", "af", "lf.vd", "re", "peer", "fpc")
+  )
   trmstrings <- attr(tf, "term.labels")
-  terms <- sapply(trmstrings, function(trm) as.call(parse(text = trm))[[1]],
-                  simplify = FALSE)
+  terms <- sapply(
+    trmstrings,
+    function(trm) as.call(parse(text = trm))[[1]],
+    simplify = FALSE
+  )
   frmlenv <- environment(formula)
   specials <- attr(tf, "specials")
   where.af <- specials$af - 1
   where.lf <- specials$lf - 1
   where.pr <- specials$peer - 1
-  where.fp <- specials$fpc  - 1
-  where.s  <- specials$s  - 1
+  where.fp <- specials$fpc - 1
+  where.s <- specials$s - 1
   where.te <- specials$te - 1
   where.t2 <- specials$t2 - 1
   where.re <- specials$re - 1
   where.lf.vd <- specials$lf.vd - 1
-  where.all <- c(where.af, where.lf, where.s, where.te, where.t2, where.re,
-                 where.lf.vd, where.pr, where.fp)
+  where.all <- c(
+    where.af,
+    where.lf,
+    where.s,
+    where.te,
+    where.t2,
+    where.re,
+    where.lf.vd,
+    where.pr,
+    where.fp
+  )
 
   if (length(trmstrings)) {
     where.par <- which(!(1:length(trmstrings) %in% where.all))
@@ -190,9 +207,7 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   responsename <- attr(tf, "variables")[2][[1]]
   newfrml <- paste(responsename, "~", sep = "")
   newfrmlenv <- new.env()
-  evalenv <- if ("data" %in% names(call))
-    eval.parent(call$data)
-  else NULL
+  evalenv <- if ("data" %in% names(call)) eval.parent(call$data) else NULL
   nobs <- length(eval(responsename, envir = evalenv, enclos = frmlenv))
 
   if (missing(fitter) || is.na(fitter)) {
@@ -200,17 +215,20 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   }
 
   fitter <- as.symbol(fitter)
-  if (as.character(fitter) == "bam" && !("chunk.size" %in%
-                                           names(call))) {
-    call$chunk.size <- max(nobs/5, 10000)
+  if (
+    as.character(fitter) == "bam" &&
+      !("chunk.size" %in%
+        names(call))
+  ) {
+    call$chunk.size <- max(nobs / 5, 10000)
   }
-  if (as.character(fitter) == "gamm4")
-    stopifnot(length(where.te) < 1)
+  if (as.character(fitter) == "gamm4") stopifnot(length(where.te) < 1)
 
-  assign(x = deparse(responsename),
-         value = as.vector(t(eval(responsename, envir = evalenv,
-                                  enclos = frmlenv))),
-         envir = newfrmlenv)
+  assign(
+    x = deparse(responsename),
+    value = as.vector(t(eval(responsename, envir = evalenv, enclos = frmlenv))),
+    envir = newfrmlenv
+  )
 
   newtrmstrings <- attr(tf, "term.labels")
   if (!attr(tf, "intercept")) {
@@ -218,7 +236,14 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   }
 
   # Process refund-type terms
-  where.refund <- c(where.af, where.lf, where.lf.vd, where.pr, where.fp, where.re)
+  where.refund <- c(
+    where.af,
+    where.lf,
+    where.lf.vd,
+    where.pr,
+    where.fp,
+    where.re
+  )
   if (length(where.refund)) {
     fterms <- lapply(terms[where.refund], function(x) {
       eval(x, envir = evalenv, enclos = frmlenv)
@@ -247,8 +272,7 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
       invisible(NULL)
     })
     fterms <- lapply(fterms, function(x) x[names(x) != "data"])
-  }
-  else fterms <- NULL
+  } else fterms <- NULL
 
   # Process mgcv-type terms
   where.mgcv <- c(where.par, where.s, where.te, where.t2)
@@ -258,8 +282,7 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
     lapply(terms[where.mgcv], function(x) {
       nms <- if (!is.null(names(x))) {
         all.vars(x[names(x) == ""])
-      }
-      else all.vars(x)
+      } else all.vars(x)
       sapply(nms, function(nm) {
         stopifnot(length(get(nm, envir = frmlenv)) == nobs)
         assign(x = nm, value = get(nm, envir = frmlenv), envir = newfrmlenv)
@@ -270,19 +293,22 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
   }
 
   # Finalize call to fitter
-  newfrml <- formula(paste(newfrml, paste(newtrmstrings, collapse="+")))
+  newfrml <- formula(paste(newfrml, paste(newtrmstrings, collapse = "+")))
   environment(newfrml) <- newfrmlenv
   pfrdata <- list2df(as.list(newfrmlenv))
-  datameans <- sapply(as.list(newfrmlenv), function(x){
-    if (is.numeric(x) | is.logical(x)) {
-      mean(x)
-    }else if (is.factor(x)){
-      names(which.max(table(x)))
-    }else
-        NA
-  }, simplify = FALSE)
+  datameans <- sapply(
+    as.list(newfrmlenv),
+    function(x) {
+      if (is.numeric(x) | is.logical(x)) {
+        mean(x)
+      } else if (is.factor(x)) {
+        names(which.max(table(x)))
+      } else NA
+    },
+    simplify = FALSE
+  )
   newcall <- expand.call(pfr, call)
-  newcall$fitter  <- newcall$bs.int <- newcall$bs.yindex <- NULL
+  newcall$fitter <- newcall$bs.int <- newcall$bs.yindex <- NULL
   newcall$formula <- newfrml
   newcall$data <- quote(pfrdata)
   newcall$method <- method
@@ -305,18 +331,22 @@ pfr <- function(formula=NULL, fitter=NA, method="REML", ...){
 
   termtype <- rep("par", length(terms))
   for (i in 1:length(specials))
-    termtype[specials[[i]]-1] <- names(specials)[i]
+    termtype[specials[[i]] - 1] <- names(specials)[i]
 
-  ret <- list(formula = formula,
-              #termmap = trmmap, labelmap = labelmap,
-              responsename = responsename, nobs = nobs,
-              termnames = names(terms),
-              termtype = termtype, datameans=datameans, ft = fterms)
+  ret <- list(
+    formula = formula,
+    #termmap = trmmap, labelmap = labelmap,
+    responsename = responsename,
+    nobs = nobs,
+    termnames = names(terms),
+    termtype = termtype,
+    datameans = datameans,
+    ft = fterms
+  )
   if (as.character(fitter) %in% c("gamm4", "gamm")) {
     res$gam$pfr <- ret
     class(res$gam) <- c("pfr", class(res$gam))
-  }
-  else {
+  } else {
     res$pfr <- ret
     class(res) <- c("pfr", class(res))
   }
