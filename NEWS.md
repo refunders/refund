@@ -163,6 +163,19 @@
   one for all of them. For this, the terms are now labelled by covariate, as for
   `lf()`: e.g. `coef()` returns a column `cca.argvals` instead of `X.argvals`
   for `peer(cca)`.
+* `pfr()` models with `fpc()` terms for several covariates no longer use the
+  curves of the last one for all of them, which silently gave wrong fits, e.g.
+  for `pfr(y ~ fpc(A) + fpc(B))`. `predict()` with `newdata` now works for
+  `fpc()` terms of plain covariates (not expressions such as `log(A)`) if all
+  curves share the same `argvals` and integration weights, and gives an error
+  otherwise. The terms are now labelled by covariate: for `fpc(cca)`, `coef()`
+  returns a column `cca.argvals` instead of `X.argvals`, and the smooth is
+  called `s(cca.tmat):L_fpc.cca` instead of `s(X.tmat):L.X`.
+* `predict()` for `pfr()` models no longer fails with "$ operator is invalid for
+  atomic vectors" if the name of one functional covariate is a suffix of
+  another one's, as in `lf(X) + lf(preX)`, or if a covariate is used in several
+  terms. In the latter case, it gives an error if these terms need different
+  data under the same name, which also makes the fit itself unreliable.
 
 # refund 0.1-40
 

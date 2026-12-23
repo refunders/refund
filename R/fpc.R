@@ -110,9 +110,9 @@
 #'
 #' par(mfrow=c(1,1))
 #' ylm <- range(est1$value)*1.35
-#' plot(value ~ X.argvals, type="l", data=est1, ylim=ylm)
-#' lines(value ~ X.argvals, col=2, data=est2)
-#' lines(value ~ X.argvals, col=3, data=est3)
+#' plot(value ~ NIR.argvals, type="l", data=est1, ylim=ylm)
+#' lines(value ~ NIR.argvals, col=2, data=est2)
+#' lines(value ~ NIR.argvals, col=3, data=est3)
 #'
 #' @seealso \code{{lf}}, \code{{smooth.construct.fpc.smooth.spec}}
 #' @importFrom methods is
@@ -130,6 +130,8 @@ fpc <- function(
   ...
 ) {
   method <- match.arg(method)
+  # Get the covariate's name before X is modified below
+  xname <- deparse1(substitute(X))
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
@@ -152,7 +154,11 @@ fpc <- function(
     penalize = penalize,
     bs = bs
   )
-  lf(X = X, argvals = argvals, bs = "fpc", k = k, xt = xt, ...)
+  term <- lf(X = X, argvals = argvals, bs = "fpc", k = k, xt = xt, ...)
+  # Before terms were named after their covariate, fpc() could be combined with
+  # lf() or af() terms for the same covariate. A separate prefix keeps this
+  # possible: those terms can use other data under the name "L.<covariate>".
+  rename_lf_term(term, xname, LX_prefix = "L_fpc.")
 }
 
 

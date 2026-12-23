@@ -125,9 +125,8 @@ peer <- function(
     return(ret)
   }
 
-  # Get the covariate's name before X is modified below. Expressions such as
-  # log(A) or d$A must be turned into valid variable names.
-  xname <- make.names(deparse1(substitute(X)))
+  # Get the covariate's name before X is modified below
+  xname <- deparse1(substitute(X))
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
@@ -150,12 +149,20 @@ peer <- function(
     Q = substitute(Q)
   )
   term <- lf(X = X, argvals = argvals, bs = "peer", xt = xt, ...)
+  rename_lf_term(term, xname)
+}
 
-  # lf() only sees the local name "X": use the covariate's name instead, so that
-  # several peer() terms don't overwrite each other's data and predict.pfr()
-  # finds the term.
+# Name the data of a term constructed by lf() after its covariate.
+#
+# Wrappers such as peer() and fpc() call lf(X = X), so lf() only sees their local
+# name "X". Without renaming, several such terms would overwrite each other's
+# data and predict.pfr() would not find them. `xname` is the deparsed covariate;
+# expressions such as log(A) or d$A are turned into valid variable names.
+# `LX_prefix` is prepended to it for the weighted curves.
+rename_lf_term <- function(term, xname, LX_prefix = "L.") {
+  xname <- make.names(xname)
   term$tindname <- paste0(xname, ".tmat")
-  term$LXname <- paste0("L.", xname)
+  term$LXname <- paste0(LX_prefix, xname)
   names(term$data) <- c(term$tindname, term$LXname)
   term$call$x <- as.symbol(term$tindname)
   term$call$by <- as.symbol(term$LXname)

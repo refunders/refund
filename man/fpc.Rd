@@ -122,9 +122,9 @@ est3 <- coef(gasmod3)
 
 par(mfrow=c(1,1))
 ylm <- range(est1$value)*1.35
-plot(value ~ X.argvals, type="l", data=est1, ylim=ylm)
-lines(value ~ X.argvals, col=2, data=est2)
-lines(value ~ X.argvals, col=3, data=est3)
+plot(value ~ NIR.argvals, type="l", data=est1, ylim=ylm)
+lines(value ~ NIR.argvals, col=2, data=est2)
+lines(value ~ NIR.argvals, col=3, data=est3)
 
 }
 \references{
