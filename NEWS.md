@@ -170,7 +170,8 @@
   curves share the same `argvals` and integration weights, and gives an error
   otherwise. The terms are now labelled by covariate: for `fpc(cca)`, `coef()`
   returns a column `cca.argvals` instead of `X.argvals`, and the smooth is
-  called `s(cca.tmat):L_fpc.cca` instead of `s(X.tmat):L.X`.
+  called `s(cca.tmat):L_fpc.cca` instead of `s(X.tmat):L.X`. For `peer(cca)`,
+  it is called `s(cca.tmat):L_peer.cca`.
 * `predict()` for `pfr()` models no longer fails with "$ operator is invalid for
   atomic vectors" if the name of one functional covariate is a suffix of
   another one's, as in `lf(X) + lf(preX)`, or if a covariate is used in several

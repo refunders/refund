@@ -288,7 +288,7 @@ test_that("predict() refuses terms with conflicting data for one covariate", {
   set.seed(2109)
   sim <- sim_pfr_data()
   fit <- pfr(
-    y ~ peer(A) + af(A, k = c(5, 5)),
+    y ~ lf(A, k = 5) + af(A, k = c(5, 5)),
     data = sim$data
   )
   expect_error(

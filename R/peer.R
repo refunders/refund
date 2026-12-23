@@ -149,7 +149,9 @@ peer <- function(
     Q = substitute(Q)
   )
   term <- lf(X = X, argvals = argvals, bs = "peer", xt = xt, ...)
-  rename_lf_term(term, xname)
+  # The weighted curves get a prefix of their own because af() terms store
+  # unweighted integration weights as "L.<covariate>".
+  rename_lf_term(term, xname, LX_prefix = "L_peer.")
 }
 
 # Name the data of a term constructed by lf() after its covariate.
@@ -158,8 +160,10 @@ peer <- function(
 # name "X". Without renaming, several such terms would overwrite each other's
 # data and predict.pfr() would not find them. `xname` is the deparsed covariate;
 # expressions such as log(A) or d$A are turned into valid variable names.
-# `LX_prefix` is prepended to it for the weighted curves.
-rename_lf_term <- function(term, xname, LX_prefix = "L.") {
+# `LX_prefix` is prepended to it for the weighted curves: a different prefix for
+# each type of term keeps them apart from the data that af() and lf() store as
+# "L.<covariate>".
+rename_lf_term <- function(term, xname, LX_prefix) {
   xname <- make.names(xname)
   term$tindname <- paste0(xname, ".tmat")
   term$LXname <- paste0(LX_prefix, xname)
