@@ -88,44 +88,54 @@
 #' @importFrom methods is
 #' @export lf
 
-
-lf <- function(X, argvals = NULL, xind = NULL,
-               integration = c("simpson", "trapezoidal", "riemann"),
-               L = NULL, presmooth = NULL, presmooth.opts = NULL, ...) {
-
+lf <- function(
+  X,
+  argvals = NULL,
+  xind = NULL,
+  integration = c("simpson", "trapezoidal", "riemann"),
+  L = NULL,
+  presmooth = NULL,
+  presmooth.opts = NULL,
+  ...
+) {
   # Catch if lf_old syntax is used
   dots <- list(...)
   dots.unmatched <- names(dots)[!(names(dots) %in% names(formals(s)))]
   if (any(dots.unmatched %in% names(formals(lf_old))) | is.logical(presmooth)) {
-    warning(paste0("The interface for lf() has changed, see ?lf for details. ",
-                   "This interface will not be supported in the next ",
-                   "refund release."))
+    warning(paste0(
+      "The interface for lf() has changed, see ?lf for details. ",
+      "This interface will not be supported in the next ",
+      "refund release."
+    ))
     # Call lf_old()
     call <- sys.call()
     call[[1]] <- as.symbol("lf_old")
-    ret <- eval(call, envir=parent.frame())
+    ret <- eval(call, envir = parent.frame())
     return(ret)
   }
 
   if (!is.null(xind)) {
-    cat("Argument xind is placed by argvals. xind will not be supported in the next
-        version of refund.")
+    cat(
+      "Argument xind is placed by argvals. xind will not be supported in the next
+        version of refund."
+    )
     argvals = xind
   }
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
     if (is.null(argvals))
-      argvals <- argvals <- seq(X$basis$rangeval[1], X$basis$rangeval[2],
-                                length = length(X$fdnames[[1]]))
+      argvals <- argvals <- seq(
+        X$basis$rangeval[1],
+        X$basis$rangeval[2],
+        length = length(X$fdnames[[1]])
+      )
     X <- t(eval.fd(argvals, X))
-  } else if (is.null(argvals))
-    argvals <- seq(0, 1, l = ncol(X))
+  } else if (is.null(argvals)) argvals <- seq(0, 1, l = ncol(X))
   xind = argvals
 
-
-  n=nrow(X)
-  nt=ncol(X)
+  n = nrow(X)
+  nt = ncol(X)
   integration <- match.arg(integration)
 
   tindname <- paste(deparse(substitute(X)), ".tmat", sep = "")
@@ -136,42 +146,75 @@ lf <- function(X, argvals = NULL, xind = NULL,
     xind <- t(xind)
     stopifnot(ncol(xind) == nt)
     if (nrow(xind) == 1) {
-      xind <- matrix(as.vector(xind), nrow = n, ncol = nt,
-                     byrow = T)
+      xind <- matrix(as.vector(xind), nrow = n, ncol = nt, byrow = T)
     }
     stopifnot(nrow(xind) == n)
   }
 
-  if(!is.null(presmooth)){
+  if (!is.null(presmooth)) {
     # create and execute preprocessing function
-    prep.func = create.prep.func(X = X, argvals = xind[1,], method = presmooth,
-                                 options = presmooth.opts)
+    prep.func = create.prep.func(
+      X = X,
+      argvals = xind[1, ],
+      method = presmooth,
+      options = presmooth.opts
+    )
     X <- prep.func(newX = X)
   }
 
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == nt)
-  }else {
-    L <- switch(integration, simpson = {
-      ((xind[, nt] - xind[, 1])/nt)/3 * matrix(c(1,rep(c(4, 2), length = nt - 2), 1), nrow = n,
-                                               ncol = nt, byrow = T)
-    }, trapezoidal = {
-      diffs <- t(apply(xind, 1, diff))
-      0.5 * cbind(diffs[, 1], t(apply(diffs, 1, filter,filter = c(1, 1)))[, -(nt - 1)],
-                  diffs[,(nt - 1)])
-    }, riemann = {
-      diffs <- t(apply(xind, 1, diff))
-      cbind(rep(mean(diffs), n), diffs)
-    })
+  } else {
+    L <- switch(
+      integration,
+      simpson = {
+        ((xind[, nt] - xind[, 1]) / nt) /
+          3 *
+          matrix(
+            c(1, rep(c(4, 2), length = nt - 2), 1),
+            nrow = n,
+            ncol = nt,
+            byrow = T
+          )
+      },
+      trapezoidal = {
+        diffs <- t(apply(xind, 1, diff))
+        0.5 *
+          cbind(
+            diffs[, 1],
+            t(apply(diffs, 1, filter, filter = c(1, 1)))[, -(nt - 1)],
+            diffs[, (nt - 1)]
+          )
+      },
+      riemann = {
+        diffs <- t(apply(xind, 1, diff))
+        cbind(rep(mean(diffs), n), diffs)
+      }
+    )
   }
-  LX <- L*X
+  LX <- L * X
   data <- list(xind, LX)
   names(data) <- c(tindname, LXname)
   splinefun <- as.symbol(basistype)
-  call <- as.call(c(list(splinefun, x = as.symbol(substitute(tindname)),
-                         by = as.symbol(substitute(LXname))), dots))
-  res <-list(call = call, data = data, xind = xind[1,], L = L, tindname=tindname,
-             LXname=LXname,presmooth=presmooth)
-  if(!is.null(presmooth)) {res$prep.func <- prep.func}
+  call <- as.call(c(
+    list(
+      splinefun,
+      x = as.symbol(substitute(tindname)),
+      by = as.symbol(substitute(LXname))
+    ),
+    dots
+  ))
+  res <- list(
+    call = call,
+    data = data,
+    xind = xind[1, ],
+    L = L,
+    tindname = tindname,
+    LXname = LXname,
+    presmooth = presmooth
+  )
+  if (!is.null(presmooth)) {
+    res$prep.func <- prep.func
+  }
   return(res)
 }
