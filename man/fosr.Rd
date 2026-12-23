@@ -43,7 +43,7 @@ Should ordinarily include a column of 1s.}
 functions, to be constrained to equal zero.}
 
 \item{argvals}{the \eqn{d} argument values at which the coefficient
-functions will be evaluated.}
+functions will be evaluated. For raw OLS cross-validation, supply one finite, strictly increasing grid value per response column.}
 
 \item{method}{estimation method: \code{"OLS"} for penalized ordinary least
 squares, \code{"GLS"} for penalized generalized least squares, \code{"mix"}
@@ -108,7 +108,7 @@ estimates for the coefficient functions, at the points given by
 are evaluated.} \item{fit}{fit object outputted by \code{{amc}}.}
 \item{edf}{effective degrees of freedom of the fit.}
 \item{lambda}{smoothing parameter, or vector of smoothing parameters.}
-\item{cv}{cross-validated integrated squared error if \code{method="OLS"},
+\item{cv}{mean leave-one-function-out integrated squared error for OLS when cross-validation is requested (including a scalar \code{lambda} only if \code{cv1 = TRUE}),
 otherwise \code{NULL}.} \item{roughness}{value of the roughness penalty.}
 \item{resp.type}{\code{"raw"} or \code{"fd"}, indicating whether the
 responses were supplied in raw or functional-data-object form.}
