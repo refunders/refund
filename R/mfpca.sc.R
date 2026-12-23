@@ -15,7 +15,7 @@
 ##'
 ##' @param Y, The user must supply a matrix of functions on a regular grid
 ##' @param id Must be supplied, a vector containing the id information used to identify clusters
-##' @param visit A vector containing information used to identify visits. Defaults to \code{NULL}.
+##' @param visit Visit labels. If omitted, visits are numbered in input order within each subject. Supply labels when visits are out of order or skipped. Columns of \code{eta} follow the levels of \code{factor(visit)}.
 ##' @param twoway logical, indicating whether to carry out twoway ANOVA and calculate visit-specific means. Defaults to \code{FALSE}.
 ##' @param argvals function argument.
 ##' @param nbasis number of B-spline basis functions used for estimation of the
@@ -42,8 +42,8 @@
 ##' \item{Yhat}{FPC approximation (projection onto leading components)
 ##' of \code{Y}, estimated curves for all subjects and visits}
 ##' \item{Yhat.subject}{estimated subject specific curves for all subjects}
-##' \item{Y}{the observed data}\item{scores}{\eqn{n
-##' \times npc} matrix of estimated FPC scores for level1 and level2.} \item{mu}{estimated mean
+##' \item{Y.df}{observed curves, IDs and visit codes in input order.}
+##' \item{scores}{Level 1 scores follow the levels of \code{factor(id)}. Level 2 scores and both fitted matrices follow the input rows.} \item{mu}{estimated mean
 ##' function (or a vector of zeroes if \code{center==FALSE}).} \item{efunctions
 ##' }{\eqn{d \times npc} matrix of estimated eigenfunctions of the functional
 ##' covariance, i.e., the FPC basis functions for levels 1 and 2.} \item{evalues}{estimated
@@ -103,23 +103,32 @@ mfpca.sc <- function(
 ) {
   stopifnot((!is.null(Y) && !is.null(id)))
 
-  ## Y.df keeps visit and id values so that we can sort more easily later on
-  # make sure to separate out Y from the data so you can use it for what you need later
-
-  if (!is.null(visit)) {
-    visit = as.integer(factor(visit))
+  subject <- factor(id)
+  if (length(subject) != nrow(Y) || anyNA(subject)) {
+    stop("Supply one non-missing id per row of Y")
+  }
+  if (is.null(visit)) {
+    visit <- ave(seq_len(nrow(Y)), subject, FUN = seq_along)
   } else {
-    visit = ave(id, id, FUN = seq_along)
+    visit <- as.integer(factor(visit))
+    if (length(visit) != nrow(Y) || anyNA(visit)) {
+      stop("Supply one non-missing visit per row of Y")
+    }
   }
 
+  # Keep the original data for return. All covariance and score calculations
+  # below operate on contiguous subject blocks in visit order.
   Y.df <- data.frame(id = id, visit = visit)
   Y.df$Y <- Y
-  J = length(unique(visit)) ## gets max number of visits
-  M = length(unique(id)) ## number of subjects
-  D = NCOL(Y)
-  I = NROW(Y)
-  nVisits <- data.frame(table(id)) ## calculate number of visitis for each subject
-  colnames(nVisits) <- c("id", "numVisits")
+  index <- order(subject, visit)
+  original <- order(index)
+  Y <- Y[index, , drop = FALSE]
+  visit <- visit[index]
+  J <- max(visit)
+  M <- nlevels(subject)
+  D <- NCOL(Y)
+  I <- NROW(Y)
+  nVisits <- data.frame(id = levels(subject), numVisits = tabulate(subject))
 
   if (is.null(argvals)) argvals = seq(0, 1, , D)
   d.vec = rep(argvals, each = I)
@@ -136,30 +145,18 @@ mfpca.sc <- function(
   eta = matrix(0, D, J)
 
   if (center && twoway) {
-    Y.split = as.list(rep(NA, J))
-    for (j in 1:J) {
-      Y.split[[j]] = subset(Y.df, visit == j)
-      d.vec.split = rep(argvals, each = NROW(Y.split[[j]]))
-      fit.eta = gam(as.vector(Y.split[[j]]$Y) ~ s(d.vec.split, k = nbasis))
-      mueta[, j] = predict(fit.eta, newdata = data.frame(d.vec.split = argvals))
+    for (j in seq_len(J)) {
+      rows <- visit == j
+      d.vec.split <- rep(argvals, each = sum(rows))
+      values <- as.vector(Y[rows, , drop = FALSE])
+      fit.eta <- gam(values ~ s(d.vec.split, k = nbasis))
+      mueta[, j] <- predict(
+        fit.eta,
+        newdata = data.frame(d.vec.split = argvals)
+      )
       eta[, j] <- mueta[, j] - mu
-
-      Y.split[[j]]$Y.tilde = Y.split[[j]]$Y -
-        matrix(mueta[, j], NROW(Y.split[[j]]), D, byrow = TRUE)
     }
-    ## merge split datasets to get Y.tilde matrix
-    Y.df.new = Reduce(
-      function(...)
-        merge(
-          ...,
-          by = c("id", "visit", "Y", "Y.tilde"),
-          all = TRUE,
-          sort = FALSE
-        ),
-      Y.split
-    )
-    Y.df.new = Y.df.new[order(Y.df.new$id, Y.df.new$visit), ]
-    Y.tilde = Y.df.new$Y.tilde
+    Y.tilde <- Y - t(mueta[, visit, drop = FALSE])
   } else {
     Y.tilde = Y - matrix(mu, I, D, byrow = TRUE) ## subtract the mean function from Y
   }
@@ -227,10 +224,9 @@ mfpca.sc <- function(
     ## make sure to exclude this if you don't incorporate cov.est.method == 1
     cov.sum = cov.count = cov.mean = matrix(0, D, D)
     row.ind = 0
-    ids.KB = nVisits[nVisits$numVisits > 1, c("id")]
 
     for (m in 1:M) {
-      if (Y.df$id[m] %in% ids.KB) {
+      if (nVisits$numVisits[m] > 1) {
         ## check if mth subject has at least 2 visits
         for (j in 1:(nVisits[m, 2] - 1)) {
           #row.ind1 <- (m-1)*J + j
@@ -396,7 +392,9 @@ mfpca.sc <- function(
 
     Yij.center = lapply(1:Jm, function(j) {
       observed = obs.points[[j]]
-      Y[row.ind + j, observed] - mu[observed] - eta[observed, j]
+      Y[row.ind + j, observed] -
+        mu[observed] -
+        eta[observed, visit[row.ind + j]]
     })
 
     Yi.center = matrix(unlist(Yij.center))
@@ -447,17 +445,20 @@ mfpca.sc <- function(
 
     for (j in 1:Jm) {
       Yhat[row.ind + j, ] <- as.matrix(mu) +
-        eta[, j] +
+        eta[, visit[row.ind + j]] +
         Z1 %*% score1[m, ] +
         Z2 %*% score2[row.ind + j, ]
       Yhat.subject[row.ind + j, ] <- as.matrix(mu) +
-        eta[, j] +
+        eta[, visit[row.ind + j]] +
         as.vector(Z1 %*% score1[m, ])
     }
     row.ind = row.ind + nVisits[m, 2]
   }
 
-  scores <- list(level1 = score1, level2 = score2)
+  rownames(score1) <- levels(subject)
+  Yhat <- Yhat[original, , drop = FALSE]
+  Yhat.subject <- Yhat.subject[original, , drop = FALSE]
+  scores <- list(level1 = score1, level2 = score2[original, , drop = FALSE])
 
   ############################################################################
   # Returns an object of class 'mfpca'

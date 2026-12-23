@@ -1,5 +1,7 @@
 # refund (development version)
 
+* `mfpca.sc()` now groups curves by subject internally and returns fitted curves and visit scores in input order (#92). Level 1 scores are labelled by ID in factor level order. With `twoway = TRUE`, visit means now follow supplied labels even when subjects skip visits.
+
 * **`pffr()` inference now implements one procedure.** By default
   (`sandwich = TRUE`) standard errors and intervals use the curve-clustered
   CL2 sandwich with the full-block leverage adjustment in its Bayesian form,
