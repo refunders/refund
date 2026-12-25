@@ -1,5 +1,11 @@
 # refund (development version)
 
+* `ff()` terms with isotropic bases (`basistype = "s"`, e.g. thin plate splines)
+  no longer trigger warnings about the number of basis functions along `s`
+  (#93): `k` is the total number of bivariate basis functions for such terms and
+  can't be compared to the effective rank of the functional covariate. The
+  identifiability checks for marginal bases are skipped, see `?ff`.
+
 * `plot()` works again for `pfr()` fits with `re()` terms. In 0.1-40 it failed
   with "'min' not meaningful for factors" because the plot method for random
   effect smooths had been removed; refund now has its own copy.

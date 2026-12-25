@@ -10,7 +10,7 @@
 #' \eqn{X_i(s)} not (yet?) possible. Unequal integration ranges for different
 #' \eqn{X_i(s)} should work. \eqn{X_i(s)} is assumed to be numeric (duh...).
 #'
-#' If \code{check.ident==TRUE} and \code{basistype!="s"}  (the default), the
+#' If \code{check.ident==TRUE} and \code{basistype!="s"} (the default), the
 #' routine checks conditions for non-identifiability of the effect.  This occurs
 #' if a) the marginal basis for the functional covariate is rank-deficient
 #' (typically because the functional covariate has lower rank than the spline
@@ -58,6 +58,23 @@
 #' about \eqn{\beta(t,s)} -- including the width and coverage of its confidence
 #' bands -- should be drawn with that caveat in mind. The check can be switched
 #' off with \code{check.ident = FALSE}.
+#'
+#' @section Isotropic bases:
+#'
+#' For \code{basistype = "s"}, e.g. thin plate splines (\code{bs = "tp"}),
+#' \eqn{\beta(t,s)} is expanded in bivariate basis functions without separate
+#' marginal bases and penalties for \eqn{s} and \eqn{t}. \code{k} then is the
+#' total number of basis functions and says nothing about the number of basis
+#' functions along \eqn{s}. The comparison of the effective rank with
+#' \eqn{k_s} and the check for (and constraint against) kernel overlap are both
+#' defined in terms of the marginal basis and penalty for \eqn{s} and are
+#' therefore \emph{not} performed; only the warning about an effective rank of
+#' at most 4 is given. This does not mean that such terms are always
+#' identifiable: the default thin plate penalty does not penalize functions that
+#' are linear in \eqn{s} and \eqn{t}, so that, e.g., if all \eqn{X_i(s)}
+#' integrate to 0, components of \eqn{\beta(t,s)} that are constant in \eqn{s}
+#' and linear in \eqn{t} are neither identified by the data nor by the penalty.
+#' Use a tensor product basis if this may be the case.
 #'
 #' @param X an n by \code{ncol(xind)} matrix of function evaluations
 #'   \eqn{X_i(s_{i1}),\dots, X_i(s_{iS})}; \eqn{i=1,\dots,n}.
@@ -224,11 +241,9 @@ ff <- function(
       1
     }
     term_spec <- eval(call)
-    bsdim <- if (!is.null(term_spec$margin)) {
-      term_spec$margin[[1]]$bs.dim
-    } else {
-      term_spec$bs.dim
-    }
+    ## Isotropic bases (basistype = "s") have no marginal basis along s: their k
+    ## counts bivariate basis functions and cannot be compared to the rank of X.
+    bsdim <- if (basistype != "s") term_spec$margin[[1]]$bs.dim else NULL
     if (maxK <= 4)
       warning(
         "Very low effective rank of <",
