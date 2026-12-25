@@ -1,5 +1,11 @@
 # refund (development version)
 
+* Three new vignettes (#18) state the models behind the main functions in
+  formulas and check them against the output: "Functional principal components
+  and covariance estimation" (`fpca`), "Scalar-on-function regression with
+  pfr()" (`scalar-on-function`) and "Function-on-scalar and function-on-function
+  regression with pffr()" (`function-on-scalar`).
+
 * `predict()` for `pffr()` fits with `family = gaulss()` returns the predictions
   of both linear predictors (#55), as a list with entries `mean` and `scale` for
   `type = "link"` and `"response"` (and one such list each for `fit`, `se.fit`,
