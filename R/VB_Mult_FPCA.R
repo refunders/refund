@@ -44,60 +44,20 @@ vb_mult_fpca = function(
   argvals = NULL
 ) {
   call <- match.call()
-  tf <- terms.formula(formula, specials = "re")
-  trmstrings <- attr(tf, "term.labels")
-  specials <- attr(tf, "specials")
-  where.re <- specials$re - 1
-  if (length(where.re) != 0) {
-    mf_fixed <- model.frame(tf[-where.re], data = data)
-    formula = tf[-where.re]
-    responsename <- attr(tf, "variables")[2][[1]]
-    ###
-    REs = list(NA, NA)
-    REs[[1]] = names(
-      eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
-    )
-    ###
-    formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newtrmstrings <- attr(tf[-where.re], "term.labels")
-    formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    mf <- model.frame(formula2, data = data)
-    Z.des = random_intercept_design(
-      REs[[1]],
-      if (length(data) == 0) mf else data
-    )
-  } else {
-    mf_fixed <- model.frame(tf, data = data)
-  }
-  mt_fixed <- attr(mf_fixed, "terms")
+  ## Response, fixed and random effect design matrices for the complete rows,
+  ## sorted into contiguous blocks of subjects. Results are returned in the
+  ## original order of the rows.
+  design = multilevel_data(formula, data)
+  Y = design$Y
+  W.des = design$X
+  Z.des = design$Z
+  SUBJ = design$subject
 
-  # get response (Y)
-  Y <- model.response(mf_fixed, "numeric")
-
-  # x is a matrix of fixed effects
-  # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed)
-
-  ## fixed and random effect design matrices
-  W.des = X
-
-  ## subject covariates
   I = dim(Z.des)[2]
   D = dim(Y)[2]
   Ji = as.numeric(apply(Z.des, 2, sum))
   IJ = sum(Ji)
   p = dim(W.des)[2]
-
-  ## Computations use contiguous blocks of subjects in the order of the columns
-  ## of Z.des. Results are returned in the original order of the rows.
-  SUBJ = subject_index(Z.des)
-  index = order(SUBJ)
-  original = order(index)
-  SUBJ = SUBJ[index]
-  Y = Y[index, , drop = FALSE]
-  X = X[index, , drop = FALSE]
-  W.des = W.des[index, , drop = FALSE]
-  Z.des = Z.des[index, , drop = FALSE]
 
   ## argvals
   if (!is.null(argvals)) {
@@ -178,7 +138,7 @@ vb_mult_fpca = function(
     sigma.q.BW = solve(
       as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
         sig.X +
-        kronecker(diag((A + Kt / 2) / b.q.lambda.BW), P.mat)
+        kronecker(diag((A + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%
@@ -230,7 +190,7 @@ vb_mult_fpca = function(
     sigma.q.Bpsi = solve(
       as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
         kronecker(t(mu.q.C) %*% mu.q.C + diag(IJ, Kp, Kp), t(Theta) %*% Theta) +
-        kronecker(diag((A + Kt / 2) / b.q.lambda.Bpsi), P.mat)
+        kronecker(diag((A + Kt / 2) / b.q.lambda.Bpsi, Kp, Kp), P.mat)
     )
     mu.q.Bpsi = matrix(
       ((A + IJ * D / 2) / (b.q.sigma.me)) *
@@ -261,7 +221,7 @@ vb_mult_fpca = function(
                   t(Theta) %*%
                   Theta
               ))
-          )) + ##### note -- double check this
+          ), Kp, Kp) + ##### note -- double check this
           diag(1, Kp, Kp)
       )
 
@@ -383,13 +343,13 @@ vb_mult_fpca = function(
   evalues = eigen(V, symmetric = TRUE, only.values = TRUE)$values[1:Kp]
 
   fpca.obj = list(
-    Yhat = pcaef.cur[original, , drop = FALSE],
-    Y = (Y - (fixef.cur + ranef.cur))[original, , drop = FALSE],
-    scores = mu.q.C[original, , drop = FALSE] %*%
+    Yhat = restore_rows(pcaef.cur, design),
+    Y = restore_rows(Y - (fixef.cur + ranef.cur), design),
+    scores = restore_rows(mu.q.C, design) %*%
       psi.cur %*%
       efunctions %*%
       solve(t(efunctions) %*% (efunctions)),
-    mu = apply(Y - X %*% beta.cur, 2, mean, na.rm = TRUE),
+    mu = apply(Y - W.des %*% beta.cur, 2, mean, na.rm = TRUE),
     efunctions = efunctions,
     evalues = evalues,
     npc = Kp
@@ -397,7 +357,7 @@ vb_mult_fpca = function(
   class(fpca.obj) = "fpca"
 
   data = if (is.null(data)) {
-    mf_fixed
+    design$frame
   } else {
     data
   }
@@ -406,9 +366,9 @@ vb_mult_fpca = function(
     beta.cur,
     beta.UB,
     beta.LB,
-    Yhat.subj[original, , drop = FALSE],
-    ranef.cur[original, , drop = FALSE],
-    mt_fixed,
+    restore_rows(Yhat.subj, design),
+    restore_rows(ranef.cur, design),
+    design$terms,
     data,
     sigeps.pm,
     fpca.obj

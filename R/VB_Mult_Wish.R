@@ -5,9 +5,9 @@
 #' the residual covariance surface using a Wishart prior. If prior hyperparameters
 #' are \code{NULL} they are estimated using the data.
 #'
-#' Covariates should be constant within subjects: the fixed effects are the mean
-#' of the subject-level curves, and only the covariate values in the first row of
-#' each subject are used, with a warning if they vary.
+#' The model for curve j of subject i is \eqn{Y_{ij}(t) = x_{ij}^T \beta(t) +
+#' b_i(t) + e_{ij}(t)}{Y_ij(t) = x_ij' beta(t) + b_i(t) + e_ij(t)}. Covariates can
+#' vary within subjects.
 #'
 #' @param formula a formula indicating the structure of the proposed model.
 #' @param Kt number of spline basis functions used to estimate coefficient functions
@@ -38,7 +38,7 @@
 #'
 #' @return A list of class \code{"fosr"} containing estimated coefficient
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
-#'   \code{beta.LB}), and fitted values (\code{Yhat}, the subject-level curves)
+#'   \code{beta.LB}), and fitted values (\code{Yhat}, fixed plus random effects)
 #'   with one row per curve, in the order of the rows of the data.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
@@ -59,42 +59,14 @@ vb_mult_wish = function(
   v = NULL
 ) {
   call <- match.call()
-  tf <- terms.formula(formula, specials = "re")
-  trmstrings <- attr(tf, "term.labels")
-  specials <- attr(tf, "specials")
-  where.re <- specials$re - 1
-  if (length(where.re) != 0) {
-    mf_fixed <- model.frame(tf[-where.re], data = data)
-    formula = tf[-where.re]
-    responsename <- attr(tf, "variables")[2][[1]]
-    ###
-    REs = list(NA, NA)
-    REs[[1]] = names(
-      eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
-    )
-    ###
-    formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newtrmstrings <- attr(tf[-where.re], "term.labels")
-    formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    mf <- model.frame(formula2, data = data)
-    Z.des = random_intercept_design(
-      REs[[1]],
-      if (length(data) == 0) mf else data
-    )
-  } else {
-    mf_fixed <- model.frame(tf, data = data)
-  }
-  mt_fixed <- attr(mf_fixed, "terms")
-
-  # get response (Y)
-  Y <- model.response(mf_fixed, "numeric")
-
-  # x is a matrix of fixed effects
-  # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed)
-
-  ## fixed and random effect design matrices
-  W.des = X
+  ## Response, fixed and random effect design matrices for the complete rows,
+  ## sorted into contiguous blocks of subjects. Results are returned in the
+  ## original order of the rows.
+  design = multilevel_data(formula, data)
+  Y = design$Y
+  W.des = design$X
+  Z.des = design$Z
+  SUBJ = design$subject
 
   I = dim(Z.des)[2]
   D = dim(Y)[2]
@@ -116,17 +88,14 @@ vb_mult_wish = function(
   P2 = t(Theta) %*% t(diff2) %*% diff2 %*% Theta
   P.mat = alpha * P0 + (1 - alpha) * P2
 
-  ## Computations use contiguous blocks of subjects in the order of the columns
-  ## of Z.des. Results are returned in the original order of the rows.
-  SUBJ = subject_index(Z.des)
-  index = order(SUBJ)
-  original = order(index)
-  SUBJ = SUBJ[index]
-  Y = Y[index, , drop = FALSE]
-  W.des = W.des[index, , drop = FALSE]
-  Z.des = Z.des[index, , drop = FALSE]
-
-  Wi = subject_design(W.des, SUBJ)
+  ## Hierarchically centred model for curve j of subject i:
+  ##   Y_ij = Theta (BZ_i + BW Xi_ij) + e_ij, e_ij ~ N(0, Sigma),
+  ##   BZ_i ~ N(BW W_i, (lambda P)^-1),
+  ## for subject means W_i of the covariates and deviations Xi_ij from them.
+  ## Terms with sum_j Xi_ij = 0 are omitted in the updates below.
+  X.split = split_design(W.des, SUBJ)
+  Wi = X.split$between
+  Xi = X.split$within
 
   ## data organization; these computations only need to be done once
   Y.vec = as.vector(t(Y))
@@ -134,6 +103,8 @@ vb_mult_wish = function(
   WIk = kronecker(Wi, diag(1, Kt, Kt))
   tWIW = t(WIk) %*% IIP %*% WIk
   tWI = t(WIk) %*% IIP
+  XitXi = crossprod(Xi)
+  YtXi = crossprod(Y, Xi)
 
   ## initial estimation and hyperparameter choice
   mu.q.BZ = matrix(NA, nrow = Kt, ncol = I)
@@ -144,10 +115,11 @@ vb_mult_wish = function(
   }
   vec.BZ = as.vector(mu.q.BZ)
 
-  vec.BW = solve(tWIW) %*% tWI %*% vec.BZ
+  inv.BW = solve(tWIW + kronecker(XitXi, t(Theta) %*% Theta))
+  vec.BW = inv.BW %*% tWI %*% vec.BZ + inv.BW %*% as.vector(t(Theta) %*% YtXi)
   mu.q.BW = matrix(vec.BW, Kt, p)
 
-  Yhat = as.matrix(Z.des %*% t(mu.q.BZ) %*% t(Theta))
+  Yhat = as.matrix((Z.des %*% t(mu.q.BZ) + Xi %*% t(mu.q.BW)) %*% t(Theta))
 
   if (is.null(v)) {
     fpca.temp = fpca.sc(Y = Y - Yhat, pve = .95, var = TRUE)
@@ -234,11 +206,13 @@ vb_mult_wish = function(
 
     sigma.q.BW = solve(
       (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWIW) +
-        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW), P.mat)
+        kronecker(XitXi, t(Theta) %*% inv.sig %*% Theta) +
+        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%
-        (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWI %*% as.vector(mu.q.BZ)),
+        (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWI %*% as.vector(mu.q.BZ) +
+          as.vector(t(Theta) %*% inv.sig %*% YtXi)),
       nrow = Kt,
       ncol = p
     )
@@ -250,12 +224,23 @@ vb_mult_wish = function(
     ###############################################################
 
     T.BZ.Z = Theta %*% mu.q.BZ %*% t(Z.des)
+    within.cur = Xi %*% beta.cur
+    Y.between = Y - within.cur
+    ## Var(BW Xi_ij), summed over curves
+    var.within = matrix(0, Kt, Kt)
+    for (k in 1:p) {
+      for (l in 1:p) {
+        var.within = var.within +
+          XitXi[k, l] *
+            sigma.q.BW[(Kt * (k - 1) + 1):(Kt * k), (Kt * (l - 1) + 1):(Kt * l)]
+      }
+    }
 
     mu.q.v = v + IJ
     mu.q.Psi = Psi +
-      t(Y) %*% Y -
-      t(Y) %*% t(T.BZ.Z) -
-      T.BZ.Z %*% Y +
+      t(Y.between) %*% Y.between -
+      t(Y.between) %*% t(T.BZ.Z) -
+      T.BZ.Z %*% Y.between +
       T.BZ.Z %*% t(T.BZ.Z) +
       matrix(
         apply(
@@ -268,7 +253,8 @@ vb_mult_wish = function(
         ),
         D,
         D
-      )
+      ) +
+      Theta %*% var.within %*% t(Theta)
 
     inv.sig = solve(mu.q.Psi / mu.q.v)
 
@@ -311,7 +297,7 @@ vb_mult_wish = function(
               sum(diag(P.mat %*% sigma.q.BZ[[u]])) -
               2 * Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BZ[, u] +
               Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BW %*% (Wi[u, ]) +
-              Wi[u, ] %*% diag(trace.temp) %*% (Wi[u, ])
+              Wi[u, ] %*% diag(trace.temp, p, p) %*% (Wi[u, ])
           }))
     )
 
@@ -360,7 +346,7 @@ vb_mult_wish = function(
 
   ## export fitted values
   Yhat.fixed = W.des %*% beta.cur
-  Yhat = ranef.cur
+  Yhat = ranef.cur + Xi %*% beta.cur
 
   ## export various r2 values
   r2.f = 1 - (sum((Y - Yhat.fixed)^2) / (IJ * D)) / (sum((Y)^2) / (IJ * D))
@@ -370,7 +356,7 @@ vb_mult_wish = function(
   names(ret) = c("beta.pm", "beta.UB", "beta.LB", "Yhat")
 
   data = if (is.null(data)) {
-    mf_fixed
+    design$frame
   } else {
     data
   }
@@ -379,8 +365,8 @@ vb_mult_wish = function(
     beta.cur,
     beta.UB,
     beta.LB,
-    Yhat[original, , drop = FALSE],
-    mt_fixed,
+    restore_rows(Yhat, design),
+    design$terms,
     data
   )
   names(ret) = c("beta.hat", "beta.UB", "beta.LB", "Yhat", "terms", "data")

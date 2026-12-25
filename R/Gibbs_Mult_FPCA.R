@@ -49,61 +49,23 @@ gibbs_mult_fpca = function(
   SEED = NULL
 ) {
   call <- match.call()
-  tf <- terms.formula(formula, specials = "re")
-  trmstrings <- attr(tf, "term.labels")
-  specials <- attr(tf, "specials")
-  where.re <- specials$re - 1
-  if (length(where.re) != 0) {
-    mf_fixed <- model.frame(tf[-where.re], data = data)
-    formula = tf[-where.re]
-    responsename <- attr(tf, "variables")[2][[1]]
-    ###
-    REs = list(NA, NA)
-    REs[[1]] = names(
-      eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
-    )
-    ###
-    formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newtrmstrings <- attr(tf[-where.re], "term.labels")
-    formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    mf <- model.frame(formula2, data = data)
-    Z.des = random_intercept_design(
-      REs[[1]],
-      if (length(data) == 0) mf else data
-    )
-  } else {
-    mf_fixed <- model.frame(tf, data = data)
-  }
-  mt_fixed <- attr(mf_fixed, "terms")
-
-  # get response (Y)
-  Y <- model.response(mf_fixed, "numeric")
-
-  # x is a matrix of fixed effects
-  # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed)
+  ## Response, fixed and random effect design matrices for the complete rows,
+  ## sorted into contiguous blocks of subjects. Results are returned in the
+  ## original order of the rows.
+  design = multilevel_data(formula, data)
+  Y = design$Y
+  W.des = design$X
+  Z.des = design$Z
+  SUBJ = design$subject
 
   if (!is.null(SEED)) {
     set.seed(SEED)
   }
 
-  ## fixed and random effect design matrices
-  W.des = X
-
   I = dim(Z.des)[2]
   D = dim(Y)[2]
   Ji = as.numeric(apply(Z.des, 2, sum))
   IJ = sum(Ji)
-
-  ## Computations use contiguous blocks of subjects in the order of the columns
-  ## of Z.des. Results are returned in the original order of the rows.
-  SUBJ = subject_index(Z.des)
-  index = order(SUBJ)
-  original = order(index)
-  SUBJ = SUBJ[index]
-  Y = Y[index, , drop = FALSE]
-  W.des = W.des[index, , drop = FALSE]
-  Z.des = Z.des[index, , drop = FALSE]
 
   ## bspline basis and penalty matrix
   Theta = bs(1:D, df = Kt, intercept = TRUE, degree = 3)
@@ -137,8 +99,7 @@ gibbs_mult_fpca = function(
   Bpsi[,, 1] = matrix(0, Kt, Kp)
   bpsi = Bpsi[,, 1]
   C = array(NA, c(IJ, Kp, N.iter))
-  C[,, 1] = matrix(rnorm(IJ * Kp, 0, .01), IJ, Kp)
-  c.mat = C[,, 1]
+  C[,, 1] = c.mat = matrix(rnorm(IJ * Kp, 0, .01), IJ, Kp)
   SIGMA = rep(NA, N.iter)
   SIGMA[1] = sig2.me
   sig2.me = SIGMA[1]
@@ -175,7 +136,7 @@ gibbs_mult_fpca = function(
 
     mean.cur = as.vector(t(ranef.cur + pcaef.cur))
 
-    sigma = solve((1 / sig2.me) * sig.W + kronecker(diag(1 / lambda.bw), P.mat))
+    sigma = solve((1 / sig2.me) * sig.W + kronecker(diag(1 / lambda.bw, p, p), P.mat))
     mu = (1 / sig2.me) * sigma %*% (t.designmat.W %*% (Y.vec - mean.cur))
 
     bw = matrix(mvrnorm(1, mu = mu, Sigma = sigma), nrow = Kt, ncol = p)
@@ -215,7 +176,7 @@ gibbs_mult_fpca = function(
     sigma = solve(
       (1 / sig2.me) *
         kronecker(t(c.mat) %*% c.mat, t(Theta) %*% Theta) +
-        kronecker(diag(1 / lambda.psi), P.mat)
+        kronecker(diag(1 / lambda.psi, Kp, Kp), P.mat)
     )
     mu = (1 / sig2.me) *
       sigma %*% t(kronecker(c.mat, Theta)) %*% (Y.vec - mean.cur)
@@ -345,7 +306,7 @@ gibbs_mult_fpca = function(
   psi.pm = t(svd(t(psi.pm))$u)
 
   data = if (is.null(data)) {
-    mf_fixed
+    design$frame
   } else {
     data
   }
@@ -354,9 +315,9 @@ gibbs_mult_fpca = function(
     beta.pm,
     beta.UB,
     beta.LB,
-    (fixef.pm + ranef.pm)[original, , drop = FALSE],
-    ranef.pm[original, , drop = FALSE],
-    mt_fixed,
+    restore_rows(fixef.pm + ranef.pm, design),
+    restore_rows(ranef.pm, design),
+    design$terms,
     data,
     psi.pm
   )

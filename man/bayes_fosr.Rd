@@ -46,10 +46,15 @@ results. Reordering the curves of the same subject changes the random numbers
 that are used for each curve, i.e. the draws of the Gibbs samplers and the
 starting values for \code{est.method = "VB"} with \code{cov.method = "FPCA"}.
 
-With \code{cov.method = "Wishart"}, the fixed effects of models with random
-intercepts are the mean of the subject-level curves. Covariates should then be
-constant within subjects: only their values in the first row of each subject
-are used, with a warning if they vary.
+Curves with missing values in the response (at any point), the covariates or
+the grouping variable are not used in the fit. With random intercepts, they
+have \code{NA} rows in \code{Yhat}, \code{ranef} and the FPC scores, so that
+these results have one row for each row of the data. Without random
+intercepts, the rows are missing in the results.
+
+With random intercepts, \code{Yhat} contains the fixed effects plus the random
+intercept of the subject. It is the same for all curves of a subject if the
+covariates do not vary within subjects.
 }
 \examples{
 

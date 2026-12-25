@@ -30,10 +30,15 @@
 #' that are used for each curve, i.e. the draws of the Gibbs samplers and the
 #' starting values for \code{est.method = "VB"} with \code{cov.method = "FPCA"}.
 #'
-#' With \code{cov.method = "Wishart"}, the fixed effects of models with random
-#' intercepts are the mean of the subject-level curves. Covariates should then be
-#' constant within subjects: only their values in the first row of each subject
-#' are used, with a warning if they vary.
+#' Curves with missing values in the response (at any point), the covariates or
+#' the grouping variable are not used in the fit. With random intercepts, they
+#' have \code{NA} rows in \code{Yhat}, \code{ranef} and the FPC scores, so that
+#' these results have one row for each row of the data. Without random
+#' intercepts, the rows are missing in the results.
+#'
+#' With random intercepts, \code{Yhat} contains the fixed effects plus the random
+#' intercept of the subject. It is the same for all curves of a subject if the
+#' covariates do not vary within subjects.
 #'
 #' @references
 #' Goldsmith, J., Kitago, T. (2016).
@@ -140,6 +145,100 @@ bayes_fosr = function(
   }
 
   ret
+}
+
+#' Data for the multilevel fitting functions of bayes_fosr()
+#'
+#' Rows with missing values in the response, the covariates or the grouping
+#' variable are dropped. The remaining rows are sorted into contiguous blocks of
+#' subjects, in the order of the levels of the grouping variable.
+#'
+#' @param formula Model formula with one `re()` term.
+#' @param data Data frame, list or environment with the variables, or `NULL`.
+#' @returns A list with the response matrix `Y`, the fixed effects design `X`,
+#'   the indicator matrix `Z` of the subjects (columns) and the subject number
+#'   `subject` of the sorted rows; the row of the sorted data for each row of the
+#'   input (`rows`, `NA` if it was dropped) and the row names of the input
+#'   (`row_names`), see `restore_rows()`; the `terms` of the fixed effects and
+#'   their model frame `frame` with all rows of the input.
+#' @noRd
+multilevel_data <- function(formula, data) {
+  tf <- terms.formula(formula, specials = "re")
+  where.re <- attr(tf, "specials")$re - 1
+  if (length(where.re) != 1) {
+    stop("The formula must contain exactly one random intercept re().")
+  }
+  frame <- model.frame(tf[-where.re], data = data, na.action = stats::na.pass)
+  terms <- attr(frame, "terms")
+
+  re_call <- match.call(re, str2lang(attr(tf, "term.labels")[where.re]))
+  group <- paste(deparse(re_call$x), collapse = " ")
+  id_data <- if (is.data.frame(data)) {
+    data
+  } else {
+    stats::get_all_vars(as.formula(paste("~", group), environment(formula)), data)
+  }
+  Z <- random_intercept_design(group, id_data)
+  if (nrow(Z) != nrow(frame)) {
+    stop("Variable lengths differ (found for the grouping variable in re()).")
+  }
+
+  complete <- complete.cases(frame) & rowSums(Z) > 0
+  if (!any(complete)) stop("There are no rows without missing values.")
+  used <- frame[complete, , drop = FALSE]
+  attr(used, "terms") <- terms
+  Z <- Z[complete, , drop = FALSE]
+  Z <- Z[, colSums(Z) > 0, drop = FALSE]
+  subject <- max.col(Z, ties.method = "first")
+  index <- order(subject)
+  rows <- rep(NA_integer_, length(complete))
+  rows[complete] <- order(index)
+  list(
+    Y = model.response(used, "numeric")[index, , drop = FALSE],
+    X = model.matrix(terms, used)[index, , drop = FALSE],
+    Z = Z[index, , drop = FALSE],
+    subject = subject[index],
+    rows = rows,
+    row_names = row.names(frame),
+    terms = terms,
+    frame = frame
+  )
+}
+
+#' Rows of a result in the order of the input data
+#'
+#' @param x Matrix with rows as in `design$Y`.
+#' @param design List returned by `multilevel_data()`.
+#' @returns Matrix with one row for each row of the input, `NA` for those that
+#'   were not used in the fit.
+#' @noRd
+restore_rows <- function(x, design) {
+  x <- x[design$rows, , drop = FALSE]
+  if (!is.null(rownames(x))) rownames(x) <- design$row_names
+  x
+}
+
+#' Between- and within-subject parts of a fixed effects design
+#'
+#' The Wishart fitters use the hierarchically centred form of the model
+#' `Y_ij = x_ij'beta + b_i + e_ij`, i.e. `Y_ij = m_i + (x_ij - x_i)'beta + e_ij`
+#' for the subject-level curves `m_i ~ N(x_i'beta, .)` with subject means `x_i`.
+#' As the deviations `x_ij - x_i` sum to zero for each subject, they do not enter
+#' the update of `m_i`. They are exactly zero for covariates that are constant
+#' within subjects.
+#'
+#' @param X Fixed effects design matrix with one row per curve.
+#' @param subject Integer vector with the number of the subject of each row.
+#' @returns A list with the subject means `between` (one row per subject) and the
+#'   deviations `within` (one row per curve).
+#' @noRd
+split_design <- function(X, subject) {
+  first <- X[match(seq_len(max(subject)), subject), , drop = FALSE]
+  # differences to the first row, so that constant covariates have no
+  # rounding errors
+  X <- X - first[subject, , drop = FALSE]
+  means <- rowsum(X, subject) / tabulate(subject)
+  list(between = first + means, within = X - means[subject, , drop = FALSE])
 }
 
 ###############################################################

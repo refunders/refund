@@ -117,9 +117,7 @@ test_that("bayes_fosr() fits random intercepts without lme4", {
   dat <- data.frame(x = x, id = id)
   dat$Y <- Y
   invisible(capture.output(
-    fit <- suppressWarnings(
-      bayes_fosr(Y ~ x + re(id), data = dat, cov.method = "Wishart", Kt = 5)
-    )
+    fit <- bayes_fosr(Y ~ x + re(id), data = dat, cov.method = "Wishart", Kt = 5)
   ))
   # subject effects dominate and must be assigned to the correct rows
   expect_gt(cor(c(fit$Yhat), c(Y)), 0.95)

@@ -164,7 +164,7 @@ vb_cs_wish = function(
 
     sigma.q.BW = solve(
       Xt_siginv_X(tx = t.designmat.X, siginv = inv.sig) +
-        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW), P.mat)
+        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%

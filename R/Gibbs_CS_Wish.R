@@ -174,7 +174,7 @@ gibbs_cs_wish = function(
 
     sigma = solve(
       Xt_siginv_X(tx = t.designmat.X, siginv = inv.sig) +
-        kronecker(diag(lambda.bw), P.mat)
+        kronecker(diag(lambda.bw, p, p), P.mat)
     )
     mu = sigma %*% Xt_siginv_X(tx = t.designmat.X, siginv = inv.sig, y = Y.vec)
 

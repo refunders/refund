@@ -34,13 +34,13 @@ test_that("bayes_fosr() fitters use the covariates without warnings (#143)", {
   expect_equal(unname(ols$beta.hat), unname(ref))
 })
 
-# Curves for 7 subjects, sorted by subject; `x` is constant within subjects.
-multilevel_data <- function(n_visits) {
+# Curves of subjects, sorted by subject; `x` is constant within subjects.
+simulate_curves <- function(n_visits) {
   set.seed(142)
   id <- rep(seq_along(n_visits), n_visits)
   s <- seq(0, 1, length.out = 12)
   x <- rnorm(length(n_visits))
-  b <- 3 * sample(seq_along(n_visits) - 4)
+  b <- 3 * sample(seq_along(n_visits) - ceiling(length(n_visits) / 2))
   subject <- outer(x, sin(2 * pi * s)) + b
   dat <- data.frame(id = id, x = x[id])
   dat$truth <- subject[id, ]
@@ -94,7 +94,7 @@ expect_same_fit <- function(permuted, fit, index, info) {
 test_that("multilevel fits do not depend on the order of subjects (#142)", {
   skip_on_cran()
   for (n_visits in list(rep(3, 7), c(4, 2, 5, 3, 2, 1, 4))) {
-    dat <- multilevel_data(n_visits)
+    dat <- simulate_curves(n_visits)
     labels <- c("g", "c", "a", "f", "b", "e", "d")
     ids <- list(
       integer = dat$id,
@@ -120,7 +120,7 @@ test_that("multilevel fits do not depend on the order of subjects (#142)", {
 })
 
 test_that("multilevel fits do not depend on the order within subjects (#142)", {
-  dat <- multilevel_data(c(4, 2, 5, 3, 2, 1, 4))
+  dat <- simulate_curves(c(4, 2, 5, 3, 2, 1, 4))
   index <- sample(nrow(dat))
   # deterministic
   fit <- fit_multilevel(dat, "VB", "Wishart")
@@ -134,7 +134,7 @@ test_that("multilevel fits do not depend on the order within subjects (#142)", {
 })
 
 test_that("random effects are returned for the rows of the data (#142)", {
-  dat <- multilevel_data(c(4, 2, 5, 3, 2, 1, 4))
+  dat <- simulate_curves(c(4, 2, 5, 3, 2, 1, 4))
   dat <- dat[interleave(dat$id), ]
   for (est.method in c("VB", "Gibbs")) {
     fit <- fit_multilevel(dat, est.method, "FPCA")
@@ -148,23 +148,166 @@ test_that("random effects are returned for the rows of the data (#142)", {
   }
 })
 
-test_that("multilevel fitters check ids and subject-level covariates (#142)", {
-  dat <- multilevel_data(rep(3, 7))
-  dat$x[2] <- 5
-  for (est.method in c("VB", "Gibbs")) {
-    expect_warning(
-      fit_multilevel(dat, est.method, "Wishart"),
-      "covariates vary within subjects"
+test_that("Wishart fitters use covariates that vary within subjects (#157)", {
+  dat <- simulate_curves(rep(c(4, 2, 5, 3, 2, 1, 4), 2))
+  n <- nrow(dat)
+  s <- seq(0, 1, length.out = 12)
+  # `w` also varies between subjects, `visit` has the same values for most
+  dat$w <- rnorm(n) + dat$id / 5
+  dat$visit <- ave(dat$id, dat$id, FUN = seq_along)
+  effects <- dat$w %o% (2 + s) + dat$visit %o% (s^2 - 1)
+  dat$Y <- dat$Y + effects
+  dat$truth <- dat$truth + effects
+  index <- sample(n)
+  fit <- function(data, est.method, cov.method, ...) {
+    set.seed(1)
+    quiet_fosr(
+      Y ~ x + w + visit + re(id),
+      data = data,
+      est.method = est.method,
+      cov.method = cov.method,
+      ...
     )
-    expect_no_warning(fit_multilevel(dat, est.method, "FPCA"))
   }
-  dat$id[4] <- NA
-  for (est.method in c("VB", "Gibbs")) {
-    for (cov.method in c("FPCA", "Wishart")) {
-      expect_error(
-        fit_multilevel(dat, est.method, cov.method),
-        "Missing values in the grouping variable"
-      )
+  vb <- fit(dat, "VB", "Wishart")
+  gibbs <- fit(dat, "Gibbs", "Wishart", N.iter = 300, N.burn = 100)
+  for (wish in list(vb, gibbs)) {
+    # within-subject effects
+    expect_lt(max(abs(wish$beta.hat[3, ] - (2 + s))), 0.15)
+    expect_lt(max(abs(wish$beta.hat[4, ] - (s^2 - 1))), 0.15)
+    expect_lt(sqrt(mean((wish$Yhat - dat$truth)^2)), 0.3)
+  }
+  # same effects as with FPCA, if `w` only varies within subjects (otherwise the
+  # fixed number of iterations of vb_mult_fpca() is too small)
+  within <- dat
+  within$w <- dat$w - ave(dat$w, dat$id)
+  within$Y <- dat$Y - (dat$w - within$w) %o% (2 + s)
+  expect_equal(
+    fit(within, "VB", "Wishart")$beta.hat[3:4, ],
+    fit(within, "VB", "FPCA")$beta.hat[3:4, ],
+    tolerance = 0.03
+  )
+  # fixed effects plus one curve per subject
+  b <- vb$Yhat - model.matrix(~ x + w + visit, dat) %*% vb$beta.hat
+  expect_equal(unname(b), unname(b[match(dat$id, dat$id), ]))
+  # any order of the rows
+  expect_same_fit(fit(dat[index, ], "VB", "Wishart"), vb, index, "VB")
+  # all subjects have the same mean of `visit`: only information within subjects
+  balanced <- dat[ave(dat$id, dat$id, FUN = length) >= 4 & dat$visit <= 4, ]
+  vb <- fit(balanced, "VB", "Wishart")
+  expect_lt(max(abs(vb$beta.hat[4, ] - (s^2 - 1))), 0.15)
+})
+
+test_that("split_design() separates between and within subjects (#157)", {
+  X <- cbind(1, c(0.1, 0.1, 0.7, 0.1), c(1, 2, 5, 6))
+  split <- split_design(X, c(2, 2, 1, 2))
+  expect_equal(unname(split$between), rbind(c(1, 0.7, 5), c(1, 0.1, 3)))
+  # exactly zero for constant covariates
+  expect_identical(unname(split$within[, 1:2]), matrix(0, 4, 2))
+  expect_equal(unname(split$within[, 3]), c(-2, -1, 0, 3))
+})
+
+test_that("models with a single fixed effect or FPC can be fitted (#158)", {
+  skip_on_cran()
+  set.seed(158)
+  id <- rep(1:12, rep(2:4, 4))
+  n <- length(id)
+  s <- seq(0, 1, length.out = 12)
+  b <- rnorm(12, sd = 0.2)
+  dat <- data.frame(id = id, x = runif(n, 1, 2))
+  dat$Y <- rep(1, n) %o% (3 + 4 * s * (1 - s)) +
+    (b - mean(b))[id] +
+    rnorm(n, sd = 0.2) %o% (s - 0.5) +
+    matrix(rnorm(n * 12, sd = 0.1), n)
+  dat$Yx <- dat$Y + (dat$x - 1) %o% (3 + 4 * s * (1 - s))
+
+  fits <- expand.grid(
+    est.method = c("VB", "Gibbs"),
+    cov.method = c("FPCA", "Wishart"),
+    re = c("", "+ re(id)"),
+    Kp = 1:2,
+    stringsAsFactors = FALSE
+  )
+  fits <- fits[fits$cov.method == "FPCA" | fits$Kp == 2, ]
+  for (i in seq_len(nrow(fits))) {
+    args <- list(
+      data = dat,
+      est.method = fits$est.method[i],
+      cov.method = fits$cov.method[i]
+    )
+    if (fits$cov.method[i] == "FPCA") args$Kp <- fits$Kp[i]
+    if (fits$est.method[i] == "Gibbs") {
+      args <- c(args, N.iter = 60, N.burn = 20, SEED = 1)
+    }
+    info <- paste(fits[i, ], collapse = " ")
+    fit <- do.call(quiet_fosr, c(as.formula(paste("Y ~ 1", fits$re[i])), args))
+    expect_equal(dim(fit$beta.hat), c(1, 12), info = info)
+    expect_lt(max(abs(fit$beta.hat - colMeans(dat$Y))), 0.3, label = info)
+    # regression through the origin
+    formula <- as.formula(paste("Yx ~ 0 + x", fits$re[i]))
+    fit <- do.call(quiet_fosr, c(formula, args))
+    expect_lt(max(abs(fit$beta.hat - colMeans(dat$Y))), 0.3, label = info)
+  }
+})
+
+test_that("multilevel fitters drop rows with missing values (#159)", {
+  skip_on_cran()
+  dat <- simulate_curves(c(4, 2, 5, 3, 2, 1, 4))
+  dat <- dat[interleave(dat$id), ]
+  only <- which(dat$id == 6) # subject with a single curve
+  cases <- list(x = 3, Y_row = 1, Y_value = 7, id = 5, subject = only)
+  cases$all <- unlist(cases)
+  for (case in names(cases)) {
+    drop <- cases[[case]]
+    miss <- dat
+    switch(case,
+      x = , subject = miss$x[drop] <- NA,
+      Y_row = miss$Y[drop, ] <- NA,
+      Y_value = miss$Y[drop, 3] <- NA,
+      id = miss$id[drop] <- NA,
+      all = {
+        miss$x[drop[c(1, 5)]] <- NA
+        miss$Y[drop[2], ] <- NA
+        miss$Y[drop[3], 3] <- NA
+        miss$id[drop[4]] <- NA
+      }
+    )
+    for (est.method in c("VB", "Gibbs")) {
+      for (cov.method in c("FPCA", "Wishart")) {
+        info <- paste(est.method, cov.method, case)
+        fit <- fit_multilevel(miss, est.method, cov.method)
+        ref <- fit_multilevel(dat[-drop, ], est.method, cov.method)
+        expect_equal(fit$beta.hat, ref$beta.hat, info = info)
+        expect_equal(fit$beta.UB, ref$beta.UB, info = info)
+        for (what in intersect(c("Yhat", "ranef"), names(fit))) {
+          expect_equal(nrow(fit[[what]]), nrow(dat), info = info)
+          expect_equal(fit[[what]][-drop, ], ref[[what]], info = info)
+          expect_true(all(is.na(fit[[what]][drop, ])), info = info)
+        }
+        if (!is.null(fit$fpca.obj)) {
+          scores <- fit$fpca.obj$scores
+          expect_equal(scores[-drop, ], ref$fpca.obj$scores, info = info)
+          expect_true(all(is.na(scores[drop, ])), info = info)
+        }
+      }
     }
   }
+})
+
+test_that("multilevel fitters find variables outside of data frames (#159)", {
+  dat <- simulate_curves(rep(3, 7))
+  dat$x[2] <- NA
+  fit <- fit_multilevel(dat, "VB", "Wishart")
+  Y <- dat$Y
+  x <- dat$x
+  id <- dat$id
+  args <- list(cov.method = "Wishart", verbose = FALSE)
+  for (data in list(NULL, as.list(dat), list2env(as.list(dat)))) {
+    other <- do.call(bayes_fosr, c(list(Y ~ x + re(id), data = data), args))
+    expect_equal(other$beta.hat, fit$beta.hat)
+    expect_equal(unname(other$Yhat), unname(fit$Yhat))
+  }
+  id <- id[-1]
+  expect_error(bayes_fosr(Y ~ x + re(id)), "Variable lengths differ")
+  expect_error(vb_mult_fpca(Y ~ x), "exactly one random intercept")
 })

@@ -195,7 +195,7 @@ gibbs_cs_fpca = function(
     sigma = solve(
       (1 / sig2.me) *
         kronecker(t(c.mat) %*% c.mat, t(Theta) %*% Theta) +
-        kronecker(diag(1 / lambda.psi), P.mat)
+        kronecker(diag(1 / lambda.psi, Kp, Kp), P.mat)
     )
     mu = (1 / sig2.me) *
       sigma %*% t(kronecker(c.mat, Theta)) %*% (Y.vec - mean.cur)
