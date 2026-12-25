@@ -14,9 +14,12 @@
 #' @param basistype defaults to \code{"te"}, i.e. a tensor product spline to represent \eqn{F(x,t)} Alternatively,
 #' use \code{"s"} for bivariate basis functions (see \code{{s}}) or \code{"t2"} for an alternative
 #' parameterization of tensor product splines (see \code{{t2}})
-#' @param integration method used for numerical integration. Defaults to \code{"simpson"}'s rule for
-#' calculating entries in \code{L}. Alternatively and for non-equidistant grids, \code{"trapezoidal"}
-#' or \code{"riemann"}. \code{"riemann"} integration is always used if \code{L} is specified
+#' @param integration Numerical integration method. The default \code{"simpson"}
+#'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+#'   on the last three intervals for even grid sizes of at least four.
+#'   Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+#'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
+#'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
 #' @param splinepars optional arguments specifying options for representing and penalizing the
 #' function \eqn{F(x,t)}. Defaults to a cubic tensor product B-spline with marginal second-order
 #' difference penalties, i.e. \code{list(bs="ps", m=list(c(2, 2), c(2, 2))}, see \code{{te}} or
@@ -59,28 +62,42 @@
 #' @importFrom utils modifyList getFromNamespace
 #' @export
 
-af_old <- function(X, argvals=seq(0,1,l=ncol(X)), xind = NULL,
-                   basistype = c("te","t2", "s"),
-                   integration = c("simpson", "trapezoidal", "riemann"),
-                   L = NULL, splinepars = list(bs = "ps",
-                                           k= c(min(ceiling(nrow(X)/5),20),min(ceiling(ncol(X)/5),20)),
-                                           m = list(c(2, 2), c(2, 2))),
-                   presmooth = TRUE,Xrange=range(X),Qtransform=FALSE) {
+af_old <- function(
+  X,
+  argvals = seq(0, 1, l = ncol(X)),
+  xind = NULL,
+  basistype = c("te", "t2", "s"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
+  L = NULL,
+  splinepars = list(
+    bs = "ps",
+    k = c(min(ceiling(nrow(X) / 5), 20), min(ceiling(ncol(X) / 5), 20)),
+    m = list(c(2, 2), c(2, 2))
+  ),
+  presmooth = TRUE,
+  Xrange = range(X),
+  Qtransform = FALSE
+) {
   if (!is.null(xind)) {
     argvals = xind
-    cat("Warnings: xind argument is renamed as argvals and will not be supported
-        in the next version of refund.")
+    cat(
+      "Warnings: xind argument is renamed as argvals and will not be supported
+        in the next version of refund."
+    )
   }
 
   xind = argvals
-  n=nrow(X)
-  nt=ncol(X)
+  n = nrow(X)
+  nt = ncol(X)
   basistype <- match.arg(basistype)
-  integration <- match.arg(integration)
-  if(is.null(splinepars$bs)) splinepars$bs <- 'ps'
-  if(is.null(splinepars$k)) splinepars$k <- c(min(ceiling(nrow(X)/5),20),
-                                              min(ceiling(ncol(X)/5),20))
-  if(is.null(splinepars$m)) splinepars$m = list(c(2, 2), c(2, 2))
+  integration <- match_pfr_integration(integration)
+  if (is.null(splinepars$bs)) splinepars$bs <- 'ps'
+  if (is.null(splinepars$k))
+    splinepars$k <- c(
+      min(ceiling(nrow(X) / 5), 20),
+      min(ceiling(ncol(X) / 5), 20)
+    )
+  if (is.null(splinepars$m)) splinepars$m = list(c(2, 2), c(2, 2))
 
   xindname <- paste(deparse(substitute(X)), ".omat", sep = "")
   tindname <- paste(deparse(substitute(X)), ".tmat", sep = "")
@@ -90,70 +107,82 @@ af_old <- function(X, argvals=seq(0,1,l=ncol(X)), xind = NULL,
     xind <- t(xind)
     stopifnot(ncol(xind) == nt)
     if (nrow(xind) == 1) {
-      xind <- matrix(as.vector(xind), nrow = n, ncol = nt,
-                     byrow = T)
+      xind <- matrix(as.vector(xind), nrow = n, ncol = nt, byrow = T)
     }
     stopifnot(nrow(xind) == n)
   }
 
-  Xfd=NULL
-  if(presmooth){
-    bbt=create.bspline.basis(rangeval=range(xind),nbasis=ceiling(nt/4),
-                             norder=splinepars$m[[2]][1]+2, breaks=NULL)
+  Xfd = NULL
+  if (presmooth) {
+    bbt = create.bspline.basis(
+      rangeval = range(xind),
+      nbasis = ceiling(nt / 4),
+      norder = splinepars$m[[2]][1] + 2,
+      breaks = NULL
+    )
 
     # pre-smooth functional predictor
-    temp <- smooth.basisPar(t(xind),t(X),bbt,int2Lfd(splinepars$m[[2]][2]))
+    temp <- smooth.basisPar(t(xind), t(X), bbt, int2Lfd(splinepars$m[[2]][2]))
     Xfd <- temp$fd
-    Xfd$y2cMap <-temp$y2cMap
-    X <- t(sapply(1:n,function(i){eval.fd(xind[i,],Xfd[i])}))
+    Xfd$y2cMap <- temp$y2cMap
+    X <- t(sapply(1:n, function(i) {
+      eval.fd(xind[i, ], Xfd[i])
+    }))
 
     # need to check that smoothing didn't change range of data
-    if(!Qtransform){
-      if(max(X)>Xrange[2]){
+    if (!Qtransform) {
+      if (max(X) > Xrange[2]) {
         Xrange[2] <- max(X)
       }
-      if(min(X)<Xrange[1]){
+      if (min(X) < Xrange[1]) {
         Xrange[1] <- min(X)
       }
     }
   }
 
-  ecdf=NULL
-  if(Qtransform){
-    Xrange <- c(0,1)
-    X <- apply(X, 2, function(x){ (rank(x)-1)/(length(x)-1)} )
+  ecdf = NULL
+  if (Qtransform) {
+    Xrange <- c(0, 1)
+    X <- apply(X, 2, function(x) {
+      (rank(x) - 1) / (length(x) - 1)
+    })
     # need to keep ecdf's for prediction later
     ecdflist <- apply(X, 2, ecdf)
   }
 
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == nt)
-  }else {
-    L <- switch(integration, simpson = {
-      ((xind[, nt] - xind[, 1])/nt)/3 * matrix(c(1,rep(c(4, 2), length = nt - 2), 1), nrow = n,
-                                               ncol = nt, byrow = T)
-    }, trapezoidal = {
-      diffs <- t(apply(xind, 1, diff))
-      0.5 * cbind(diffs[, 1], t(apply(diffs, 1, filter,filter = c(1, 1)))[, -(nt - 1)],
-                  diffs[,(nt - 1)])
-    }, riemann = {
-      diffs <- t(apply(xind, 1, diff))
-      cbind(rep(mean(diffs), n), diffs)
-    })
+  } else {
+    L <- compute_integration_weights(xind, integration)
   }
 
   data <- list(X, xind, L)
   names(data) <- c(xindname, tindname, Lname)
   splinefun <- as.symbol(basistype)
   frmls <- formals(getFromNamespace(deparse(splinefun), ns = "mgcv"))
-  frmls <- modifyList(frmls[names(frmls) %in% names(splinepars)],
-                      splinepars)
-  call <- as.call(c(list(splinefun, x = as.symbol(substitute(xindname)),
-                         z = as.symbol(substitute(tindname)), by = as.symbol(substitute(Lname))),
-                    frmls))
-  res <-list(call = call, data = data, xind = xind[1,], L = L, xindname = xindname, tindname=tindname,
-             Lname=Lname,Qtransform=Qtransform,presmooth=presmooth,Xrange=Xrange)
-  if(Qtransform) res$ecdflist <- ecdflist
-  if(presmooth) res$Xfd <- Xfd
+  frmls <- modifyList(frmls[names(frmls) %in% names(splinepars)], splinepars)
+  call <- as.call(c(
+    list(
+      splinefun,
+      x = as.symbol(substitute(xindname)),
+      z = as.symbol(substitute(tindname)),
+      by = as.symbol(substitute(Lname))
+    ),
+    frmls
+  ))
+  res <- list(
+    call = call,
+    data = data,
+    xind = xind[1, ],
+    L = L,
+    xindname = xindname,
+    tindname = tindname,
+    Lname = Lname,
+    Qtransform = Qtransform,
+    presmooth = presmooth,
+    Xrange = Xrange
+  )
+  if (Qtransform) res$ecdflist <- ecdflist
+  if (presmooth) res$Xfd <- Xfd
   return(res)
 }

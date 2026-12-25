@@ -8,7 +8,7 @@ lf_old(
   X,
   argvals = seq(0, 1, l = ncol(X)),
   xind = NULL,
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   splinepars = list(bs = "ps", k = min(ceiling(n/4), 40), m = c(2, 2)),
   presmooth = TRUE
@@ -23,10 +23,12 @@ lf_old(
 
 \item{xind}{same as argvals. It will not be supported in the next version of refund.}
 
-\item{integration}{method used for numerical integration. Defaults to \code{"simpson"}'s rule
-for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-\dQuote{\code{trapezoidal}} or \code{"riemann"}. \code{"riemann"} integration is always used if
-\code{L} is specified}
+\item{integration}{Numerical integration method. The default \code{"simpson"}
+uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+on the last three intervals for even grid sizes of at least four.
+Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+The deprecated \code{"simpson_legacy"} reproduces the weights used through
+refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 
 \item{L}{an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 integration over \code{t}}

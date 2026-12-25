@@ -24,9 +24,13 @@
 #' @param vd vector of values of containing the variable-domain width (\eqn{T_i}
 #'    above). Defaults to the \code{argvals} value corresponding to the last
 #'    non-\code{NA} element of \eqn{X_i(t)}.
-#' @param integration method used for numerical integration. Defaults to \code{"simpson"}'s rule
-#'   for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-#'   \code{"trapezoidal"} or \code{"riemann"}.
+#' @param integration Numerical integration method. The default \code{"simpson"}
+#'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+#'   on the last three intervals for even grid sizes of at least four.
+#'   Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+#'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
+#'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
+#'   Computed weights sum to one on each observed domain.
 #' @param L an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 #'   integration over \code{t}. If present, overrides \code{integration}.
 #' @param basistype character string indicating type of bivariate basis used.
@@ -157,13 +161,18 @@
 #' @seealso \code{{pfr}}, \code{{lf}}, mgcv's
 #'    \code{{linear.functional.terms}}.
 
-lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
-                  integration = c("simpson", "trapezoidal", "riemann"), L=NULL,
-                  basistype=c("s","te","t2"),
-                  transform=NULL, mp=TRUE, ...
+lf.vd <- function(
+  X,
+  argvals = seq(0, 1, l = ncol(X)),
+  vd = NULL,
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
+  L = NULL,
+  basistype = c("s", "te", "t2"),
+  transform = NULL,
+  mp = TRUE,
+  ...
 ) {
-
-  integration <- match.arg(integration)
+  integration <- match_pfr_integration(integration)
   basistype <- match.arg(basistype)
 
   # Set up functions
@@ -182,7 +191,7 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
   }
   if (is.null(vd))
     # Defaults to the last non-NA value of argvals for that function
-    vd <- sapply(1:nrow(X), function(i) argvals[i,J.i[i]])
+    vd <- sapply(1:nrow(X), function(i) argvals[i, J.i[i]])
   if (is.null(dim(vd))) {
     vd <- t(vd)
     stopifnot(ncol(vd) == n)
@@ -196,21 +205,21 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == J)
   } else {
-    L <- getL(argvals, integration=integration, n.int=J.i)
+    L <- getL(argvals, integration = integration, n.int = J.i)
   }
-  LX <- L*X
+  LX <- L * X
 
   # Zero-out unused coordinates. For argvals and vd, this means we set them to
   # any other (used) coordinate combination. This ensures they won't affect the
   # range of values used to set up the basis.
   # For LX, we set the weight to 0.
   argvals[is.na(LX)] <- argvals[!is.na(LX)][1]
-  vd[is.na(LX)]      <- vd[!is.na(LX)][1]
-  LX[is.na(LX)]      <- 0
+  vd[is.na(LX)] <- vd[!is.na(LX)][1]
+  LX[is.na(LX)] <- 0
 
   # Term names for basis construction
   argname <- paste(deparse(substitute(X)), ".arg", sep = "")
-  vdname  <- paste(deparse(substitute(X)), ".vd",  sep = "")
+  vdname <- paste(deparse(substitute(X)), ".vd", sep = "")
   LXname <- paste("L.", deparse(substitute(X)), sep = "")
 
   # Set up transformations
@@ -220,28 +229,32 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
   if (!is.null(transform)) {
     # Set up dt basis call
     dots$bs <- "dt"
-    if (transform=="lagged") {
-      dots$xt <- list(tf=list("s-t"))
-      if (!is.null(bs0)) dots$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt=xt0
-    } else if (transform=="standardized") {
-      dots$xt <- list(tf=list("s/t", "linear01"))
-      if (!is.null(bs0)) dots$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt=xt0
-    } else if (transform=="noInteraction") {
-      dots$xt <- list(tf="s/t", bs="pi", xt=list(g="none"))
-      if (!is.null(bs0)) dots$xt$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt$xt=xt0
-    } else if (transform=="linear") {
-      dots$xt <- list(tf="s/t", bs="pi", xt=list(g="linear", mp=mp))
-      if (!is.null(bs0)) dots$xt$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt$xt=xt0
-    } else if (transform=="quadratic") {
-      dots$xt <- list(tf="s/t", bs="pi", xt=list(g="quadratic", mp=mp))
-      if (!is.null(bs0)) dots$xt$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt$xt=xt0
+    if (transform == "lagged") {
+      dots$xt <- list(tf = list("s-t"))
+      if (!is.null(bs0)) dots$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt = xt0
+    } else if (transform == "standardized") {
+      dots$xt <- list(tf = list("s/t", "linear01"))
+      if (!is.null(bs0)) dots$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt = xt0
+    } else if (transform == "noInteraction") {
+      dots$xt <- list(tf = "s/t", bs = "pi", xt = list(g = "none"))
+      if (!is.null(bs0)) dots$xt$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt$xt = xt0
+    } else if (transform == "linear") {
+      dots$xt <- list(tf = "s/t", bs = "pi", xt = list(g = "linear", mp = mp))
+      if (!is.null(bs0)) dots$xt$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt$xt = xt0
+    } else if (transform == "quadratic") {
+      dots$xt <- list(
+        tf = "s/t",
+        bs = "pi",
+        xt = list(g = "quadratic", mp = mp)
+      )
+      if (!is.null(bs0)) dots$xt$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt$xt = xt0
     }
-    if (basistype!="s") {
+    if (basistype != "s") {
       # dt basis call must go through s to allow bivariate transformations
       # (te would split the coordinates up)
       dots$xt$basistype <- basistype
@@ -253,15 +266,22 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
   data <- list(argvals, vd, LX)
   names(data) <- c(argname, vdname, LXname)
   #splinefun <- as.symbol(basistype)
-  call <- as.call(c(list(as.symbol(basistype)),
-                    as.symbol(substitute(argname)),
-                    as.symbol(substitute(vdname)),
-                    by=as.symbol(substitute(LXname)),
-                    dots
+  call <- as.call(c(
+    list(as.symbol(basistype)),
+    as.symbol(substitute(argname)),
+    as.symbol(substitute(vdname)),
+    by = as.symbol(substitute(LXname)),
+    dots
   ))
 
-  res <- list(call = call, data = data, L = L,
-              argname = argname, vdname=vdname, LXname = LXname)
+  res <- list(
+    call = call,
+    data = data,
+    L = L,
+    argname = argname,
+    vdname = vdname,
+    LXname = LXname
+  )
   return(res)
 }
 
@@ -269,32 +289,44 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
 #' @importFrom stats filter
 #' @keywords internal
 # Get the weight matrix for a linear functional term
-getL <- function(tind, integration, n.int=NULL) {
+getL <- function(tind, integration, n.int = NULL) {
   nt <- ncol(tind)
-  if (is.null(n.int)) {n.int=rep(nt,nrow(tind))}
+  if (is.null(n.int)) {
+    n.int = rep(nt, nrow(tind))
+  }
   L <- t(sapply(1:nrow(tind), function(i) {
     # L <- t(sapply(1:2, function(i) {
     nt.i <- n.int[i]
-    if (nt.i==1) {
-      c(1,rep(0,nt-1))
+    if (nt.i == 1) {
+      c(1, rep(0, nt - 1))
     } else {
-      tind.i <- tind[i,1:nt.i]
-      L.i <- switch(integration, simpson = {
-        ((tind.i[nt.i] - tind.i[1])/nt.i)/3 * c(1, rep(c(4,
-                                                         2), length = nt.i - 2), 1)
-      }, trapezoidal = {
-        diffs <- diff(tind.i)
-        if (length(diffs)>1) {
-          0.5 * c(diffs[1], filter(diffs, filter=c(1,1))[-(nt.i-1)],
-                  diffs[(nt.i-1)])
-        } else {
-          rep(0.5*diffs,2)
+      tind.i <- tind[i, 1:nt.i]
+      L.i <- switch(
+        integration,
+        simpson = ,
+        simpson_legacy = as.vector(compute_integration_weights(
+          t(tind.i),
+          integration
+        )),
+        trapezoidal = {
+          diffs <- diff(tind.i)
+          if (length(diffs) > 1) {
+            0.5 *
+              c(
+                diffs[1],
+                filter(diffs, filter = c(1, 1))[-(nt.i - 1)],
+                diffs[(nt.i - 1)]
+              )
+          } else {
+            rep(0.5 * diffs, 2)
+          }
+        },
+        riemann = {
+          diffs <- diff(tind.i)
+          c(mean(diffs), diffs)
         }
-      }, riemann = {
-        diffs <- diff(tind.i)
-        c(mean(diffs), diffs)
-      })
-      c(L.i, rep(0,nt-nt.i))/sum(L.i)
+      )
+      c(L.i, rep(0, nt - nt.i)) / sum(L.i)
     }
   }))
   L

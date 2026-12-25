@@ -9,7 +9,7 @@ af_old(
   argvals = seq(0, 1, l = ncol(X)),
   xind = NULL,
   basistype = c("te", "t2", "s"),
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   splinepars = list(bs = "ps", k = c(min(ceiling(nrow(X)/5), 20), min(ceiling(ncol(X)/5),
     20)), m = list(c(2, 2), c(2, 2))),
@@ -31,9 +31,12 @@ af_old(
 use \code{"s"} for bivariate basis functions (see \code{{s}}) or \code{"t2"} for an alternative
 parameterization of tensor product splines (see \code{{t2}})}
 
-\item{integration}{method used for numerical integration. Defaults to \code{"simpson"}'s rule for
-calculating entries in \code{L}. Alternatively and for non-equidistant grids, \code{"trapezoidal"}
-or \code{"riemann"}. \code{"riemann"} integration is always used if \code{L} is specified}
+\item{integration}{Numerical integration method. The default \code{"simpson"}
+uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+on the last three intervals for even grid sizes of at least four.
+Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+The deprecated \code{"simpson_legacy"} reproduces the weights used through
+refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 
 \item{L}{optional weight matrix for the linear functional}
 
