@@ -129,7 +129,9 @@
 #' \eqn{\Lambda}{Lambda} the diagonal matrix of \code{evalues}, as in
 #' \code{\link{fpca.sc}}. Because all curves share the grid, this matrix is
 #' the same for every curve. It treats the estimated mean, eigenfunctions,
-#' eigenvalues and error variance as known. If additionally \code{simul =
+#' eigenvalues and error variance as known. With missing values in \code{Y},
+#' it is still the covariance for a completely observed curve, and is too
+#' small for curves with many missing values. If additionally \code{simul =
 #' TRUE}, \code{crit.val} holds critical values for simultaneous bands of the
 #' form \code{Yhat +/- crit.val * sqrt(diag.var)}, obtained from 2500 draws
 #' from that covariance.
@@ -477,9 +479,13 @@ function(Y=NULL,ydata=NULL,Y.pred = NULL,argvals=NULL,pve = 0.99, npc  = NULL,
     VarMats = vector("list",I)
     diag.var = matrix(NA, nrow=I,ncol=J)
     crit.val = rep(0,I)
+    ## conditional covariance sigma2 * Phi (Phi'Phi + sigma2 * Lambda^-1)^-1 Phi',
+    ## where Lambda = diag(evalues) holds the variances of the returned scores.
+    ## As Phi'Phi = I, no inverse is needed and evalues may be (numerically) zero
+    keep = evalues > 0
+    Phi = efunctions[, keep, drop = FALSE]
+    temp = Phi %*% (sigma2*evalues[keep]/(evalues[keep] + sigma2) * t(Phi))
     for(i.subj in 1:I){
-      ## evalues = J * eigenvalues are the variances of the returned scores
-      temp = sigma2*eigenvectors%*%solve(t(eigenvectors)%*%eigenvectors + sigma2*diag(1/evalues, nrow = npc))%*%t(eigenvectors)
       VarMats[[i.subj]] = temp
       diag.var[i.subj,] = diag(temp)
       if (simul & sigma2 != 0) {

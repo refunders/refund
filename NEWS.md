@@ -1,5 +1,13 @@
 # refund (development version)
 
+* `fpca.face(var = TRUE)` no longer fails with "system is computationally
+  singular" if `npc` exceeds the numerical rank of the smoothed covariance, i.e.
+  if one of the returned `evalues` is numerically zero. This error was
+  introduced by the correction of the variances below (#97) and does not occur
+  in released versions. Results in all other cases are unchanged up to rounding
+  error (relative differences up to about 1e-6 if the B-spline basis is not
+  identified on the grid).
+
 * `predict()` for `pffr()` fits with `family = gaulss()` returns the predictions
   of both linear predictors (#55), as a list with entries `mean` and `scale` for
   `type = "link"` and `"response"` (and one such list each for `fit`, `se.fit`,

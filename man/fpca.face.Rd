@@ -196,7 +196,9 @@ contains the conditional covariance of the fitted curve given the data,
 \eqn{\Lambda}{Lambda} the diagonal matrix of \code{evalues}, as in
 \code{\link{fpca.sc}}. Because all curves share the grid, this matrix is
 the same for every curve. It treats the estimated mean, eigenfunctions,
-eigenvalues and error variance as known. If additionally \code{simul =
+eigenvalues and error variance as known. With missing values in \code{Y},
+it is still the covariance for a completely observed curve, and is too
+small for curves with many missing values. If additionally \code{simul =
 TRUE}, \code{crit.val} holds critical values for simultaneous bands of the
 form \code{Yhat +/- crit.val * sqrt(diag.var)}, obtained from 2500 draws
 from that covariance.
