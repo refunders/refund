@@ -270,14 +270,6 @@ vb_mult_wish = function(
     }
 
     ## lambda for random effects
-    trace.temp = sapply(
-      1:dim(W.des)[2],
-      function(p)
-        sum(diag(
-          P.mat %*%
-            sigma.q.BW[(Kt * (p - 1) + 1):(Kt * p), (Kt * (p - 1) + 1):(Kt * p)]
-        ))
-    )
     b.q.lambda.BZ = as.numeric(
       Bz +
         .5 *
@@ -287,9 +279,9 @@ vb_mult_wish = function(
               mu.q.BZ[, u] +
               sum(diag(P.mat %*% sigma.q.BZ[[u]])) -
               2 * Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BZ[, u] +
-              Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BW %*% (Wi[u, ]) +
-              Wi[u, ] %*% diag(trace.temp, p, p) %*% (Wi[u, ])
-          }))
+              Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BW %*% (Wi[u, ])
+          })) +
+        .5 * sum(diag(P.mat %*% sum_var_coef(sigma.q.BW, crossprod(Wi))))
     )
 
     ###############################################################

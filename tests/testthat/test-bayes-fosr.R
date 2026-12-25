@@ -352,3 +352,31 @@ test_that("vb_cs_wish() is correct for covariates on any scale (#163)", {
     expect_true(all(ratio > 0.8 & ratio < 1.2), info = scale)
   }
 })
+
+test_that("vb_mult_wish() is correct for correlated covariates (#162)", {
+  set.seed(162)
+  id <- rep(1:15, each = 3)
+  n <- length(id)
+  s <- seq(0, 1, length.out = 12)
+  z1 <- rnorm(15)
+  z2 <- 0.9 * z1 + sqrt(1 - 0.9^2) * rnorm(15)
+  dat <- data.frame(id = id, z1 = z1[id] + 4, z2 = z2[id] + 4)
+  dat$Y <- dat$z1 %o% s +
+    dat$z2 %o% (1 - s) +
+    rnorm(15)[id] +
+    rnorm(n, sd = 0.3) %o% cos(pi * s) +
+    matrix(rnorm(n * 12, sd = 0.2), n)
+  vb <- vb_mult_wish(Y ~ z1 + z2 + re(id), data = dat, verbose = FALSE)
+  gibbs <- gibbs_mult_wish(
+    Y ~ z1 + z2 + re(id),
+    data = dat,
+    verbose = FALSE,
+    N.iter = 400,
+    N.burn = 100,
+    SEED = 1
+  )
+  width <- gibbs$beta.UB - gibbs$beta.LB
+  expect_lt(max(abs(vb$beta.hat - gibbs$beta.hat) / width), 0.15)
+  ratio <- rowMeans(vb$beta.UB - vb$beta.LB) / rowMeans(width)
+  expect_true(all(ratio > 0.8 & ratio < 1.2))
+})

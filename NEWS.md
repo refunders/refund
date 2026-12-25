@@ -1,5 +1,12 @@
 # refund (development version)
 
+* `vb_mult_wish()` (`bayes_fosr(Y ~ x + re(id), cov.method = "Wishart")`) ignored
+  the posterior covariances between the coefficients of different fixed effects
+  in the update of the variance of the random effects (#162). The variance was
+  too large for correlated covariates and for covariates with a mean far from 0
+  (up to a factor of 10 in simulations), and credible intervals were up to 80%
+  too wide. **Numerical results change**, mostly the credible intervals. They now
+  agree with those of `gibbs_mult_wish()`.
 * `vb_cs_wish()` (`bayes_fosr(cov.method = "Wishart")` without random effects)
   used the number of curves instead of the cross product of the design matrix in
   the update of the residual covariance (#163). The residual covariance was too
