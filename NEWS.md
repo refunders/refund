@@ -12,6 +12,10 @@
   levels of `id` are identical. Missing ids are now a clear error, and the
   Wishart fitters warn if covariates vary within subjects, because they only use
   the values in the first row of each subject.
+* `bayes_fosr()` now fits models with a single fixed effect, e.g.
+  `Y ~ 1 + re(id)` or `Y ~ 0 + x`, and models with a single FPC (`Kp = 1`)
+  (#158). They stopped with "non-conformable arrays". Other results do not
+  change.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements

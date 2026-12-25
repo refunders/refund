@@ -178,7 +178,7 @@ vb_mult_fpca = function(
     sigma.q.BW = solve(
       as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
         sig.X +
-        kronecker(diag((A + Kt / 2) / b.q.lambda.BW), P.mat)
+        kronecker(diag((A + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%
@@ -230,7 +230,7 @@ vb_mult_fpca = function(
     sigma.q.Bpsi = solve(
       as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
         kronecker(t(mu.q.C) %*% mu.q.C + diag(IJ, Kp, Kp), t(Theta) %*% Theta) +
-        kronecker(diag((A + Kt / 2) / b.q.lambda.Bpsi), P.mat)
+        kronecker(diag((A + Kt / 2) / b.q.lambda.Bpsi, Kp, Kp), P.mat)
     )
     mu.q.Bpsi = matrix(
       ((A + IJ * D / 2) / (b.q.sigma.me)) *
@@ -261,7 +261,7 @@ vb_mult_fpca = function(
                   t(Theta) %*%
                   Theta
               ))
-          )) + ##### note -- double check this
+          ), Kp, Kp) + ##### note -- double check this
           diag(1, Kp, Kp)
       )
 

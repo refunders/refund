@@ -249,7 +249,7 @@ gibbs_mult_wish = function(
     ## update b-spline parameters for fixed effects
     ###############################################################
 
-    sigma = solve(kronecker(diag(lambda.bw), P.mat) + ((lambda.ranef) * tWIW))
+    sigma = solve(kronecker(diag(lambda.bw, p, p), P.mat) + ((lambda.ranef) * tWIW))
     mu = sigma %*% ((lambda.ranef) * tWI %*% as.vector(bz))
 
     bw = matrix(mvrnorm(1, mu = mu, Sigma = sigma), nrow = Kt, ncol = p)

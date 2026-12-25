@@ -234,7 +234,7 @@ vb_mult_wish = function(
 
     sigma.q.BW = solve(
       (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWIW) +
-        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW), P.mat)
+        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%
@@ -311,7 +311,7 @@ vb_mult_wish = function(
               sum(diag(P.mat %*% sigma.q.BZ[[u]])) -
               2 * Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BZ[, u] +
               Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BW %*% (Wi[u, ]) +
-              Wi[u, ] %*% diag(trace.temp) %*% (Wi[u, ])
+              Wi[u, ] %*% diag(trace.temp, p, p) %*% (Wi[u, ])
           }))
     )
 

@@ -137,8 +137,7 @@ gibbs_mult_fpca = function(
   Bpsi[,, 1] = matrix(0, Kt, Kp)
   bpsi = Bpsi[,, 1]
   C = array(NA, c(IJ, Kp, N.iter))
-  C[,, 1] = matrix(rnorm(IJ * Kp, 0, .01), IJ, Kp)
-  c.mat = C[,, 1]
+  C[,, 1] = c.mat = matrix(rnorm(IJ * Kp, 0, .01), IJ, Kp)
   SIGMA = rep(NA, N.iter)
   SIGMA[1] = sig2.me
   sig2.me = SIGMA[1]
@@ -175,7 +174,7 @@ gibbs_mult_fpca = function(
 
     mean.cur = as.vector(t(ranef.cur + pcaef.cur))
 
-    sigma = solve((1 / sig2.me) * sig.W + kronecker(diag(1 / lambda.bw), P.mat))
+    sigma = solve((1 / sig2.me) * sig.W + kronecker(diag(1 / lambda.bw, p, p), P.mat))
     mu = (1 / sig2.me) * sigma %*% (t.designmat.W %*% (Y.vec - mean.cur))
 
     bw = matrix(mvrnorm(1, mu = mu, Sigma = sigma), nrow = Kt, ncol = p)
@@ -215,7 +214,7 @@ gibbs_mult_fpca = function(
     sigma = solve(
       (1 / sig2.me) *
         kronecker(t(c.mat) %*% c.mat, t(Theta) %*% Theta) +
-        kronecker(diag(1 / lambda.psi), P.mat)
+        kronecker(diag(1 / lambda.psi, Kp, Kp), P.mat)
     )
     mu = (1 / sig2.me) *
       sigma %*% t(kronecker(c.mat, Theta)) %*% (Y.vec - mean.cur)

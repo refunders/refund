@@ -168,3 +168,46 @@ test_that("multilevel fitters check ids and subject-level covariates (#142)", {
     }
   }
 })
+
+test_that("models with a single fixed effect or FPC can be fitted (#158)", {
+  set.seed(158)
+  id <- rep(1:12, rep(2:4, 4))
+  n <- length(id)
+  s <- seq(0, 1, length.out = 12)
+  b <- rnorm(12, sd = 0.2)
+  dat <- data.frame(id = id, x = runif(n, 1, 2))
+  dat$Y <- rep(1, n) %o% (3 + 4 * s * (1 - s)) +
+    (b - mean(b))[id] +
+    rnorm(n, sd = 0.2) %o% (s - 0.5) +
+    matrix(rnorm(n * 12, sd = 0.1), n)
+  dat$Yx <- dat$Y + (dat$x - 1) %o% (3 + 4 * s * (1 - s))
+
+  fits <- expand.grid(
+    est.method = c("VB", "Gibbs"),
+    cov.method = c("FPCA", "Wishart"),
+    re = c("", "+ re(id)"),
+    Kp = 1:2,
+    stringsAsFactors = FALSE
+  )
+  fits <- fits[fits$cov.method == "FPCA" | fits$Kp == 2, ]
+  for (i in seq_len(nrow(fits))) {
+    args <- list(
+      data = dat,
+      est.method = fits$est.method[i],
+      cov.method = fits$cov.method[i]
+    )
+    if (fits$cov.method[i] == "FPCA") args$Kp <- fits$Kp[i]
+    if (fits$est.method[i] == "Gibbs") {
+      args <- c(args, N.iter = 60, N.burn = 20, SEED = 1)
+    }
+    info <- paste(fits[i, ], collapse = " ")
+    fit <- do.call(quiet_fosr, c(as.formula(paste("Y ~ 1", fits$re[i])), args))
+    expect_equal(dim(fit$beta.hat), c(1, 12), info = info)
+    expect_lt(max(abs(fit$beta.hat - colMeans(dat$Y))), 0.3, label = info)
+    # regression through the origin
+    fit <- suppressWarnings(
+      do.call(quiet_fosr, c(as.formula(paste("Yx ~ 0 + x", fits$re[i])), args))
+    )
+    expect_lt(max(abs(fit$beta.hat - colMeans(dat$Y))), 0.3, label = info)
+  }
+})

@@ -210,7 +210,7 @@ vb_cs_fpca = function(
     designmat = kronecker(mu.q.C, Theta)[obspts.vec, ]
 
     sigma.q.Bpsi = solve(
-      kronecker(diag((Apsi + Kt / 2) / b.q.lambda.Bpsi), P.mat) +
+      kronecker(diag((Apsi + Kt / 2) / b.q.lambda.Bpsi, Kp, Kp), P.mat) +
         as.numeric((Asig + J / 2) / (b.q.sigma.me)) *
           f_sum(
             mu.q.c = mu.q.C,
@@ -257,7 +257,7 @@ vb_cs_fpca = function(
 
       mu.q.C[subj, ] = ((Asig + J / 2) / (b.q.sigma.me)) *
         sigma.q.C[[subj]] %*%
-          as.matrix(psi.cur[, obs.points]) %*%
+          psi.cur[, obs.points, drop = FALSE] %*%
           (Y[subj, obs.points] - fixef.cur[subj, obs.points])
     }
 
