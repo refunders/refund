@@ -18,9 +18,10 @@ fosr.vs(
 
 \item{data}{a data frame that contains the variables in the model.}
 
-\item{nbasis}{number of B-spline basis functions used.}
+\item{nbasis}{number of cubic B-spline basis functions used for each coefficient function. Must be at least 4;
+smaller values are set to 4 with a warning.}
 
-\item{method}{group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation.}
+\item{method}{group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation. Defaults to "\code{ls}".}
 
 \item{epsilon}{the convergence criterion.}
 

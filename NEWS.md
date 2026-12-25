@@ -1,5 +1,13 @@
 # refund (development version)
 
+* `fosr.vs()` no longer fails with `Dimensions of group is not compatible with
+  X` for `nbasis < 4` (#108). A cubic B-spline basis has at least four basis
+  functions, so `splines::bs()` silently used four while the penalty groups
+  were still built for `nbasis` columns. `nbasis < 4` is now set to 4 with a
+  warning. `fosr.vs()` also works again when `method` is not specified
+  (least squares, `"ls"`); this failed with `the condition has length > 1`
+  in R >= 4.2. Results for `nbasis >= 4` are unchanged.
+
 * `fosr()` now uses all penalties when more than one smoothing parameter is
   estimated (#85). The internal fitter `amc()` passed only the first penalty
   matrix to `mgcv`, so `method = "GLS"` with the default `multi.sp = TRUE` and
