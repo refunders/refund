@@ -4,9 +4,9 @@
 #' This function estimates model parameters using a Gibbs sampler and estimates
 #' the residual covariance surface using a Wishart prior.
 #'
-#' Covariates should be constant within subjects: the fixed effects are the mean
-#' of the subject-level curves, and only the covariate values in the first row of
-#' each subject are used, with a warning if they vary.
+#' The model for curve j of subject i is \eqn{Y_{ij}(t) = x_{ij}^T \beta(t) +
+#' b_i(t) + e_{ij}(t)}{Y_ij(t) = x_ij' beta(t) + b_i(t) + e_ij(t)}. Covariates can
+#' vary within subjects.
 #'
 #' @param formula a formula indicating the structure of the proposed model.
 #' @param Kt number of spline basis functions used to estimate coefficient functions
@@ -40,7 +40,7 @@
 #' @importFrom splines bs
 #' @return A list of class \code{"fosr"} containing posterior mean estimates
 #'   (\code{beta.hat}), credible bounds (\code{beta.UB}, \code{beta.LB}),
-#'   and fitted values (\code{Yhat}, the subject-level curves) with one row per
+#'   and fitted values (\code{Yhat}, fixed plus random effects) with one row per
 #'   curve, in the order of the rows of the data.
 #' @importFrom MASS mvrnorm
 #' @importFrom stats rWishart
@@ -95,7 +95,14 @@ gibbs_mult_wish = function(
   P2 = t(Theta) %*% t(diff2) %*% diff2 %*% Theta
   P.mat = alpha * P0 + (1 - alpha) * P2
 
-  Wi = subject_design(W.des, SUBJ)
+  ## Hierarchically centred model for curve j of subject i:
+  ##   Y_ij = Theta (BZ_i + BW Xi_ij) + e_ij, e_ij ~ N(0, Sigma),
+  ##   BZ_i ~ N(BW W_i, (lambda P)^-1),
+  ## for subject means W_i of the covariates and deviations Xi_ij from them.
+  ## Terms with sum_j Xi_ij = 0 are omitted in the updates below.
+  X.split = split_design(W.des, SUBJ)
+  Wi = X.split$between
+  Xi = X.split$within
 
   ## data organization; these computations only need to be done once
   Y.vec = as.vector(t(Y))
@@ -103,6 +110,8 @@ gibbs_mult_wish = function(
   WIk = kronecker(Wi, diag(1, Kt, Kt))
   tWIW = t(WIk) %*% IIP %*% WIk
   tWI = t(WIk) %*% IIP
+  XitXi = crossprod(Xi)
+  YtXi = crossprod(Y, Xi)
 
   ## initial estimation and hyperparameter choice
   mu.q.BZ = matrix(NA, nrow = Kt, ncol = I)
@@ -113,10 +122,11 @@ gibbs_mult_wish = function(
   }
   vec.BZ = as.vector(mu.q.BZ)
 
-  vec.BW = solve(tWIW) %*% tWI %*% vec.BZ
+  inv.BW = solve(tWIW + kronecker(XitXi, t(Theta) %*% Theta))
+  vec.BW = inv.BW %*% tWI %*% vec.BZ + inv.BW %*% as.vector(t(Theta) %*% YtXi)
   mu.q.BW = matrix(vec.BW, Kt, p)
 
-  Yhat = as.matrix(Z.des %*% t(mu.q.BZ) %*% t(Theta))
+  Yhat = as.matrix((Z.des %*% t(mu.q.BZ) + Xi %*% t(mu.q.BW)) %*% t(Theta))
 
   if (is.null(v)) {
     fpca.temp = fpca.sc(Y = Y - Yhat, pve = .95, var = TRUE)
@@ -211,8 +221,15 @@ gibbs_mult_wish = function(
     ## update b-spline parameters for fixed effects
     ###############################################################
 
-    sigma = solve(kronecker(diag(lambda.bw, p, p), P.mat) + ((lambda.ranef) * tWIW))
-    mu = sigma %*% ((lambda.ranef) * tWI %*% as.vector(bz))
+    sigma = solve(
+      kronecker(diag(lambda.bw, p, p), P.mat) +
+        ((lambda.ranef) * tWIW) +
+        kronecker(XitXi, t(Theta) %*% inv.sig %*% Theta)
+    )
+    mu = sigma %*%
+      ((lambda.ranef) *
+        tWI %*% as.vector(bz) +
+        as.vector(t(Theta) %*% inv.sig %*% YtXi))
 
     bw = matrix(mvrnorm(1, mu = mu, Sigma = sigma), nrow = Kt, ncol = p)
 
@@ -222,7 +239,8 @@ gibbs_mult_wish = function(
     ## update inverse covariance matrix
     ###############################################################
 
-    resid.cur = Y - ranef.cur
+    Y.cur = ranef.cur + Xi %*% beta.cur
+    resid.cur = Y - Y.cur
     inv.sig = rWishart(1, v + IJ, solve(Psi + t(resid.cur) %*% resid.cur))[,, 1]
 
     ###############################################################
@@ -261,7 +279,7 @@ gibbs_mult_wish = function(
     LAMBDA.BZ[i] = lambda.ranef
 
     if (i > N.burn) {
-      y.post[,, i - N.burn] = ranef.cur
+      y.post[,, i - N.burn] = Y.cur
     }
 
     if (verbose) {

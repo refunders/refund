@@ -60,22 +60,3 @@ random_intercept_design <- function(group, data) {
   Z[cbind(seq_along(id), as.integer(id))] <- 1
   Z
 }
-
-#' Subject-level fixed effects design for the Wishart fitters
-#'
-#' @param X Fixed effects design matrix with one row per curve.
-#' @param subject Integer vector with the subject of each row.
-#' @returns Matrix with one row per subject, in the order of the levels.
-#' @noRd
-subject_design <- function(X, subject) {
-  Wi <- X[match(seq_len(max(subject)), subject), , drop = FALSE]
-  if (any(X != Wi[subject, , drop = FALSE])) {
-    warning(
-      "Some covariates vary within subjects. With a Wishart prior, fixed ",
-      "effects are modeled at the subject level and only the covariate values ",
-      "in the first row of each subject are used.",
-      call. = FALSE
-    )
-  }
-  Wi
-}

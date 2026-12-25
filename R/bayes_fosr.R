@@ -36,10 +36,9 @@
 #' these results have one row for each row of the data. Without random
 #' intercepts, the rows are missing in the results.
 #'
-#' With \code{cov.method = "Wishart"}, the fixed effects of models with random
-#' intercepts are the mean of the subject-level curves. Covariates should then be
-#' constant within subjects: only their values in the first row of each subject
-#' are used, with a warning if they vary.
+#' With random intercepts, \code{Yhat} contains the fixed effects plus the random
+#' intercept of the subject. It is the same for all curves of a subject if the
+#' covariates do not vary within subjects.
 #'
 #' @references
 #' Goldsmith, J., Kitago, T. (2016).
@@ -217,6 +216,29 @@ restore_rows <- function(x, design) {
   x <- x[design$rows, , drop = FALSE]
   if (!is.null(rownames(x))) rownames(x) <- design$row_names
   x
+}
+
+#' Between- and within-subject parts of a fixed effects design
+#'
+#' The Wishart fitters use the hierarchically centred form of the model
+#' `Y_ij = x_ij'beta + b_i + e_ij`, i.e. `Y_ij = m_i + (x_ij - x_i)'beta + e_ij`
+#' for the subject-level curves `m_i ~ N(x_i'beta, .)` with subject means `x_i`.
+#' As the deviations `x_ij - x_i` sum to zero for each subject, they do not enter
+#' the update of `m_i`. They are exactly zero for covariates that are constant
+#' within subjects.
+#'
+#' @param X Fixed effects design matrix with one row per curve.
+#' @param subject Integer vector with the number of the subject of each row.
+#' @returns A list with the subject means `between` (one row per subject) and the
+#'   deviations `within` (one row per curve).
+#' @noRd
+split_design <- function(X, subject) {
+  first <- X[match(seq_len(max(subject)), subject), , drop = FALSE]
+  # differences to the first row, so that constant covariates have no
+  # rounding errors
+  X <- X - first[subject, , drop = FALSE]
+  means <- rowsum(X, subject) / tabulate(subject)
+  list(between = first + means, within = X - means[subject, , drop = FALSE])
 }
 
 ###############################################################

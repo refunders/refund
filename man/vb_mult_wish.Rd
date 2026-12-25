@@ -55,7 +55,7 @@ for population-level effects}
 \value{
 A list of class \code{"fosr"} containing estimated coefficient
   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
-  \code{beta.LB}), and fitted values (\code{Yhat}, the subject-level curves)
+  \code{beta.LB}), and fitted values (\code{Yhat}, fixed plus random effects)
   with one row per curve, in the order of the rows of the data.
 }
 \description{
@@ -65,9 +65,9 @@ the residual covariance surface using a Wishart prior. If prior hyperparameters
 are \code{NULL} they are estimated using the data.
 }
 \details{
-Covariates should be constant within subjects: the fixed effects are the mean
-of the subject-level curves, and only the covariate values in the first row of
-each subject are used, with a warning if they vary.
+The model for curve j of subject i is \eqn{Y_{ij}(t) = x_{ij}^T \beta(t) +
+b_i(t) + e_{ij}(t)}{Y_ij(t) = x_ij' beta(t) + b_i(t) + e_ij(t)}. Covariates can
+vary within subjects.
 }
 \references{
 Goldsmith, J., Kitago, T. (2016).

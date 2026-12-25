@@ -5,9 +5,9 @@
 #' the residual covariance surface using a Wishart prior. If prior hyperparameters
 #' are \code{NULL} they are estimated using the data.
 #'
-#' Covariates should be constant within subjects: the fixed effects are the mean
-#' of the subject-level curves, and only the covariate values in the first row of
-#' each subject are used, with a warning if they vary.
+#' The model for curve j of subject i is \eqn{Y_{ij}(t) = x_{ij}^T \beta(t) +
+#' b_i(t) + e_{ij}(t)}{Y_ij(t) = x_ij' beta(t) + b_i(t) + e_ij(t)}. Covariates can
+#' vary within subjects.
 #'
 #' @param formula a formula indicating the structure of the proposed model.
 #' @param Kt number of spline basis functions used to estimate coefficient functions
@@ -38,7 +38,7 @@
 #'
 #' @return A list of class \code{"fosr"} containing estimated coefficient
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
-#'   \code{beta.LB}), and fitted values (\code{Yhat}, the subject-level curves)
+#'   \code{beta.LB}), and fitted values (\code{Yhat}, fixed plus random effects)
 #'   with one row per curve, in the order of the rows of the data.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
@@ -88,7 +88,14 @@ vb_mult_wish = function(
   P2 = t(Theta) %*% t(diff2) %*% diff2 %*% Theta
   P.mat = alpha * P0 + (1 - alpha) * P2
 
-  Wi = subject_design(W.des, SUBJ)
+  ## Hierarchically centred model for curve j of subject i:
+  ##   Y_ij = Theta (BZ_i + BW Xi_ij) + e_ij, e_ij ~ N(0, Sigma),
+  ##   BZ_i ~ N(BW W_i, (lambda P)^-1),
+  ## for subject means W_i of the covariates and deviations Xi_ij from them.
+  ## Terms with sum_j Xi_ij = 0 are omitted in the updates below.
+  X.split = split_design(W.des, SUBJ)
+  Wi = X.split$between
+  Xi = X.split$within
 
   ## data organization; these computations only need to be done once
   Y.vec = as.vector(t(Y))
@@ -96,6 +103,8 @@ vb_mult_wish = function(
   WIk = kronecker(Wi, diag(1, Kt, Kt))
   tWIW = t(WIk) %*% IIP %*% WIk
   tWI = t(WIk) %*% IIP
+  XitXi = crossprod(Xi)
+  YtXi = crossprod(Y, Xi)
 
   ## initial estimation and hyperparameter choice
   mu.q.BZ = matrix(NA, nrow = Kt, ncol = I)
@@ -106,10 +115,11 @@ vb_mult_wish = function(
   }
   vec.BZ = as.vector(mu.q.BZ)
 
-  vec.BW = solve(tWIW) %*% tWI %*% vec.BZ
+  inv.BW = solve(tWIW + kronecker(XitXi, t(Theta) %*% Theta))
+  vec.BW = inv.BW %*% tWI %*% vec.BZ + inv.BW %*% as.vector(t(Theta) %*% YtXi)
   mu.q.BW = matrix(vec.BW, Kt, p)
 
-  Yhat = as.matrix(Z.des %*% t(mu.q.BZ) %*% t(Theta))
+  Yhat = as.matrix((Z.des %*% t(mu.q.BZ) + Xi %*% t(mu.q.BW)) %*% t(Theta))
 
   if (is.null(v)) {
     fpca.temp = fpca.sc(Y = Y - Yhat, pve = .95, var = TRUE)
@@ -196,11 +206,13 @@ vb_mult_wish = function(
 
     sigma.q.BW = solve(
       (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWIW) +
+        kronecker(XitXi, t(Theta) %*% inv.sig %*% Theta) +
         kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%
-        (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWI %*% as.vector(mu.q.BZ)),
+        (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWI %*% as.vector(mu.q.BZ) +
+          as.vector(t(Theta) %*% inv.sig %*% YtXi)),
       nrow = Kt,
       ncol = p
     )
@@ -212,12 +224,23 @@ vb_mult_wish = function(
     ###############################################################
 
     T.BZ.Z = Theta %*% mu.q.BZ %*% t(Z.des)
+    within.cur = Xi %*% beta.cur
+    Y.between = Y - within.cur
+    ## Var(BW Xi_ij), summed over curves
+    var.within = matrix(0, Kt, Kt)
+    for (k in 1:p) {
+      for (l in 1:p) {
+        var.within = var.within +
+          XitXi[k, l] *
+            sigma.q.BW[(Kt * (k - 1) + 1):(Kt * k), (Kt * (l - 1) + 1):(Kt * l)]
+      }
+    }
 
     mu.q.v = v + IJ
     mu.q.Psi = Psi +
-      t(Y) %*% Y -
-      t(Y) %*% t(T.BZ.Z) -
-      T.BZ.Z %*% Y +
+      t(Y.between) %*% Y.between -
+      t(Y.between) %*% t(T.BZ.Z) -
+      T.BZ.Z %*% Y.between +
       T.BZ.Z %*% t(T.BZ.Z) +
       matrix(
         apply(
@@ -230,7 +253,8 @@ vb_mult_wish = function(
         ),
         D,
         D
-      )
+      ) +
+      Theta %*% var.within %*% t(Theta)
 
     inv.sig = solve(mu.q.Psi / mu.q.v)
 
@@ -322,7 +346,7 @@ vb_mult_wish = function(
 
   ## export fitted values
   Yhat.fixed = W.des %*% beta.cur
-  Yhat = ranef.cur
+  Yhat = ranef.cur + Xi %*% beta.cur
 
   ## export various r2 values
   r2.f = 1 - (sum((Y - Yhat.fixed)^2) / (IJ * D)) / (sum((Y)^2) / (IJ * D))

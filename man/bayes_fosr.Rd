@@ -52,10 +52,9 @@ have \code{NA} rows in \code{Yhat}, \code{ranef} and the FPC scores, so that
 these results have one row for each row of the data. Without random
 intercepts, the rows are missing in the results.
 
-With \code{cov.method = "Wishart"}, the fixed effects of models with random
-intercepts are the mean of the subject-level curves. Covariates should then be
-constant within subjects: only their values in the first row of each subject
-are used, with a warning if they vary.
+With random intercepts, \code{Yhat} contains the fixed effects plus the random
+intercept of the subject. It is the same for all curves of a subject if the
+covariates do not vary within subjects.
 }
 \examples{
 

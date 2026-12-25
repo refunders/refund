@@ -9,9 +9,7 @@
   subjects otherwise, e.g. also for contiguous subjects with character ids that
   are not in alphabetical order, or the call failed for unequal group sizes.
   **Numerical results change** for such data; results for data sorted by the
-  levels of `id` are identical. The
-  Wishart fitters warn if covariates vary within subjects, because they only use
-  the values in the first row of each subject.
+  levels of `id` are identical.
 * `bayes_fosr()` now fits models with a single fixed effect, e.g.
   `Y ~ 1 + re(id)` or `Y ~ 0 + x`, and models with a single FPC (`Kp = 1`)
   (#158). They stopped with "non-conformable arrays". Other results do not
@@ -21,6 +19,13 @@
   error. `Yhat`, `ranef` and the FPC scores have `NA` rows for the dropped
   curves. Variables that are not in `data` are now looked up in the environment
   of the formula, also for the grouping variable.
+* `bayes_fosr(cov.method = "Wishart")` with random intercepts `re(id)`
+  (`vb_mult_wish()`, `gibbs_mult_wish()`) uses the covariate values of each curve
+  (#157). Only the values in the first row of each subject were used, so that the
+  effects of covariates that vary within subjects were wrong (e.g. estimates of
+  0.4 for a true coefficient of 2). **Numerical results change** for models with
+  such covariates, and `Yhat` then differs between the curves of a subject.
+  Results are identical if all covariates are constant within subjects.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements
