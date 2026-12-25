@@ -90,6 +90,10 @@
 #'   function indicated by \code{basistype}. These could include, for example,
 #'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
 #'   \code{\link[mgcv]{s}} for details.
+#'   With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+#'   (weighted) least squares, and has as many effective degrees of freedom as
+#'   coefficients. A vector with one entry per margin fixes some of the margins
+#'   of a tensor product only.
 #'
 #' @return A list with the following entries:
 #'   \item{\code{call}}{a \code{"call"} to \code{te} (or \code{s}, \code{t2}) using the appropriately
@@ -203,6 +207,13 @@ af <- function(
 ) {
   basistype <- match.arg(basistype)
   integration <- match_pfr_integration(integration)
+  if (basistype == "t2" && all_fixed(list(...)$fx)) {
+    stop(
+      "`fx = TRUE` is not available for basistype = \"t2\". Use basistype = ",
+      "\"te\", which defines the same model if there are no penalties.",
+      call. = FALSE
+    )
+  }
 
   # Catch if af_old syntax is used
   dots <- list(...)
@@ -329,7 +340,7 @@ af <- function(
 
   # Return list
   res <- list(
-    call = call,
+    call = unpenalized_call(call, dots$fx),
     data = data,
     xind = xind[1, ],
     L = L,
@@ -390,12 +401,7 @@ af <- function(
 #' @export
 smooth.construct.af.smooth.spec <- function(object, data, knots) {
   xt <- object$xt
-  spec <- eval(as.call(c(
-    list(getFromNamespace(xt$basistype, "mgcv")),
-    lapply(object$term, as.symbol),
-    list(by = as.symbol(object$by)),
-    xt$args
-  )))
+  spec <- wrapped_spec(object, xt$basistype, xt$args)
   sm <- mgcv::smooth.construct(spec, data, knots)
   con <- af_constrain(sm, data, nt = xt$nt, L1 = xt$L1)
   if (is.null(con)) {

@@ -124,7 +124,8 @@
 #' @param splinepars optional arguments supplied to the \code{basistype}-term.
 #'   Defaults to a cubic tensor product B-spline with marginal first difference
 #'   penalties, i.e. \code{list(bs="ps", m=list(c(2, 1), c(2,1)))}. See
-#'   \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} in \pkg{mgcv} for details
+#'   \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} in \pkg{mgcv} for details.
+#'   Add \code{fx = TRUE} for a term without penalties.
 #' @param check.ident check identifiability of the model spec. See Details and
 #'   References. Defaults to \code{TRUE}.
 #'
@@ -242,6 +243,9 @@ ff <- function(
     ),
     frmls
   ))
+
+  fx <- call$fx
+  if (all_fixed(fx)) call$fx <- NULL # see unpenalized_call()
 
   if (check.ident) {
     ## check whether (number of basis functions) < (number of relevant eigenfunctions of X)
@@ -385,7 +389,7 @@ ff <- function(
     }
   }
   return(list(
-    call = call,
+    call = unpenalized_call(call, fx),
     xind = xind[1, ],
     LX = LX,
     L = L,

@@ -54,7 +54,10 @@ to fitting. Options are \code{fpca.sc}, \code{fpca.face}, \code{fpca.ssvd}, \cod
 
 \item{...}{optional arguments for basis and penalization to be passed to
 \code{mgcv::s}. These could include, for example,
-\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{s}} for details.}
+\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{s}} for details.
+With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+(weighted) least squares, and has as many effective degrees of freedom as
+coefficients.}
 }
 \value{
 a list with the following entries

@@ -1,5 +1,16 @@
 # refund (development version)
 
+* Functional terms without any penalty, i.e. `lf()`, `af()` and `lf.vd()` with
+  `fx = TRUE` and `ff()` and `sff()` with `splinepars = list(fx = TRUE)`, work
+  with all versions of mgcv (#165); they failed with "subscript out of bounds"
+  for mgcv 1.9-2 to 1.9-5. Fits do not change compared to those with mgcv 1.9-1
+  (relative differences below 1e-10 for `gam()`), except for
+  `bam(discrete = TRUE)`, where the integral is now computed from a different
+  discretization of the data. The label of such a term is always `s(...)`, also
+  if its basis is a tensor product. `fx = TRUE` now also works for
+  `basistype = "t2"` in `lf.vd()`, `ff()` and `sff()` and for the transformations
+  `"noInteraction"`, `"linear"` and `"quadratic"` in `lf.vd()`. It can no longer
+  be combined with an `id`.
 * `pffr_simulate()` with `scenario` (and `pffrSim()`) drew one indicator too few for
   missing values if `propmissing * n * nygrid` was not a whole number and recycled
   the first one, with a warning. The number of missing values is now rounded to a

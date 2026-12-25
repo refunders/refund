@@ -47,6 +47,10 @@
 #'   function indicated by \code{basistype}. These could include, for example,
 #'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
 #'   \code{\link[mgcv]{s}} for details.
+#'   With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+#'   (weighted) least squares, and has as many effective degrees of freedom as
+#'   coefficients. A vector with one entry per margin fixes some of the margins
+#'   of a tensor product only.
 #'
 #' @details The variable-domain functional regression model uses the term
 #'    \eqn{\frac1{T_i}\int_0^{T_i}X_i(t)\beta(t,T_i)dt} to incorporate a
@@ -264,7 +268,7 @@ lf.vd <- function(
   ))
 
   res <- list(
-    call = call,
+    call = unpenalized_call(call),
     data = data,
     L = L,
     argname = argname,

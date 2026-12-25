@@ -99,6 +99,7 @@ Collate:
     'lpfr.R'
     'quadWeights.R'
     'suggested-packages.R'
+    'unpenalized.R'
     'lw.test.R'
     'osplinepen2d.R'
     'parse.predict.pfr.R'

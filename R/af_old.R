@@ -179,7 +179,7 @@ af_old <- function(
     frmls
   ))
   res <- list(
-    call = call,
+    call = unpenalized_call(call),
     data = data,
     xind = xind[1, ],
     L = L,

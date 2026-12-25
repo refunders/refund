@@ -42,7 +42,8 @@
 #' @param splinepars optional arguments supplied to the \code{basistype}-term.
 #'   Defaults to a cubic tensor product B-spline with marginal second
 #'   differences, i.e. \code{list(bs="ps", m=c(2,2,2))}. See
-#'   \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} for details
+#'   \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} for details.
+#'   Add \code{fx = TRUE} for a term without penalties.
 #'
 #' @return a list containing \itemize{ \item \code{call} a "call" to
 #'   \code{\link[mgcv]{te}} (or \code{\link[mgcv]{s}}, \code{\link[mgcv]{t2}})
@@ -138,7 +139,7 @@ sff <- function(
   ))
 
   return(list(
-    call = call,
+    call = unpenalized_call(call),
     xind = xind[1, ],
     L = L,
     X = X,

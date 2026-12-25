@@ -60,7 +60,8 @@ an experimental feature and not well tested yet; use at your own risk.}
 \item{splinepars}{optional arguments supplied to the \code{basistype}-term.
 Defaults to a cubic tensor product B-spline with marginal first difference
 penalties, i.e. \code{list(bs="ps", m=list(c(2, 1), c(2,1)))}. See
-\code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} in \pkg{mgcv} for details}
+\code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} in \pkg{mgcv} for details.
+Add \code{fx = TRUE} for a term without penalties.}
 
 \item{check.ident}{check identifiability of the model spec. See Details and
 References. Defaults to \code{TRUE}.}
