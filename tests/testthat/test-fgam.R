@@ -1,4 +1,4 @@
-# fgam(), predict.fgam() and vis.fgam() (issue #116).
+# fgam(), predict.fgam() and vis.fgam() (issues #116, #95).
 #
 # References are direct mgcv fits and mgcv predictions for data that are
 # built here, not by fgam().
@@ -508,4 +508,25 @@ local({
     )
     expect_equal(range(vis.fgam(fitoq, tval = 0.5)$x), c(0, 1))
   })
+})
+
+test_that("the examples for fgam, vis.fgam and predict.fgam are not disabled", {
+  # the examples were commented out for the CRAN release 0.1-23 (#95)
+  skip_if_not(
+    dir.exists(test_path("../../man")),
+    "Rd sources are not available"
+  )
+  for (topic in c("fgam", "vis.fgam", "predict.fgam", "af")) {
+    ex <- tempfile()
+    tools::Rd2ex(
+      test_path("../../man", paste0(topic, ".Rd")), ex, commentDonttest = TRUE
+    )
+    code <- readLines(ex)
+    expect_false(
+      any(grepl("^#+ *((fit|pred)[0-9]* *<-|(vis\\.fgam|plot|predict)\\()", code)),
+      info = topic
+    )
+    expect_true(any(grepl("^fit[0-9]* <- ", code)), info = topic)
+    expect_false(any(grepl("Not run", code)), info = topic)
+  }
 })

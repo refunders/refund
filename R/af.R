@@ -60,7 +60,6 @@
 #'     \code{{create.prep.func}}}
 #'
 #' @examples
-#' \dontrun{
 #' data(DTI)
 #' ## only consider first visit and cases (no PASAT scores for controls)
 #' DTI1 <- DTI[DTI$visit==1 & DTI$case==1,]
@@ -78,6 +77,7 @@
 #' plot(fit1, scheme=2)
 #' vis.pfr(fit1)
 #'
+#' \donttest{
 #' ## af term for the cca measurements plus an lf term for the rcst measurements
 #' ## leave out 10 samples for prediction
 #' test <- sample(nrow(DTI2), 10)
@@ -90,6 +90,7 @@
 #' vis.pfr(fit2, select=1, xval=.6)
 #' pred <- predict(fit2, newdata = DTI2[test,], type='response', PredOutOfRange = TRUE)
 #' sqrt(mean((DTI2$pasat[test] - pred)^2))
+#' }
 #'
 #' ## Try to predict the binary response disease status (case or control)
 #' ##   using the quantile transformed measurements from the rcst tract
@@ -118,7 +119,6 @@
 #'      zlim=zlms, xlab="t", ylab="p(rcst)")
 #'
 #' vis.pfr(fit3, select=1, plot.type="contour")
-#' }
 #'
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com}, Fabian Scheipl,
 #'   and Jonathan Gellar

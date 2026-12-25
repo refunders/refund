@@ -17,6 +17,10 @@
   that are missing in `newdata` to their means as documented, and stops with
   an informative error if a functional covariate is missing.
 
+* The examples for `fgam()`, `vis.fgam()`, `predict.fgam()` and `af()`, which
+  were commented out or not run since version 0.1-23, are run again, with the
+  current `af()` interface (#95).
+
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables
   of the same name (#101; based on a proposal by Mark Colley, #135). Variables
