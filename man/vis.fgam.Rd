@@ -23,15 +23,16 @@ vis.fgam(
 if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}}
 
 \item{xval}{a number in the range of functional predictor to be plotted.  The surface will be plotted
-with the first argument of the estimated surface fixed at this value}
+with the first argument of the estimated surface fixed at this value. For terms fit with
+\code{Qtransform = TRUE}, a number in [0, 1] on the quantile scale}
 
 \item{tval}{a number in the domain of the functional predictor to be plotted.  The surface will be
 plotted with the second argument of the estimated surface fixed at this value. Ignored if \code{xval}
 is specified}
 
-\item{deriv2}{logical; if \code{TRUE}, plot the estimated second derivative surface along with
-Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
-\code{tval} being specified}
+\item{deriv2}{logical; if \code{TRUE}, plot the estimated second derivative of the surface with
+respect to its first argument along with Bayesian confidence bands.  Only implemented for the
+"slices" plot from either \code{xval} or \code{tval} being specified}
 
 \item{theta}{numeric; viewing angle; see \code{{persp}}}
 
@@ -44,7 +45,11 @@ Bayesian confidence bands.  Only implemented for the "slices" plot from either \
 \code{{plot}}}
 }
 \value{
-Simply produces a plot
+Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
+\code{\link[lattice]{levelplot}}. Otherwise, the plotted values are returned invisibly: for
+\code{plot.type="persp"} a list with the grid values \code{x} and \code{t} and the matrix
+\code{fit} of surface values (rows correspond to \code{x}); for the "slices" plots a data frame
+with columns \code{x}, \code{t}, \code{fit}, \code{se}, \code{lower} and \code{upper}.
 }
 \description{
 Produces perspective or contour plot views of an estimated surface corresponding to \code{{af}}
@@ -58,6 +63,18 @@ surface are the ones proposed in Marra and Wood (2012).  These are a generalizat
 intervals of Wahba (1983) with an adjustment for the uncertainty about the model intercept. The
 estimated covariance matrix of the model parameters is obtained from assuming a particular Bayesian
 model on the parameters.
+
+What is plotted is the estimate of the surface \eqn{F(x,t)} itself, i.e., without the intercept
+and the other terms of the model. If the integration weights sum to the same value for each
+observation (the default), the term \eqn{\int F(X_i(t),t)dt} is subject to a sum-to-zero
+constraint over the observations, as other smooth terms in \code{\link[mgcv]{gam}}.
+The surface is evaluated over the range of the observed values of the functional predictor and
+its argument. For terms fit with \code{Qtransform = TRUE} in \code{\link{af}}, the first argument
+of the surface is the quantile \eqn{p = G_t(x)} of the functional predictor at \eqn{t}, and the
+surface is plotted for \eqn{p} in [0, 1].
+
+The bands for the second derivative use central second differences of the surface and do not
+include uncertainty about the intercept, which does not affect derivatives.
 }
 \examples{
 ################# DTI Example #####################

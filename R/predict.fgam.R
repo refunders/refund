@@ -10,20 +10,25 @@
 #' returned. All variables provided to newdata should be in the format supplied to \code{{fgam}},
 #' i.e., functional predictors must be supplied as matrices with each row corresponding to one
 #' observed function. Index variables for the functional covariates are reused from the fitted model
-#' object or alternatively can be supplied as attributes of the matrix of functional predictor values.
-#' Any variables in the model not specified in newdata are set to their average values from the data
-#' supplied during fitting the model
+#' object. For \code{type = "lpmatrix"} only, functional predictors can be observed on another grid
+#' if matrices of the argument values and of the integration weights with the dimensions of the
+#' functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.
+#' Any scalar covariates in the model not specified in newdata are set to their average values from the data
+#' supplied during fitting the model (factors: to their most frequent level). All functional
+#' predictors of the model have to be supplied.
 #' @param type character; see \code{{predict.gam}} for details
 #' @param se.fit logical; see \code{{predict.gam}} for details
-#' @param terms character see \code{{predict.gam}} for details
+#' @param terms character see \code{{predict.gam}} for details. Terms can be given by their labels
+#' in the fitted model or by the name of a covariate, which selects all terms of that covariate
 #' @param PredOutOfRange logical; if this argument is true then any functional predictor values in
 #' newdata corresponding to \code{fgam} terms that are greater[less] than the maximum[minimum] of the
 #' domain of the marginal basis for the rows of the tensor product smooth are set to the maximum[minimum]
 #' of the domain.  If this argument is false, attempting to predict a value of the functional predictor
 #' outside the range of this basis produces an error
 #' @param ... additional arguments passed on to \code{{predict.gam}}
-#' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values in long
-#' format. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
+#' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values with one
+#' row per observation, which yields the values of the linear predictor when postmultiplied by the
+#' coefficient vector. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
 #' respectively. If \code{type == "terms" or "iterms"} each of these lists is a list of matrices of the
 #' same dimension as the response for newdata containing the linear predictor and its se for each term
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com} and Fabian Scheipl
@@ -57,24 +62,25 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                                                                nrow(x), length(x))))) == 1)
     gamdata <- list()
     varmap <- sapply(names(object$fgam$labelmap), function(x) all.vars(formula(paste("~",
-                                                                                     x))))
+                                                                                     x))),
+                     simplify = FALSE)
     for (cov in names(newdata)) {
-      trms <- which(sapply(varmap, function(x) any(grep(paste("^",
-                                                              cov, "$", sep = ""), x))))
+      trms <- which(sapply(varmap, function(x) cov %in% x))
       J <- ncol(as.matrix(newdata[[cov]]))
       if (length(trms) != 0) {
         for (trm in trms) {
           is.af <- trm %in% object$fgam$where$where.af
           is.lf <- trm %in% object$fgam$where$where.lf
           if (is.af) {
-            af <- object$fgam$ft[[grep(paste(cov, "[,\\)]",
-                                             sep = ""), names(object$fgam$ft))]]
+            af <- object$fgam$ft[[names(object$fgam$labelmap)[trm]]]
 
             if(J!=length(af$xind) & type!='lpmatrix'){
               stop(paste('Provided data for functional covariate',cov,'does not have same observation times as original data',sep=''))
             }
-            L <- matrix(af$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(af$xind,nobs,J,byrow=TRUE)
+            # the weights and argument values of the fit only apply to its grid
+            samegrid <- J == length(af$xind)
+            L <- if (samegrid) matrix(af$L[1, ], nobs, J, byrow = T)
+            tmat <- if (samegrid) matrix(af$xind,nobs,J,byrow=TRUE)
             if (grepl(paste(cov, "\\.[ot]mat", sep = ""),
                       deparse(af$call$x))) {
               if (length(attr(newdata, "L"))) {
@@ -85,7 +91,7 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                     warning(paste('Supplied L matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
 
                   }else{
-                    L <- as.vector(attr(newdata, "L"))
+                    L <- as.matrix(attr(newdata, "L"))
                   }
                 }
               }
@@ -96,7 +102,7 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                   if (sum(dim(as.matrix(attr(newdata, "tmat")))==dim(as.matrix(newdata[[cov]])))!=2) {
                     warning(paste('Supplied tmat matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
                   }else{
-                    tmat <- as.vector(attr(newdata, "tmat"))
+                    tmat <- as.matrix(attr(newdata, "tmat"))
                   }
                 }
               }
@@ -116,10 +122,12 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                   }
                 } else {
                   # af term
-                  newdata[[cov]] <- af$prep.func(newX = newdata[[cov]])$processed
+                  newdata[[cov]] <- af$prep.func(newX = newdata[[cov]])
                 }
               }
-              if (af$Qtransform) {
+              # only af_old() terms transform the curves themselves; af() terms
+              # leave this to the "dt" smooth and its Predict.matrix method
+              if (isTRUE(af$Qtransform)) {
                 if(type=='lpmatrix' & J!=length(af$xind)){
                   stop('Prediction with quantile transformation only implemented for when new data observation times match original data observation times')
                 }
@@ -131,20 +139,23 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                                                              ])
                 }
               }
-              if(type=='lpmatrix') newdata[[cov]] <- as.vector(newdata[[cov]])
+              if (is.null(L) | is.null(tmat)) {
+                stop(paste('Functional covariate ',cov,' is not observed at the same times as the original data: supply attributes L and tmat of newdata',sep=''))
+              }
               gamdata[[paste(cov, ".omat", sep = "")]] <- newdata[[cov]]
               gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
               gamdata[[paste("L.", cov, sep = "")]] <- L
             }
           }
           if (is.lf) {
-            lf <- object$fgam$ft[[grep(paste(cov, "[,\\)]",
-                                             sep = ""), names(object$fgam$ft))]]
+            lf <- object$fgam$ft[[names(object$fgam$labelmap)[trm]]]
             if(J!=length(lf$xind) & type!='lpmatrix'){
               stop(paste('Provided data for functional covariate',cov,'does not have same observation times as original data',sep=''))
             }
-            L <- matrix(lf$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(lf$xind,nobs,J,byrow=TRUE)
+            # the weights and argument values of the fit only apply to its grid
+            samegrid <- J == length(lf$xind)
+            L <- if (samegrid) matrix(lf$L[1, ], nobs, J, byrow = T)
+            tmat <- if (samegrid) matrix(lf$xind,nobs,J,byrow=TRUE)
             if (grepl(paste(cov, "\\.[t]mat", sep = ""),
                       deparse(lf$call$x))) {
               if (length(attr(newdata, "L"))) {
@@ -155,7 +166,7 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                     warning(paste('Supplied L matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
 
                   }else{
-                    L <- as.vector(attr(newdata, "L"))
+                    L <- as.matrix(attr(newdata, "L"))
                   }
                 }
               }
@@ -166,7 +177,7 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                   if (sum(dim(as.matrix(attr(newdata, "tmat")))==dim(as.matrix(newdata[[cov]])))!=2) {
                     warning(paste('Supplied tmat matrix for',cov,'is not the same dimension as the matrix of observations and will be ignored',sep=''))
                   }else{
-                    tmat <- as.vector(attr(newdata, "tmat"))
+                    tmat <- as.matrix(attr(newdata, "tmat"))
                   }
                 }
               }
@@ -182,10 +193,12 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                   }
                 } else {
                   # lf() term
-                  newdata[[cov]] <- lf$prep.func(newX = newdata[[cov]])$processed
+                  newdata[[cov]] <- lf$prep.func(newX = newdata[[cov]])
                 }
               }
-              if(type=='lpmatrix') newdata[[cov]] <- as.vector(newdata[[cov]])
+              if (is.null(L) | is.null(tmat)) {
+                stop(paste('Functional covariate ',cov,' is not observed at the same times as the original data: supply attributes L and tmat of newdata',sep=''))
+              }
               gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
               gamdata[[paste("L.", cov, sep = "")]] <- L *
                 newdata[[cov]]
@@ -195,6 +208,22 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
             gamdata[[cov]] <- drop(newdata[[cov]])
           }
         }
+      }
+    }
+    # covariates that are not in newdata: average values of the fitted data
+    missvars <- setdiff(all.vars(object$pred.formula), names(gamdata))
+    ftvars <- unlist(lapply(object$fgam$ft, function(x) {
+      x[c("xindname", "tindname", "Lname", "LXname")]
+    }))
+    if (any(missvars %in% ftvars)) {
+      stop("newdata must contain all functional covariates of the model.")
+    }
+    for (v in missvars) {
+      vmean <- object$fgam$datameans[[v]]
+      gamdata[[v]] <- if (is.factor(object$model[[v]])) {
+        factor(rep(vmean, nobs), levels = levels(object$model[[v]]))
+      } else {
+        rep(as.numeric(vmean), nobs)
       }
     }
     gamdata <- list2df(gamdata)
@@ -212,23 +241,39 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                                  silent = TRUE)))
   }
   oterms <- terms
-  if (type %in% c("terms", "iterms") & !all(terms %in% c(names(object$smooth),
-                                                         attr(object$pterms, "term.labels")))) {
-    if (terms %in% unlist(varmap)) {
-      tnames <- c(names(object$smooth), attr(object$pterms,
-                                             "term.labels"))
-      terms <- tnames[grep(paste(string, "[,\\.\\)]", sep = ""),
-                           tnames)]
-    }
-    else {
-      stop("Invalid terms specified")
-    }
+  if (type %in% c("terms", "iterms") & !is.null(terms)) {
+    # terms can be given by their labels or by the name of a covariate
+    tnames <- c(names(object$smooth), attr(object$pterms, "term.labels"))
+    terms <- unlist(lapply(terms, function(trm) {
+      if (trm %in% tnames) return(trm)
+      found <- tnames[sapply(
+        c(lapply(object$smooth, function(x) c(x$term, x$by)),
+          lapply(attr(object$pterms, "term.labels"),
+                 function(x) all.vars(formula(paste("~", x))))),
+        function(vars) any(c(trm, paste0(trm, c(".omat", ".tmat")),
+                             paste0("L.", trm)) %in% vars))]
+      if (!length(found)) stop("Invalid terms specified")
+      found
+    }))
   }
   call[[1]] <- mgcv::predict.gam
   call$object <- as.name("object")
   call$terms <- terms
   res <- eval(call)
-  if (type %in% c("terms", "iterms"))
-    colnames(res) <- oterms
+  if (type %in% c("terms", "iterms") & length(oterms) &
+      length(oterms) == length(terms)) {
+    # label the columns as the terms were requested
+    relabel <- function(x) {
+      found <- match(colnames(x), terms)
+      colnames(x)[!is.na(found)] <- oterms[found[!is.na(found)]]
+      x
+    }
+    if (se.fit) {
+      res$fit <- relabel(res$fit)
+      res$se.fit <- relabel(res$se.fit)
+    } else {
+      res <- relabel(res)
+    }
+  }
   return(res)
 }

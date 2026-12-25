@@ -8,13 +8,14 @@
 #' @param af.term character; the name of the functional predictor to be plotted.  Only important
 #' if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}
 #' @param xval a number in the range of functional predictor to be plotted.  The surface will be plotted
-#' with the first argument of the estimated surface fixed at this value
+#' with the first argument of the estimated surface fixed at this value. For terms fit with
+#' \code{Qtransform = TRUE}, a number in [0, 1] on the quantile scale
 #' @param tval a number in the domain of the functional predictor to be plotted.  The surface will be
 #' plotted with the second argument of the estimated surface fixed at this value. Ignored if \code{xval}
 #' is specified
-#' @param deriv2 logical; if \code{TRUE}, plot the estimated second derivative surface along with
-#' Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
-#' \code{tval} being specified
+#' @param deriv2 logical; if \code{TRUE}, plot the estimated second derivative of the surface with
+#' respect to its first argument along with Bayesian confidence bands.  Only implemented for the
+#' "slices" plot from either \code{xval} or \code{tval} being specified
 #' @param theta numeric; viewing angle; see \code{{persp}}
 #' @param plot.type one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
 #' (to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
@@ -26,7 +27,23 @@
 #' intervals of Wahba (1983) with an adjustment for the uncertainty about the model intercept. The
 #' estimated covariance matrix of the model parameters is obtained from assuming a particular Bayesian
 #' model on the parameters.
-#' @return Simply produces a plot
+#'
+#' What is plotted is the estimate of the surface \eqn{F(x,t)} itself, i.e., without the intercept
+#' and the other terms of the model. If the integration weights sum to the same value for each
+#' observation (the default), the term \eqn{\int F(X_i(t),t)dt} is subject to a sum-to-zero
+#' constraint over the observations, as other smooth terms in \code{\link[mgcv]{gam}}.
+#' The surface is evaluated over the range of the observed values of the functional predictor and
+#' its argument. For terms fit with \code{Qtransform = TRUE} in \code{\link{af}}, the first argument
+#' of the surface is the quantile \eqn{p = G_t(x)} of the functional predictor at \eqn{t}, and the
+#' surface is plotted for \eqn{p} in [0, 1].
+#'
+#' The bands for the second derivative use central second differences of the surface and do not
+#' include uncertainty about the intercept, which does not affect derivatives.
+#' @return Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
+#' \code{\link[lattice]{levelplot}}. Otherwise, the plotted values are returned invisibly: for
+#' \code{plot.type="persp"} a list with the grid values \code{x} and \code{t} and the matrix
+#' \code{fit} of surface values (rows correspond to \code{x}); for the "slices" plots a data frame
+#' with columns \code{x}, \code{t}, \code{fit}, \code{se}, \code{lower} and \code{upper}.
 #' @references McLean, M. W., Hooker, G., Staicu, A.-M., Scheipl, F., and Ruppert, D. (2014). Functional
 #' generalized additive models. \emph{Journal of Computational and Graphical Statistics}, \bold{23(1)},
 #' pp. 249-269.
@@ -83,81 +100,82 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
   if(!length(object$fgam) | !length(object$fgam$where$where.af))
     stop('Model contains no af terms for plotting')
 
-  if(missing(af.term)){
-    tnames <- names(object$model)
-    af.term <- tnames[grep(paste('','.omat',sep=''),tnames)[1]]
-    af.term <- strsplit(af.term,'.omat')
+  ## the af terms of the model and the functional predictors they belong to
+  afs <- object$fgam$ft[names(object$fgam$labelmap)[object$fgam$where$where.af]]
+  afnames <- sapply(afs, function(x) sub('\\.omat$', '', x$xindname))
+  if(missing(af.term))
+    af.term <- afnames[1]
+  af.ind <- match(af.term[1], afnames)
+  if(is.na(af.ind))
+    stop('The specified af.term is not valid')
+  af <- afs[[af.ind]]
+  af.term <- afnames[[af.ind]]
+
+  ## the smooth for this af term and its coefficients
+  smind <- which(sapply(object$smooth, function(sm){
+    all(c(af$xindname, af$tindname) %in% sm$term) && sm$by == af$Lname
+  }))
+  if(length(smind) != 1)
+    stop('The specified af.term is not valid')
+  sm <- object$smooth[[smind]]
+  tind <- sm$first.para:sm$last.para
+
+  ## with a quantile transformation the surface is a function of p = G_t(x):
+  ## af_old() stores p in the model frame, af() transforms within the smooth
+  Qtransform <- isTRUE(af$Qtransform) | !is.null(sm$QT)
+  if(inherits(sm, 'dt.smooth') & !is.null(sm$QT)){
+    Xrange <- c(0, 1)
+    class(sm) <- sm$xt$class
+    sm$xt <- sm$xt$xt
+  }else{
+    Xrange <- range(object$model[[af$xindname]])
+  }
+  trange <- range(object$model[[af$tindname]])
+
+  ## design matrix of F(x,t) at the points (xvals, tvals)
+  afmat <- function(xvals, tvals){
+    newdata <- data.frame(xvals, tvals, 1)
+    names(newdata) <- c(af$xindname, af$tindname, af$Lname)
+    mgcv::PredictMat(sm, newdata)
   }
 
-  tnames <- object$fgam$labelmap
-  ## index of desired af among all predictors
-  afind <- grep(paste('te[(]',af.term,sep = ""), tnames)
-  ## index of desired af among all func. predictors
-  af.ind <- grep(paste('af[(]',af.term,sep = ""), names(object$fgam$ft))
-  if(!length(afind))
-    stop('The specified af.term is not valid')
-  tname <- tnames[[afind]]
-  basistype <- strsplit(tname,'[(]')[[1]][1]
-  sstring <- paste(basistype,'[(]',af.term,'\\.omat,',af.term,'\\.tmat','[)]:L\\.',af.term,sep='')
-  tind <- grepl(sstring,names(object$coef))
+  tvar <- tolower(af.term)
+  if(Qtransform){
+    mtitle <- bquote(paste(hat(F),'(p,t),   p=',hat(G)[t],'(',.(tvar),')',sep=''))
+  }else{
+    mtitle <- bquote(paste(hat(F),'(',.(tvar),',t)',sep=''))
+  }
 
-    if(!(length(tval)+length(xval))){
-    temp <- list()
-    temp[[paste('L.',af.term,sep='')]] <- 1
+  if(!(length(tval)+length(xval))){
+    nfine <- ifelse(plot.type=='persp', 30, 51)
+    tvals <- seq(trange[1],trange[2],l=nfine)
+    xvals <- seq(Xrange[1],Xrange[2],l=nfine)
+    newdata <- expand.grid(xvals,tvals)
+    preds <- drop(afmat(newdata[[1]], newdata[[2]])%*%object$coefficients[tind])
+
     if(plot.type=='persp' ){
-
-      tvar <- tolower(af.term)
-
-      if(object$fgam$ft[[af.ind]]$Qtransform){
-        mtitle <- bquote(paste(hat(F),'(p,t),   p=',hat(G)[t],'(',.(tvar),')',sep=''))
-      }else{
-        mtitle <- bquote(paste(hat(F),'(',.(tvar),',t)',sep=''))
-      }
-      tvar <- paste('\n',tvar,sep='')
-      vis.gam(object,view=c(paste(af.term,'.omat',sep=''),paste(af.term,'.tmat',sep='')),cond=temp,
-            ticktype=ticktype,theta=theta,contour.col=rev(heat.colors(100)),
-            xlab=tvar,ylab='\nt',zlab='',main=mtitle,...)
+      # not making use of vis.gam because it plots the linear predictor
+      z <- matrix(preds, nfine, nfine)
+      zfacet <- (z[-1,-1]+z[-1,-nfine]+z[-nfine,-1]+z[-nfine,-nfine])/4
+      cols <- rev(heat.colors(100))[cut(zfacet,100,labels=FALSE,include.lowest=TRUE)]
+      args <- list(x=xvals,y=tvals,z=z,theta=theta,ticktype=ticktype,col=cols,
+                   xlab=paste('\n',ifelse(Qtransform,'p',tvar),sep=''),ylab='\nt',
+                   zlab='',main=as.expression(mtitle))
+      dots <- list(...)
+      args[names(dots)] <- dots
+      do.call(persp, args)
+      invisible(list(x=xvals,t=tvals,fit=z))
 
     }else if(plot.type=='contour'){
       # not making use of vis.gam because want colour key/legend
-      nfine <- 51
-      trange <- range(object$fgam$ft[[af.ind]]$xind)
-      tvals <- seq(trange[1],trange[2],l=nfine)
-      Xrange <- object$fgam$ft[[af.ind]]$Xrange
-      xvals <- seq(Xrange[1],Xrange[2],l=nfine)
-      newdata <- expand.grid(tvals,xvals)
-      newot <- newdata[[1]]
-      newX <- newdata[[2]]
-      newdata <- list()
-      newdata[[paste(af.term,'.omat',sep='')]] <- matrix(newX,ncol=1)
-      newdata[[paste(af.term,'.tmat',sep='')]] <- matrix(newot,ncol=1)
-      newdata[[paste('L.',af.term,sep='')]] <- matrix(1,ncol=1,nrow=length(newX))
-      #attr(newdata[[paste(af.term,sep='')]],'L') <- matrix(1,nr=1,nc=length(newX))
-      #attr(newdata[[paste(af.term,sep='')]],'tmat') <- matrix(newot,nr=1)
-
-      varnames <- all.vars(terms(object))
-      varnames <- varnames[!(varnames %in% c(paste('L.',af.term,sep=''),paste(af.term,'.tmat',sep=''),paste(af.term,'.omat',sep='')))]
-      varnames <- varnames[-1]
-      if(length(varnames)){
-        for(i in 1:length(varnames)){
-          newdata[[varnames[i]]] <- rep(object$fgam$datameans[names(object$fgam$datameans)==varnames[i]],l=length(newX))#matrix(object$fgam$datameans[names(object$fgam$datameans)==varnames[i]],nr=1,nc=length(newX))
-        }
-      }
-      #newdata <- list2df(newdata)
-      dmat <- predict.gam(object,newdata=newdata,type='lpmatrix',terms=af.term,na.action=na.exclude)[,tind]
-
-      preds <- dmat%*%object$coef[tind]
-      tvar <- tolower(af.term)
-      if(object$fgam$ft[[af.ind]]$Qtransform){
-        mtitle <- bquote(paste(hat(F),'(p,t),   p=',hat(G)[t],'(',.(tvar),')',sep=''))
-      }else{
-        mtitle <- bquote(paste(hat(F),'(',.(tvar),',t)',sep=''))
-      }
-
-      xlab=ifelse(object$fgam$ft[[af.ind]]$Qtransform,tvar,'p')
+      newX <- newdata[[1]]
+      newot <- newdata[[2]]
+      xlab=ifelse(Qtransform,'p',tvar)
       lattice::levelplot(preds~newX*newot,contour=TRUE,labels=TRUE,pretty=TRUE,ylab='t',xlab=xlab,
                 col.regions=rev(heat.colors(100)),main=as.expression(mtitle),...)
 
+    }else{
+      stop('plot.type must be "persp" or "contour"')
     }
   }else{
     if(length(xval)+length(tval)>1){
@@ -170,13 +188,9 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       }
     }
     nfine <- 200
-    parnames <- names(object$fgam$labelmap[sapply(object$fgam$labelmap,length)==0])
-    parind=names(object$coef) %in% c('(Intercept)',parnames)
-    ind=as.logical(parind+tind)
-    afterm <- tolower(af.term)
+    afterm <- ifelse(Qtransform, 'p', tvar)
 
     if(length(xval)){
-      trange <- range(object$fgam$ft[[af.ind]]$xind)
       tvals <- seq(trange[1],trange[2],l=nfine)
       xvals <- rep(xval,l=nfine)
       xlab='t'
@@ -191,10 +205,9 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
                                        '|',phantom()[.(afterm)==.(round(xval,3))],sep=''))
       }
     }else{ #t fixed
-      Xrange <- object$fgam$ft[[af.ind]]$Xrange
       tvals <- rep(tval,nfine)
       xvals <- seq(Xrange[1],Xrange[2],l=nfine)
-      xlab='x'
+      xlab=afterm
       x=xvals
       if(!deriv2){
         main=bquote(paste(hat(F)(.(afterm),.(round(tval,3))),' by ',.(afterm),sep=''))
@@ -205,33 +218,30 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       }
 
     }
-    newdata <- list()
-    newdata[[paste(af.term,'.omat',sep='')]] <- xvals
-    newdata[[paste(af.term,'.tmat',sep='')]] <- tvals
-    newdata[[paste('L.',af.term,sep='')]] <- rep(1,l=length(xvals))
-    varnames <- all.vars(terms(object))
-    varnames <- varnames[!(varnames %in% c(paste('L.',af.term,sep=''),paste(af.term,'.tmat',sep=''),paste(af.term,'.omat',sep='')))]
-    varnames <- varnames[-1]
-    if(length(varnames)){
-      for(i in 1:length(varnames)){
-        newdata[[varnames[i]]] <- rep(object$fgam$datameans[names(object$fgam$datameans)==varnames[i]],l=length(xvals))#matrix(object$fgam$datameans[names(object$fgam$datameans)==varnames[i]],nr=1,nc=length(newX))
+
+    Vp <- object$Vp
+    lpmat <- matrix(0,nfine,ncol(Vp))
+    if(!deriv2){
+      ## as for plot.gam(..., seWithMean = TRUE): for a centred term the
+      ## columns of all other terms are set to their means to include the
+      ## uncertainty about the overall mean
+      if(isTRUE(attr(sm,'nCons')>0)){
+        cmX <- object$cmX
+        if(length(cmX) < ncol(Vp)) cmX <- c(cmX,rep(0,ncol(Vp)-length(cmX)))
+        lpmat <- matrix(cmX,nfine,ncol(Vp),byrow=TRUE)
+        if(!is.null(sm$meanL1)) lpmat <- lpmat/sm$meanL1
       }
+      lpmat[,tind] <- afmat(xvals, tvals)
+    }else{
+      ## central second differences in x, kept inside of the range of x
+      eps <- 1e-3*diff(Xrange) ## finite difference interval
+      xmid <- pmin(pmax(xvals,Xrange[1]+eps),Xrange[2]-eps)
+      lpmat[,tind] <- (afmat(xmid+eps, tvals)-2*afmat(xmid, tvals)+
+                         afmat(xmid-eps, tvals))/eps^2
     }
 
-    lpmat <- predict.gam(object,newdata=newdata,type='lpmatrix')[,ind]
-    if(deriv2){
-      eps <- 1e-7 ## finite difference interval
-      newdata[[paste(af.term,'.omat',sep='')]] <- xvals + eps
-      X1 <- predict.gam(object,newdata=newdata,type='lpmatrix')[,ind]
-
-      newdata[[paste(af.term,'.omat',sep='')]] <- xvals + 2*eps
-      X2 <- predict.gam(object,newdata=newdata,type='lpmatrix')[,ind]
-
-      lpmat <- (X2-2*X1+lpmat)/eps^2
-    }
-
-    preds <- sum(object$cmX)+lpmat%*%object$coef[ind]
-    se.preds <- rowSums(lpmat%*%object$Vp[ind,ind]*lpmat)^.5
+    preds <- drop(lpmat[,tind,drop=FALSE]%*%object$coefficients[tind])
+    se.preds <- pmax(0,rowSums(lpmat%*%Vp*lpmat))^.5
     ucl <- preds+2*se.preds
     lcl <- preds-2*se.preds
     ylim <- range(ucl,lcl,preds)
@@ -241,6 +251,7 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
     lines(x,ucl,col=2,lty=2)
     lines(x,lcl,col=2,lty=2)
     if(deriv2)
-      abline(h=sum(object$cmX),lty=2)
+      abline(h=0,lty=2)
+    invisible(data.frame(x=xvals,t=tvals,fit=preds,se=se.preds,lower=lcl,upper=ucl))
   }
 }
