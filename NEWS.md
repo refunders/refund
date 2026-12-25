@@ -1,5 +1,11 @@
 # refund (development version)
 
+* `?pfr_old` now explains that its first-order penalty shrinks coefficient
+  functions towards a constant (where `pfr()` with `lf()` shrinks towards a
+  linear function by default) and how the scale of `BetaHat` relates to the
+  coefficient function of `pfr()`. No code changes; tests compare `pfr_old()`
+  with scalar covariates to `pfr()` (#109).
+
 * New `predict()` method for `fpcr()` objects, for new functional predictors
   given as a matrix or array (`xfuncs`) or as an `fd` object (`fdobj`), and
   new scalar covariates (`covt`), with `type = "response"` or `"link"`. Without
