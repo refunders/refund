@@ -149,10 +149,16 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
 
   Internally, univariate smooth terms without a \code{c()}-wrapper are
   expanded into bivariate smooth terms in the original covariate and the
-  index of the functional response. Bivariate smooth terms (\code{s(), te()}
-  or \code{t2()}) without a \code{c()}-wrapper are expanded into trivariate
-  smooth terms in the original covariates and the index of the functional
-  response. Linear terms for scalar covariates or categorical covariates are
+  index of the functional response. Bivariate smooth terms (\code{s(), te(),
+  ti()} or \code{t2()}) without a \code{c()}-wrapper are expanded into
+  trivariate smooth terms in the original covariates and the index of the
+  functional response. A \code{\link[mgcv]{ti}}-term keeps its sum-to-zero
+  constraints on the covariate margins (argument \code{mc}, one entry per
+  covariate margin) and is left unconstrained over the index of the
+  response, so that e.g. \code{~ ti(z1) + ti(z2) + ti(z1, z2)} decomposes
+  \eqn{f(z_1, z_2, t)} into main effects \eqn{f_1(z_1, t)}, \eqn{f_2(z_2,
+  t)} and an interaction surface \eqn{f_{12}(z_1, z_2, t)} that contains
+  neither of them. Linear terms for scalar covariates or categorical covariates are
   expanded into varying coefficient terms, varying smoothly over the index of
   the functional response. For factor variables, a separate smooth function
   with its own smoothing parameter is estimated for each level of the

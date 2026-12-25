@@ -1,5 +1,12 @@
 # refund (development version)
 
+* `pffr()` now accepts `ti()` terms of scalar (or concurrent) covariates, e.g.
+  `~ ti(z1) + ti(z2) + ti(z1, z2)` (#51). Such terms used to fail because their
+  covariates were not expanded to the long format of the response. They become
+  `ti(<covariates>, <index of the response>)` terms with sum-to-zero
+  constraints on the covariate margins (as given by `mc`, default all `TRUE`)
+  and no constraint over the index of the response.
+
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables
   of the same name (#101; based on a proposal by Mark Colley, #135). Variables

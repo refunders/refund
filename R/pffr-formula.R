@@ -133,9 +133,27 @@ transform_smooth_term <- function(
   }
   xnew <- xnew[names(xnew) != "bs.yindex"]
 
-  # Set constraints for ti terms
+  # Set constraints for ti terms: sum-to-zero constraints on the covariate
+  # margins (or as requested via `mc` in a user-supplied ti() term), never on
+  # the y-index margin, so that the effect is unconstrained over the index of
+  # the response and centred at every index value.
   if (deparse(xnew[[1]]) == "ti") {
-    xnew$mc <- c(rep(TRUE, length(xnew$d) - 1), FALSE)
+    mc_covariates <- rep(TRUE, n_base_marginals)
+    if (term_type == "ti" && !is.null(term$mc)) {
+      mc_user <- as.logical(eval(term$mc))
+      if (length(mc_user) != n_base_marginals || anyNA(mc_user)) {
+        stop(
+          "`mc` in ",
+          safeDeparse(term),
+          " must have one entry per marginal of the term (",
+          n_base_marginals,
+          "); the constraint for the index of the response is added by pffr.",
+          call. = FALSE
+        )
+      }
+      mc_covariates <- mc_user
+    }
+    xnew$mc <- c(mc_covariates, FALSE)
   }
 
   # Set spline parameters

@@ -928,6 +928,7 @@ pffr_expand_variables <- function(
     where_specials$par,
     where_specials$s,
     where_specials$te,
+    where_specials$ti,
     where_specials$t2
   )
 
@@ -2257,23 +2258,24 @@ pffr_prepare <- function(
     pcre_terms <- NULL
   }
 
-  if (length(c(where_specials$s, where_specials$te, where_specials$t2))) {
-    new_term_strings[c(
-      where_specials$s,
-      where_specials$te,
-      where_specials$t2
-    )] <-
-      sapply(
-        terms[c(where_specials$s, where_specials$te, where_specials$t2)],
-        \(x)
-          transform_smooth_term(
-            x,
-            yindex_vec_name,
-            bs_yindex,
-            tensortype,
-            algorithm
-          )
-      )
+  where_smooth <- c(
+    where_specials$s,
+    where_specials$te,
+    where_specials$ti,
+    where_specials$t2
+  )
+  if (length(where_smooth)) {
+    new_term_strings[where_smooth] <- sapply(
+      terms[where_smooth],
+      \(x)
+        transform_smooth_term(
+          x,
+          yindex_vec_name,
+          bs_yindex,
+          tensortype,
+          algorithm
+        )
+    )
   }
 
   if (length(where_specials$par)) {
