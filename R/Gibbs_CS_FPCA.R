@@ -90,7 +90,7 @@ gibbs_cs_fpca = function(
 
   # x is a matrix of fixed effects
   # automatically adds in intercept
-  W.des = X <- model.matrix(mt_fixed, mf_fixed, contrasts)
+  W.des = X <- model.matrix(mt_fixed, mf_fixed)
 
   ## subject covariates
   I = dim(X)[1]

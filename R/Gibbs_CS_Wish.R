@@ -82,7 +82,7 @@ gibbs_cs_wish = function(
 
   # x is a matrix of fixed effects
   # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed, contrasts)
+  X <- model.matrix(mt_fixed, mf_fixed)
 
   if (!is.null(SEED)) {
     set.seed(SEED)

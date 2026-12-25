@@ -1,5 +1,8 @@
 # refund (development version)
 
+* `bayes_fosr()` and its fitting functions (`ols_cs()`, `gls_cs()`, `vb_*()`,
+  `gibbs_*()`) no longer warn "non-list contrasts argument ignored" on every
+  call (#143). Results do not change.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements

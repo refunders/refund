@@ -52,9 +52,8 @@ test_that("functions check for the suggested packages they need", {
 
   # no suggested packages for the defaults
   expect_no_error(fpca.sc(Y))
-  # (these warn about an ignored contrasts argument)
-  expect_no_error(suppressWarnings(ols_cs(Y ~ x, data = dat, verbose = FALSE)))
-  expect_no_error(suppressWarnings(gls_cs(Y ~ x, data = dat, verbose = FALSE)))
+  expect_no_error(ols_cs(Y ~ x, data = dat, verbose = FALSE))
+  expect_no_error(gls_cs(Y ~ x, data = dat, verbose = FALSE))
 })
 
 test_that("block_diag() agrees with Matrix::bdiag()", {

@@ -76,7 +76,7 @@ gls_cs = function(
 
   # x is a matrix of fixed effects
   # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed, contrasts)
+  X <- model.matrix(mt_fixed, mf_fixed)
 
   ### model organization ###
   D = dim(Y)[2]
