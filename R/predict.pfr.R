@@ -10,7 +10,9 @@
 #' returned. All variables provided to newdata should be in the format supplied to \code{{pfr}},
 #' i.e., functional predictors must be supplied as matrices with each row corresponding to one
 #' observed function. Index variables for the functional covariates are reused from the fitted model
-#' object or alternatively can be supplied as attributes of the matrix of functional predictor values.
+#' object. For \code{type = "lpmatrix"} only, functional predictors can be observed on another grid
+#' if matrices of the argument values and of the integration weights with the dimensions of the
+#' functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.
 #' Any variables in the model not specified in newdata are set to their average values from the data
 #' supplied during fitting the model. For \code{{lf.vd}} terms, new curves
 #' must be padded with \code{NA} beyond the end of their domain as for the fit,
@@ -32,8 +34,9 @@
 #' outside the range of this basis produces an error
 #' @param ... additional arguments passed on to \code{{predict.gam}}
 #'
-#' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values in long
-#' format. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
+#' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values with one
+#' row per observation, which yields the values of the linear predictor when postmultiplied by the
+#' coefficient vector. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
 #' respectively. If \code{type == "terms" or "iterms"} each of these lists is a list of matrices of the
 #' same dimension as the response for newdata containing the linear predictor and its se for each term
 #'
@@ -125,8 +128,10 @@ predict.pfr <- function(
                 sep = ''
               ))
             }
-            L <- matrix(af$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(af$xind, nobs, J, byrow = TRUE)
+            # the weights and argument values of the fit only apply to its grid
+            samegrid <- J == length(af$xind)
+            L <- if (samegrid) matrix(af$L[1, ], nobs, J, byrow = T)
+            tmat <- if (samegrid) matrix(af$xind, nobs, J, byrow = TRUE)
             if (af$xindname == paste0(cov, ".omat")) {
               if (length(attr(newdata, "L"))) {
                 if (type != 'lpmatrix') {
@@ -148,7 +153,7 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    L <- as.vector(attr(newdata, "L"))
+                    L <- as.matrix(attr(newdata, "L"))
                   }
                 }
               }
@@ -172,11 +177,11 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    tmat <- as.vector(attr(newdata, "tmat"))
+                    tmat <- as.matrix(attr(newdata, "tmat"))
                   }
                 }
               }
-              if (PredOutOfRange) {
+              if (PredOutOfRange && !isTRUE(af$Qtransform)) {
                 newdata[[cov]][newdata[[cov]] > af$Xrange[2]] <- af$Xrange[2]
                 newdata[[cov]][newdata[[cov]] < af$Xrange[1]] <- af$Xrange[1]
               }
@@ -200,20 +205,24 @@ predict.pfr <- function(
                 }
               }
 
-              #if (af$Qtransform) {
-              #  if(type=='lpmatrix' & J!=length(af$xind)){
-              #    stop('Prediction with quantile transformation only implemented for when new data observation times match original data observation times')
-              #  }
-              #  for (i in 1:nobs) {
-              #    newdata[[cov]][i, ] <- mapply(function(tecdf,
-              #                                           x) {
-              #      tecdf(x)
-              #    }, tecdf = af$ecdflist, x = newdata[[cov]][i,
-              #                                               ])
-              #  }
-              #}
-              if (type == 'lpmatrix')
-                newdata[[cov]] <- as.vector(newdata[[cov]])
+              # only af_old() terms transform the curves themselves; af() terms
+              # leave this to the "dt" smooth and its Predict.matrix method
+              if (isTRUE(af$Qtransform)) {
+                if (!samegrid) {
+                  stop(
+                    'Prediction with quantile transformation only implemented for when new data observation times match original data observation times'
+                  )
+                }
+                newdata[[cov]] <- af_old_newdata(af, newdata[[cov]])
+              }
+              if (is.null(L) || is.null(tmat)) {
+                stop(
+                  "Functional covariate ",
+                  cov,
+                  " is not observed at the same times as the original data: ",
+                  "supply attributes L and tmat of newdata"
+                )
+              }
               termdata <- list(newdata[[cov]], tmat, L)
               names(termdata) <- c(
                 paste0(cov, c(".omat", ".tmat")),
@@ -257,8 +266,10 @@ predict.pfr <- function(
                 )
               }
             }
-            L <- matrix(lf$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(lf$xind, nobs, J, byrow = TRUE)
+            # the weights and argument values of the fit only apply to its grid
+            samegrid <- J == length(lf$xind)
+            L <- if (samegrid) matrix(lf$L[1, ], nobs, J, byrow = T)
+            tmat <- if (samegrid) matrix(lf$xind, nobs, J, byrow = TRUE)
             # peer() and fpc() use syntactically valid versions of the names
             if (lf$tindname %in% paste0(c(cov, make.names(cov)), ".tmat")) {
               if (length(attr(newdata, "L"))) {
@@ -281,7 +292,7 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    L <- as.vector(attr(newdata, "L"))
+                    L <- as.matrix(attr(newdata, "L"))
                   }
                 }
               }
@@ -305,7 +316,7 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    tmat <- as.vector(attr(newdata, "tmat"))
+                    tmat <- as.matrix(attr(newdata, "tmat"))
                   }
                 }
               }
@@ -328,8 +339,14 @@ predict.pfr <- function(
                   newdata[[cov]] <- lf$prep.func(newX = newdata[[cov]])
                 }
               }
-              if (type == 'lpmatrix')
-                newdata[[cov]] <- as.vector(newdata[[cov]])
+              if (is.null(L) || is.null(tmat)) {
+                stop(
+                  "Functional covariate ",
+                  cov,
+                  " is not observed at the same times as the original data: ",
+                  "supply attributes L and tmat of newdata"
+                )
+              }
               termdata <- list(tmat, L * newdata[[cov]])
               names(termdata) <- c(lf$tindname, lf$LXname)
               gamdata <- add_term_data(gamdata, termdata, cov)

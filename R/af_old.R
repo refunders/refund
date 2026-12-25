@@ -57,7 +57,7 @@
 #' pp. 249-269.
 #' @seealso \code{{fgam}}, \code{{lf}}, mgcv's \code{{linear.functional.terms}},
 #' \code{{fgam}} for examples
-#' @importFrom stats ecdf
+#' @importFrom stats ecdf approxfun
 #' @importFrom fda int2Lfd smooth.basisPar eval.fd create.bspline.basis
 #' @importFrom utils modifyList getFromNamespace
 #' @export
@@ -143,11 +143,12 @@ af_old <- function(
   ecdf = NULL
   if (Qtransform) {
     Xrange <- c(0, 1)
+    # need to keep ecdf's of the untransformed data for prediction later; they
+    # return the ranks below for the original data
+    ecdflist <- lapply(seq_len(nt), function(j) af_old_ecdf(X[, j]))
     X <- apply(X, 2, function(x) {
       (rank(x) - 1) / (length(x) - 1)
     })
-    # need to keep ecdf's for prediction later
-    ecdflist <- apply(X, 2, ecdf)
   }
 
   if (!is.null(L)) {
@@ -185,4 +186,28 @@ af_old <- function(
   if (Qtransform) res$ecdflist <- ecdflist
   if (presmooth) res$Xfd <- Xfd
   return(res)
+}
+
+# Empirical cdf of x that is (rank(x) - 1) / (length(x) - 1) at the data and
+# interpolates linearly in between, as in getTF("QTransform")
+af_old_ecdf <- function(x) {
+  p <- (rank(x) - 1) / (length(x) - 1)
+  if (length(unique(x)) == 1) {
+    p <- p[1]
+    return(function(v) rep(p, length(v)))
+  }
+  approxfun(x, p, rule = 2, ties = mean)
+}
+
+# Quantiles of new curves for an af_old(Qtransform = TRUE) term
+af_old_newdata <- function(term, X) {
+  # terms set up by earlier versions stored the ecdfs of the quantiles
+  if (inherits(term$ecdflist[[1]], "ecdf")) {
+    stop(
+      "Prediction for new data needs an af() term with Qtransform = TRUE set up ",
+      "by the current version of refund; please refit the model."
+    )
+  }
+  for (j in seq_len(ncol(X))) X[, j] <- term$ecdflist[[j]](X[, j])
+  X
 }

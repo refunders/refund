@@ -1,5 +1,24 @@
 # refund (development version)
 
+* Methods for `af()` and repeated terms in `pfr()` and `fgam()` (#154):
+    * `coef(fit, Qtransform = TRUE)` works for `af(Qtransform = TRUE)` terms.
+    * Variables called `x0` or `t0` in the workspace no longer break
+      `plot(fit, Qtransform = TRUE)`, and `"dt"` smooths with a user-defined
+      transformation no longer write such variables to the workspace, where two
+      smooths using the same function overwrote each other's data.
+    * `predict.pfr(type = "lpmatrix")` works for new data. It returns one row per
+      observation, as `predict.fgam()` does, no longer one row per observed point
+      of the curves when `newdata` has attributes `"L"` and `"tmat"`.
+    * Models with a repeated term without any coefficients, such as
+      `lf(A) + lf(A, bs = "tp")`, now stop with an error in `pfr()` and `fgam()`.
+      `predict()`, `summary()` and `plot()` failed for such fits.
+    * `fgam()` stops if terms need different data under the same name, e.g.
+      `af(X) + lf(X)`, as `pfr()` does. One of the terms used the wrong data.
+    * `predict.fgam()` presmooths new curves only once if there are several terms
+      for the same covariate.
+    * Predictions for new data with `Qtransform = TRUE` in the old `af()` interface
+      used wrong quantiles. **These predictions change**; models fit with earlier
+      versions have to be refit.
 * `vis.pfr()` plots the estimated surface itself (#153) and shares its code with
   `vis.fgam()`. **The plotted values change**: slices no longer include an offset
   (the sum of the column means of the design matrix), `deriv2 = TRUE` gives the

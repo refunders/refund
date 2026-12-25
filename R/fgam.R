@@ -177,13 +177,7 @@ fgam <- function(formula, fitter = NA, tensortype = c('te', 't2'), ...) {
       sapply(fterms, function(x) {
         safeDeparse(x$call)
       })
-    lapply(fterms, function(x) {
-      lapply(names(x$data), function(nm) {
-        assign(x = nm, value = x$data[[nm]], envir = newfrmlenv)
-        invisible(NULL)
-      })
-      invisible(NULL)
-    })
+    assign_term_data(fterms, newfrmlenv)
     fterms <- lapply(fterms, function(x) x[names(x) != "data"])
   } else fterms <- NULL
 
@@ -218,6 +212,7 @@ fgam <- function(formula, fitter = NA, tensortype = c('te', 't2'), ...) {
   res.smooth <- if (as.character(fitter) %in% c("gamm4", "gamm")) {
     res$gam$smooth
   } else res$smooth
+  check_empty_smooths(res.smooth)
 
   trmmap <- newtrmstrings
   names(trmmap) <- names(terms)
