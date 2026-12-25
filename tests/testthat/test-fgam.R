@@ -53,13 +53,13 @@ local({
   test <- 51:n
 
   fit <- fgam(y ~ af(X, k = c(5, 5)) + lf(W, k = 6) + z, subset = train)
-  # the references use the same weights up to rounding error (checked below),
-  # so that the smoothing parameter search takes the same path
+  # the references use the same weights and smoothing parameters. They do not
+  # identify the surface: af() adds constraints (#144)
   Lfit <- unname(fit$fgam$ft[[1]]$L)
   LWWfit <- unname(fit$fgam$ft[[2]]$L) * W
   ref <- mgcv::gam(
     y ~ te(tmat, X, by = Lfit, k = c(5, 5)) + s(smat, by = LWWfit, k = 6) + z,
-    subset = train
+    subset = train, sp = fit$sp
   )
 
   test_that("fgam() agrees with the equivalent mgcv fit", {
@@ -68,7 +68,13 @@ local({
     expect_equal(unname(fit$fgam$ft[[1]]$L), L, tolerance = 1e-12)
     expect_equal(unname(fit$fgam$ft[[2]]$L), LW, tolerance = 1e-12)
     expect_equal(unname(fitted(fit)), unname(fitted(ref)))
-    expect_equal(unname(coef(fit)), unname(coef(ref)))
+    expect_equal(coef(fit)["z"], coef(ref)["z"])
+    # smoothing parameters selected without the constraints
+    ref_sp <- mgcv::gam(
+      y ~ te(tmat, X, by = Lfit, k = c(5, 5)) + s(smat, by = LWWfit, k = 6) + z,
+      subset = train
+    )
+    expect_equal(unname(fitted(fit)), unname(fitted(ref_sp)), tolerance = 1e-4)
   })
 
   test_that("predict.fgam() without newdata returns the fitted values", {
@@ -117,15 +123,7 @@ local({
     )
 
     # af term: sum_j L_j F(X_i(t_j), t_j), with F from the reference fit
-    surface <- function(x, t) {
-      mgcv::predict.gam(
-        ref,
-        newdata = data.frame(
-          X = x, tmat = t, Lfit = 1, smat = 0, LWWfit = 0, z = 0
-        ),
-        type = "terms"
-      )[, "te(tmat,X):Lfit"]
-    }
+    surface <- function(x, t) af_surface_reference(ref, x, t)$fit
     af_direct <- sapply(test, function(i) {
       sum(L[i, ] * surface(X[i, ], tmat[i, ]))
     })
@@ -175,8 +173,9 @@ local({
   test_that("predict.fgam(type = 'lpmatrix') accepts another grid", {
     # every second argument value, with the Simpson weights for that grid
     fita <- fgam(y ~ af(X, k = c(5, 5)) + z, subset = train)
-    refa <- mgcv::gam(y ~ te(tmat, X, by = Lfit, k = c(5, 5)) + z, subset = train)
-    expect_equal(unname(coef(fita)), unname(coef(refa)))
+    refa <- mgcv::gam(
+      y ~ te(tmat, X, by = Lfit, k = c(5, 5)) + z, subset = train, sp = fita$sp
+    )
     sub <- seq(1, J, by = 2)
     Lsub <- matrix(simpson01(length(sub)), length(test), length(sub), byrow = TRUE)
     new <- list(X = X[test, sub], z = z[test])
@@ -190,7 +189,11 @@ local({
         X = X[test, sub], tmat = tmat[test, sub], Lfit = Lsub, z = z[test]
       )
     )
-    expect_equal(as.vector(lp %*% coef(fita)), as.vector(direct))
+    # The constraints for functions of t fix sum_j L_j g(t_j) for the original
+    # grid. For this one, it differs from zero by the quadrature error.
+    difference <- as.vector(lp %*% coef(fita)) - as.vector(direct)
+    expect_equal(difference, rep(mean(difference), length(test)))
+    expect_lt(abs(mean(difference)), 1e-3 * sd(direct))
     # close to the predictions from the full grid
     full <- predict(fita, newdata = list(X = X[test, ], z = z[test]))
     expect_lt(max(abs(direct - full)), 0.05 * sd(full))
@@ -247,7 +250,7 @@ local({
     Pall <- rbind(P, Ptest)
     refq <- mgcv::gam(
       y ~ te(tmat, Pall, by = Lfit, k = c(5, 5)) + z,
-      subset = train
+      subset = train, sp = fitq$sp
     )
     expect_equal(unname(fitted(fitq)), unname(fitted(refq)))
     expect_equal(
@@ -411,17 +414,13 @@ local({
     skip_if_not_installed("lattice")
     pdf(NULL)
     on.exit(dev.off())
-    fitq <- fgam(y ~ af(X, k = c(5, 5), Qtransform = TRUE) + z)
+    # GCV selects an infinite smoothing parameter, for which the fits are only
+    # equal up to 1e-4
+    fitq <- fgam(y ~ af(X, k = c(5, 5), Qtransform = TRUE) + z, method = "REML")
     P <- apply(X, 2, function(x) (rank(x) - 1) / (n - 1))
-    refq <- mgcv::gam(y ~ te(tmat, P, by = Lfit, k = c(5, 5)) + z)
+    refq <- mgcv::gam(y ~ te(tmat, P, by = Lfit, k = c(5, 5)) + z, sp = fitq$sp)
     expect_equal(unname(fitted(fitq)), unname(fitted(refq)))
-    qsurface <- function(p, t) {
-      unname(mgcv::predict.gam(
-        refq,
-        newdata = data.frame(P = p, tmat = t, Lfit = 1, z = 0),
-        type = "terms"
-      )[, "te(tmat,P):Lfit"])
-    }
+    qsurface <- function(p, t) af_surface_reference(refq, p, t)$fit
 
     surf <- vis.fgam(fitq)
     expect_equal(range(surf$x), c(0, 1))

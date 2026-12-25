@@ -19,16 +19,36 @@
 #' \code{k}, \code{bs} and \code{m}) and one in the direction of \eqn{x} (second
 #' margin).
 #'
-#' Adding a function \eqn{g(t)} with \eqn{\int g(t)\,dt = 0}{int g(t) dt = 0} to
-#' \eqn{F} does not change the model, and adding a constant only changes the
-#' intercept. If the weights are the same for all curves, the constant is fixed
-#' by the constraint \eqn{\sum_{i,j} \hat F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij
-#' F(X_i(t_ij), t_ij) = 0}, but \eqn{g} is determined only by the penalty in the
-#' direction of \eqn{t}. The default second order penalties leave linear
-#' functions \eqn{g} undetermined. This does not affect fitted values, but gives
-#' a rank deficient fit and extremely large standard errors for \eqn{F}. If
-#' \eqn{F} is to be interpreted, use a first order penalty for \eqn{t}, e.g.
-#' \code{af(X, bs = "ps", m = list(c(2, 1), c(2, 2)))}.
+#' @section Identifiability:
+#' If the grid and the weights are the same for all curves, adding any function
+#' \eqn{g(t)} to \eqn{F} does not change the model, because
+#' \eqn{\int g(t)\,dt}{int g(t) dt} is a constant that can be moved to the
+#' intercept. Only differences \eqn{F(x, t) - F(x', t)} for the same \eqn{t}
+#' are identified. For the default tensor product basis, functions of \eqn{t}
+#' only are therefore removed from the basis, i.e. \eqn{\hat F}{the estimate of F}
+#' is subject to
+#' \deqn{\sum_{i,j} g(t_{ij}) \hat F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij g(t_ij)
+#' F(X_i(t_ij), t_ij) = 0}
+#' for all functions \eqn{g} in the span of the marginal basis for \eqn{t}.
+#' This means that the least squares fit of this basis to the average of
+#' \eqn{\hat F\{X_i(t), t\}}{F(X_i(t), t)} over the observed curves is zero:
+#' \eqn{\hat F(x, t)}{F(x, t)} is to be read as a deviation from a smooth
+#' version of this average. The average itself is only zero as far as it can be
+#' represented by the marginal basis for \eqn{t}, i.e. not if the mean curve
+#' varies on a finer scale.
+#' The constraints do not restrict the model: for given smoothing parameters,
+#' fitted values and their standard errors are the same as without them.
+#'
+#' For \code{basistype = "s"} and \code{"t2"}, and if the penalty in the
+#' direction of \eqn{x} also penalizes functions of \eqn{t} only (e.g.
+#' \code{bs = "cs"}), only the unpenalized functions of \eqn{t} (by default the
+#' linear ones) are removed. The other ones are not identified by the data,
+#' either, but determined by the penalty. Functions of \eqn{t} that are identified
+#' because grids or weights differ between the curves are not removed.
+#'
+#' Up to refund 0.1-40 there was only the sum-to-zero constraint for constant
+#' \eqn{g}. With the default second order penalties, linear functions of
+#' \eqn{t} were then undetermined, with extremely large standard errors.
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
 #'   where \code{N} is the number of rows and \code{J} is the number of
 #'   evaluation points. Curves with missing values (\code{NA}) are dropped from
@@ -281,18 +301,25 @@ af <- function(
     if (!is.null(xt0)) dots$xt$xt <- xt0
   }
 
-  # Set up data and call
+  # Set up data and call. The basis is constructed by the "af" smooth
+  # constructor below, which removes functions of t only.
+  # Sum of the weights if grid and weights are the same for all curves
+  L1 <- if (isTRUE(all(t(xind) == xind[1, ])) && isTRUE(all(t(L) == L[1, ]))) {
+    sum(L[1, ])
+  }
   data <- list(xind, X, L)
   names(data) <- c(tindname, xindname, Lname)
-  splinefun <- as.symbol(basistype)
   call <- as.call(c(
     list(
-      splinefun,
-      z = as.symbol(substitute(tindname)),
-      x = as.symbol(substitute(xindname)),
-      by = as.symbol(substitute(Lname))
+      as.symbol("s"),
+      z = as.symbol(tindname),
+      x = as.symbol(xindname),
+      by = as.symbol(Lname),
+      bs = "af",
+      xt = list(basistype = basistype, args = dots, nt = nt, L1 = L1)
     ),
-    dots
+    # needed by the mgcv fitters before the basis is set up
+    dots[names(dots) %in% c("id", "sp", if (basistype == "s") "fx")]
   ))
 
   # Return list
@@ -312,3 +339,230 @@ af <- function(
   }
   return(res)
 }
+
+#' Identifiable basis for `af()` terms
+#'
+#' Smooth constructor for `bs = "af"`, used internally by [af()]. It sets up the
+#' basis for \eqn{F(x, t)} requested by the user with \pkg{mgcv}'s `te()`,
+#' `t2()` or `s()` and removes from it the functions of \eqn{t} only that do not
+#' change the model.
+#'
+#' @details
+#' Let \eqn{b(x, t)^\top\beta}{b(x, t)'beta} be the surface and \eqn{U} a basis of
+#' the coefficient vectors for which it does not depend on \eqn{x} and
+#' \eqn{\sum_j L_{ij} g(t_{ij})}{sum_j L_ij g(t_ij)} is the same for all curves
+#' \eqn{i}. These directions are confounded with the intercept or do not affect
+#' the linear predictor at all. If the grid and the weights are the same for all
+#' curves they comprise all functions of \eqn{t} in the span of the basis. For
+#' curve-specific grids or weights, \eqn{U} can be empty; the smooth is then left
+#' as it is.
+#'
+#' * The constraints \eqn{\sum_{ij} g(t_{ij}) F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij
+#'   g(t_ij) F(X_i(t_ij), t_ij) = 0} for all \eqn{g} in \eqn{U} replace the usual
+#'   sum-to-zero constraint, which is the special case of constant \eqn{g}.
+#' * A penalty matrix \eqn{S} with \eqn{SU \neq 0}{SU != 0} is replaced by
+#'   \eqn{S - SU(U^\top SU)^- U^\top S}{S - S U (U'SU)^- U'S}, i.e. by the penalty
+#'   minimized over all functions in \eqn{U}. Hence, for given smoothing
+#'   parameters, fitted values and their standard errors are those of the model
+#'   without these constraints, and GCV selects the same smoothing parameters.
+#'   They differ slightly for `method = "REML"` in [mgcv::gam()], which counts
+#'   unidentified, unpenalized directions as estimated coefficients.
+#'
+#' The second step requires that only one of the penalties applies to \eqn{U}. If
+#' this is not the case, and for bases from `s()` and `t2()`, \eqn{U} is
+#' restricted to unpenalized functions, by default the linear ones. The other
+#' functions of \eqn{t} are then determined by the penalty.
+#'
+#' @param object,data,knots see [mgcv::smooth.construct()]. `object$xt` contains
+#'   the type of the basis, the arguments for its constructor, the number of
+#'   grid points per curve (`nt`) and, if all curves have the same grid and
+#'   weights, the sum of the weights (`L1`).
+#' @returns the smooth object for the requested basis with modified constraints
+#'   and penalties. For `te()` bases, its class is `"af.smooth"` and the original
+#'   class is in `af.class`. If there is nothing to remove, the smooth object is
+#'   returned as it is.
+#' @keywords internal
+#' @export
+smooth.construct.af.smooth.spec <- function(object, data, knots) {
+  xt <- object$xt
+  spec <- eval(as.call(c(
+    list(getFromNamespace(xt$basistype, "mgcv")),
+    lapply(object$term, as.symbol),
+    list(by = as.symbol(object$by)),
+    xt$args
+  )))
+  sm <- mgcv::smooth.construct(spec, data, knots)
+  con <- af_constrain(sm, data, nt = xt$nt, L1 = xt$L1)
+  if (is.null(con)) {
+    return(sm)
+  }
+  if (inherits(con, "tensor.smooth")) {
+    # Hide this class: bam(discrete = TRUE) would try to use the marginal bases,
+    # which only works with at most one constraint.
+    con$fixed <- all(con$fx)
+    con$af.class <- class(con)
+    class(con) <- c("af.smooth", if (inherits(con, "dt.smooth")) "dt.smooth")
+  }
+  con
+}
+
+#' @rdname smooth.construct.af.smooth.spec
+#' @export
+Predict.matrix.af.smooth <- function(object, data) {
+  class(object) <- object$af.class
+  mgcv::Predict.matrix(object, data)
+}
+
+#' @rdname smooth.construct.af.smooth.spec
+#' @param vnames,type see [mgcv::smooth2random()].
+#' @importFrom mgcv smooth2random
+#' @export
+smooth2random.af.smooth <- function(object, vnames, type = 1) {
+  # the transformation of the coordinates ("dt.smooth") does not matter here
+  class(object) <- c(setdiff(object$af.class, "dt.smooth"), "mgcv.smooth")
+  mgcv::smooth2random(object, vnames, type)
+}
+
+# Constraints and penalties for a smooth of (t, x), see above. `data` contains
+# the vectorized coordinates and weights of all curves with `nt` points each.
+# Returns NULL if mgcv's own constraint is all that is needed.
+af_constrain <- function(sm, data, nt, L1 = NULL) {
+  # leave shape constrained smooths and user-defined constraints alone
+  if (!is.null(sm$g.index) || !is.null(sm$point.con)) {
+    return(NULL)
+  }
+  X <- sm$X
+  S <- sm$S
+  L <- as.numeric(data[[sm$by]])
+  # rows of X that belong to the elements of L, if mgcv removed duplicates
+  ind <- attr(data, "index")
+  if (is.null(ind)) ind <- seq_len(nrow(X))
+
+  U <- af_te_tfuns(sm)
+  is_te <- !is.null(U)
+  if (!is_te) U <- af_unpenalized_tfuns(sm, data)
+  # not checked for common weights, also because bam(discrete = TRUE) calls the
+  # constructor with discretized variables that do not belong together
+  if (is.null(L1)) U <- af_confounded(U, X, L, ind, nt)
+  if (is_te && ncol(U)) {
+    touches <- vapply(S, function(s) max(abs(s %*% U)) > 1e-9 * norm(s), NA)
+    if (sum(touches) > 1) {
+      U <- U %*% null_basis(crossprod(U, sum_penalties(S) %*% U))
+    } else if (any(touches)) {
+      k <- which(touches)
+      SU <- S[[k]] %*% U
+      ev <- eigen(crossprod(U, SU), symmetric = TRUE)
+      pos <- ev$values > 1e-9 * ev$values[1]
+      SU <- SU %*% ev$vectors[, pos, drop = FALSE]
+      sm$S[[k]] <- S[[k]] - SU %*% (t(SU) / ev$values[pos])
+      sm$S[[k]] <- (sm$S[[k]] + t(sm$S[[k]])) / 2
+      sm$rank[k] <- sm$rank[k] - sum(pos)
+      # as in smoothCon(), but with the norms of the original penalties, so that
+      # smoothing parameters keep their meaning
+      scale_X <- norm(X, "I")^2
+      sm$S <- Map(function(s, s0) s * scale_X / norm(s0), sm$S, S)
+      sm$no.rescale <- TRUE
+      # smoothCon() subtracts the number of constraints, but only the
+      # unpenalized ones reduce the dimension of the null space
+      sm$null.space.dim <- sm$null.space.dim + sum(pos)
+    }
+  }
+  # nothing or only constant functions
+  G <- X %*% U
+  if (!ncol(G) || max(abs(sweep(G, 2, colMeans(G)))) < 1e-9 * max(abs(G))) {
+    return(NULL)
+  }
+
+  C <- crossprod(G * tabulate(ind, nrow(X)), X)
+  use <- rep(TRUE, ncol(X))
+  if (inherits(sm, "t2.smooth")) {
+    # only constrain the unpenalized coefficients, so that the penalties stay
+    # diagonal. mgcv's separate constraints for prediction would require that
+    # the linear predictor determines all penalized functions of t as well.
+    use <- diag(sum_penalties(S)) == 0
+    sm$Cp <- NULL
+  }
+  sm$C <- matrix(0, nrow(C), ncol(C))
+  sm$C[, use] <- t(qr.Q(qr(t(C[, use, drop = FALSE]))))
+  attr(sm$C, "always.apply") <- TRUE
+  # as in mgcv, for standard errors that include the intercept
+  sm$meanL1 <- if (is.null(L1)) sum(L) * nt / length(L) else L1
+  sm
+}
+
+# Coefficients of all functions of t only in the span of a te() basis with
+# margins t and x; NULL for other bases.
+af_te_tfuns <- function(sm) {
+  if (!inherits(sm, "tensor.smooth") || length(sm$margin) != 2) {
+    return(NULL)
+  }
+  Kt <- ncol(sm$margin[[1]]$X)
+  Xx <- sm$margin[[2]]$X
+  # coefficients of the constant function of x
+  one <- qr.coef(qr(Xx), rep(1, nrow(Xx)))
+  if (
+    anyNA(one) || max(abs(Xx %*% one - 1)) > 1e-8 ||
+      Kt * ncol(Xx) != ncol(sm$X)
+  ) {
+    return(NULL)
+  }
+  diag(Kt) %x% one
+}
+
+# Coefficients of the unpenalized functions of t only, for any basis
+af_unpenalized_tfuns <- function(sm, data) {
+  none <- matrix(0, ncol(sm$X), 0)
+  V <- if (length(sm$S)) {
+    null_basis(sum_penalties(sm$S))
+  } else {
+    diag(ncol(sm$X))
+  }
+  range_t <- range(data[[sm$term[1]]])
+  range_x <- range(data[[sm$term[2]]])
+  if (inherits(sm, "dt.smooth")) {
+    # Qtransform: evaluate the smooth on the quantile scale
+    if (is.null(sm$QT)) {
+      return(none)
+    }
+    range_x <- c(0, 1)
+    class(sm) <- sm$xt$class
+    sm$xt <- sm$xt$xt
+  }
+  if (!ncol(V)) {
+    return(none)
+  }
+  # they do not change with x
+  nx <- nt <- min(ceiling(2 * sqrt(ncol(sm$X))) + 10, 60)
+  grid <- expand.grid(
+    t = seq(range_t[1], range_t[2], length.out = nt),
+    x = seq(range_x[1], range_x[2], length.out = nx)
+  )
+  names(grid) <- sm$term
+  P <- mgcv::Predict.matrix(sm, grid) %*% V
+  first <- rep(seq_len(nt), nx)
+  V %*% null_basis(crossprod(P - P[first, , drop = FALSE]), max(crossprod(P)))
+}
+
+# Linear combinations of the functions of t in U with the same weighted sum for
+# all curves, i.e. those confounded with the intercept
+af_confounded <- function(U, X, L, ind, nt) {
+  if (!ncol(U)) {
+    return(U)
+  }
+  sums <- apply((X %*% U)[ind, , drop = FALSE] * L, 2, function(g) {
+    rowSums(matrix(g, ncol = nt))
+  })
+  sums <- matrix(sums, ncol = ncol(U))
+  U %*% null_basis(
+    crossprod(sweep(sums, 2, colMeans(sums))),
+    max(crossprod(sums))
+  )
+}
+
+# Orthonormal basis of the null space of a symmetric, positive semidefinite A
+null_basis <- function(A, scale = max(abs(A))) {
+  ev <- eigen(A, symmetric = TRUE)
+  ev$vectors[, ev$values <= 1e-12 * scale, drop = FALSE]
+}
+
+sum_penalties <- function(S) Reduce(`+`, lapply(S, function(s) s / norm(s)))

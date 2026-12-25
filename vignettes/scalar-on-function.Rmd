@@ -210,22 +210,22 @@ $$
 The functional linear model is the special case $F(x, t) = x\beta(t)$. $F$ is represented by a
 tensor product spline, with separate penalties for the directions $t$ (first margin) and $x$ (second margin).
 
-Not every aspect of $F$ is identified. For any function $g$ with $\int g(t)\,dt = 0$, the surfaces $F(x,t)$
-and $F(x,t) + g(t)$ give the same model, and a constant added to $F$ can be moved to
-$\alpha$. The constant is removed by the constraint $\sum_i\sum_j \hat F\{X_i(t_j), t_j\} = 0$, but
-$g$ is determined only by the penalty. The default second derivative penalties do not penalize $g(t) = t - 1/2$.
-The fitted values are then unique, but $\hat F$ is not, which
-shows in a rank deficient model and extremely large standard errors. A first order penalty in the direction of $t$ penalizes all such $g$.
+Not every aspect of $F$ is identified. For any function $g$, the surfaces $F(x,t)$ and $F(x,t) + g(t)$ give the
+same model, since the constant $\int g(t)\,dt$ can be moved to $\alpha$. The data are only informative about differences
+$F(x,t) - F(x',t)$ for the same $t$. `af()` therefore removes functions of $t$ from the basis of the surface, with the constraints
+$$
+\sum_i\sum_j g(t_j) \hat F\{X_i(t_j), t_j\} = 0
+$$
+for all $g$ in the span of the marginal basis for $t$. This means that the average of $\hat F\{X_i(t), t\}$ over the curves has no component that the
+marginal basis for $t$ can represent, so that $\hat F(x,t)$ is the deviation from a smoothed version of this average. The model for $\eta_i$ is not
+restricted by these constraints. Without them, linear functions $g$ would neither be determined by the data nor by the default second derivative
+penalty, which shows in a rank deficient model and extremely large standard errors.
 
 ```{r}
-fit_af_default <- pfr(pasat ~ af(cca), data = dti)
 fit_af <- pfr(pasat ~ af(cca, bs = "ps", k = c(6, 6), m = list(c(2, 1), c(2, 2))),
               data = dti)
-summarize <- function(fit) {
-  c(rank = fit$rank, coefficients = length(coef(fit, select = 0)),
-    max_se = max(coef(fit)$se))
-}
-rbind(default = summarize(fit_af_default), first_order_in_t = summarize(fit_af))
+c(rank = fit_af$rank, coefficients = length(coef(fit_af, select = 0)),
+  max_se = max(coef(fit_af)$se))
 ```
 
 The fitted values are the intercept and the quadrature sum over $\hat F$:
@@ -238,11 +238,12 @@ F_hat <- function(fit, x, t) {
 }
 F_ij <- matrix(F_hat(fit_af, as.vector(X), rep(tt, each = n)), n, D)
 agree(fitted(fit_af), coef(fit_af, select = 0)[1] + F_ij %*% l)
-abs(sum(F_ij)) < 1e-6
+B_t <- mgcv::Predict.matrix(fit_af$smooth[[1]]$margin[[1]], data.frame(cca.tmat = tt))
+max(abs(crossprod(B_t, colMeans(F_ij)))) < 1e-6
 ```
 
 Here the effective degrees of freedom are again close to a null space, this time with
-$\hat F(x, t) \approx a + bx$: a linear effect of $\int X_i(t)\,dt$. `Qtransform = TRUE` replaces
+$\hat F(x, t) \approx b\{x - m(t)\}$, where $m$ is a smoothed version of the mean curve: a linear effect of $\int X_i(t)\,dt$. `Qtransform = TRUE` replaces
 $X_i(t)$ by its empirical quantile at $t$. `plot()` and `vis.pfr()` display the surface.
 
 ```{r}

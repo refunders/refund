@@ -1,5 +1,21 @@
 # refund (development version)
 
+* `af()` surfaces are now identified (#144). Adding a function of `t` to
+  `F(x, t)` does not change the model, and the default second order penalty did
+  not determine linear functions of `t`: default fits were rank deficient, with
+  huge standard errors for the surface (up to 5.7e6 for `pasat ~ af(cca)` in
+  `DTI`, now 73). Functions of `t` are now removed from the basis by
+  constraints: the average of the estimated surface over the observed curves
+  has no component in the span of the marginal basis for `t`. **Estimated surfaces, their standard
+  errors, coefficients and the intercept change.** The model for the response is
+  the same: for given smoothing parameters, fitted values do not change, and
+  neither do the smoothing parameters selected by GCV. With `method = "REML"`
+  they change slightly, because `mgcv::gam()` counted the undetermined direction as
+  a coefficient (`pasat ~ af(cca)`: fitted values change by at most 0.08, their
+  standard deviation is 4.3). `basistype = "s"` and `"t2"` only remove the
+  unpenalized functions of `t`. `af()` terms now also work with
+  `fitter = "gamm"`, and `bam(discrete = TRUE)` agrees with `bam()`. The
+  deprecated interface with `splinepars` is unchanged.
 * `bayes_fosr()` and its fitting functions (`ols_cs()`, `gls_cs()`, `vb_*()`,
   `gibbs_*()`) no longer warn "non-list contrasts argument ignored" on every
   call (#143). Results do not change.
