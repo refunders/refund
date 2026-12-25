@@ -55,7 +55,7 @@ test_that("amc() uses all penalties: estimated smoothing parameters", {
   y <- drop(X %*% c(1, 1, 1, 1, 0, 0, 0, 0)) + rnorm(n)
   S <- list(diag(rep(1:0, each = 4)), diag(rep(0:1, each = 4)))
   fit <- amc(y, X, S)
-  ref <- mgcv::gam(y ~ X - 1, paraPen = list(X = S))
+  ref <- mgcv::gam(y ~ X - 1, paraPen = list(X = S), method = "REML")
   expect_length(fit$gam$sp, 2)
   expect_equal(unname(fit$gam$sp), unname(ref$sp), tolerance = 1e-6)
   expect_equal(drop(fit$coefficients), unname(coef(ref)), tolerance = 1e-6)
@@ -103,7 +103,7 @@ test_that("fosr() GLS with one smoothing parameter per coefficient function (#85
   })
   ystar <- as.vector(R %*% t(dat$Y))
   Xstar <- X %x% (R %*% B)
-  ref <- mgcv::gam(ystar ~ Xstar - 1, paraPen = list(Xstar = S))
+  ref <- mgcv::gam(ystar ~ Xstar - 1, paraPen = list(Xstar = S), method = "REML")
   expect_equal(unname(gls$est.func), unname(B %*% matrix(coef(ref), nb, 3)),
     tolerance = 1e-4)
   A <- crossprod(X) %x% (t(B) %*% Sinv %*% B) + Reduce(`+`, Map(`*`, ref$sp, S))
@@ -159,7 +159,8 @@ test_that("fosr() GLS with constraints penalizes every coefficient function (#85
   Z <- qr.Q(qr(t(C)), complete = TRUE)[, -(1:nb)]
   XZ <- Xstar %*% Z
   ref <- mgcv::gam(ystar ~ XZ - 1,
-    paraPen = list(XZ = lapply(S, function(s) crossprod(Z, s %*% Z))))
+    paraPen = list(XZ = lapply(S, function(s) crossprod(Z, s %*% Z))),
+    method = "REML")
   expect_length(ref$sp, 3)
   coef.ref <- pls_ref(ystar, Xstar, S, ref$sp, C)
   expect_equal(unname(gls$est.func), unname(B %*% matrix(coef.ref, nb, 3)),
@@ -214,4 +215,183 @@ test_that("fosr() mixed-model fit penalizes coefficient functions and random eff
   check_mix(FALSE, X = X)
   check_mix(TRUE, con = matrix(c(0, 1, 1), 1),
     X = cbind(1, model.matrix(~ g - 1, dat)))
+})
+
+test_that("amc() passes gam.method on to gam() and bam()", {
+  set.seed(3)
+  n <- 80; p <- 8
+  S <- list(diag(rep(1:0, each = 4)), diag(rep(0:1, each = 4)))
+  beta <- c(1, 1, 1, 1, 0, .1, 0, 0)
+  X <- matrix(rnorm(n * p), n, p)
+  y <- drop(X %*% beta) + rnorm(n)
+  # gam.method used to be ignored, all of these gave the GCV fit
+  for (m in c("REML", "ML", "GCV.Cp", "P-REML")) {
+    fit <- amc(y, X, S, gam.method = m)
+    ref <- mgcv::gam(y ~ X - 1, paraPen = list(X = S), method = m)
+    expect_equal(unname(fit$gam$sp), unname(ref$sp), tolerance = 1e-6)
+    expect_equal(drop(fit$coefficients), unname(coef(ref)), tolerance = 1e-6)
+    expect_equal(fit$Vp, unname(ref$Vp), tolerance = 1e-6)
+    expect_identical(fit$method, m)
+  }
+  sp <- function(...) unname(amc(y, X, S, ...)$gam$sp)
+  expect_equal(sp(), sp(gam.method = "REML"))
+  expect_false(isTRUE(all.equal(sp(), sp(gam.method = "GCV.Cp"), tolerance = .01)))
+  # an explicit <method> for the fitter does not clash
+  fit <- amc(y, X, S, method = "GCV.Cp")
+  expect_equal(unname(fit$gam$sp), sp(gam.method = "GCV.Cp"))
+  expect_identical(fit$method, "GCV.Cp")
+  # irrelevant for fixed smoothing parameters
+  expect_equal(amc(y, X, S, lambda = c(1, 2))$coefficients,
+    amc(y, X, S, lambda = c(1, 2), gam.method = "GCV.Cp")$coefficients)
+
+  # more than 10000 responses: bam() optimizes the same criterion
+  n <- 10100
+  X <- matrix(rnorm(n * p), n, p)
+  y <- drop(X %*% beta) + rnorm(n, sd = 5)
+  fits <- lapply(c(REML = "REML", GCV.Cp = "GCV.Cp", GACV.Cp = "GACV.Cp"),
+    function(m) amc(y, X, S, gam.method = m))
+  expect_s3_class(fits$REML$gam, "bam")
+  expect_identical(fits$REML$gam$method, "REML")
+  for (m in names(fits)) {
+    ref <- mgcv::gam(y ~ X - 1, paraPen = list(X = S), method = m)
+    expect_equal(unname(fits[[m]]$gam$sp), unname(ref$sp), tolerance = .01)
+    expect_equal(drop(fits[[m]]$coefficients), unname(coef(ref)),
+      tolerance = 1e-3)
+  }
+  expect_identical(fits$GACV.Cp$method, "GCV.Cp")
+})
+
+test_that("fosr() uses gam.method for GLS and mixed models, not for OLS", {
+  dat <- fosr_gls_data()
+  nb <- 7
+  fit <- function(...) {
+    out <- NULL
+    capture.output(out <- fosr(Y ~ g + x, data = dat, nbasis = nb, ...))
+    out
+  }
+  X <- model.matrix(~ g + x, dat)
+  bss <- fda::create.bspline.basis(c(0, 1), nbasis = nb, norder = 4)
+  Z <- X %x% fda::eval.basis(seq(0, 1, length = ncol(dat$Y)), bss)
+  S <- lapply(1:3, function(j) {
+    E <- matrix(0, 3, 3)
+    E[j, j] <- 1
+    E %x% fda::getbasispenalty(bss, 2)
+  })
+  y <- as.vector(t(dat$Y))
+  for (m in c("REML", "GCV.Cp")) {
+    # lambda is that of the initial fit under working independence
+    ref <- mgcv::gam(y ~ Z - 1, paraPen = list(Z = S), method = m)
+    expect_equal(unname(fit(method = "GLS", gam.method = m)$lambda),
+      unname(ref$sp), tolerance = 1e-4)
+  }
+  mix <- fit(method = "mix")
+  expect_identical(mix$fit$method, "REML")
+  expect_identical(mix$fit$gam$method, "REML")
+  ols <- fit(method = "OLS")
+  ols_gcv <- fit(method = "OLS", gam.method = "GCV.Cp")
+  for (what in c("est.func", "se.func", "lambda", "edf", "cv")) {
+    expect_equal(ols[[what]], ols_gcv[[what]])
+  }
+})
+
+# closed-form GLS estimate for given residual covariance <Sigma>, smoothing
+# parameters by REML; pointwise standard errors from the Bayesian covariance
+gls_ref <- function(Y, X, B, S, Sigma) {
+  R <- chol(solve(Sigma)) # t(R) %*% R = Sigma^{-1}
+  ystar <- as.vector(R %*% t(Y))
+  Xstar <- X %x% (R %*% B)
+  ref <- mgcv::gam(ystar ~ Xstar - 1, paraPen = list(Xstar = S), method = "REML")
+  A <- crossprod(X) %x% (t(B) %*% solve(Sigma) %*% B) +
+    Reduce(`+`, Map(`*`, ref$sp, S))
+  rhs <- as.vector(t(B) %*% solve(Sigma) %*% t(Y) %*% X)
+  Bq <- diag(ncol(X)) %x% B
+  list(est = B %*% matrix(solve(A, rhs), ncol(B)),
+    se = matrix(sqrt(ref$sig2 * diag(Bq %*% solve(A, t(Bq)))), nrow(B)))
+}
+
+test_that("fosr() GLS with cov.method = 'mod.chol' whitens a known covariance", {
+  set.seed(5)
+  n <- 40; d <- 12; nb <- 7
+  tt <- seq(0, 1, length = d)
+  # heteroscedastic AR(1): tridiagonal precision, Cholesky root not symmetric
+  Sigma <- outer(1:d, 1:d, function(i, j) sqrt(i * j) * 0.8^abs(i - j))
+  X <- cbind(1, scale(rnorm(n)))
+  # errors with sample covariance exactly Sigma, orthogonal to the covariates
+  E <- qr.resid(qr(X), matrix(rnorm(n * d), n))
+  E <- sqrt(n - 1) * qr.Q(qr(E)) %*% chol(Sigma)
+  expect_equal(cov(E), Sigma)
+  bss <- fda::create.bspline.basis(c(0, 1), nbasis = nb, norder = 4)
+  B <- fda::eval.basis(tt, bss)
+  Y <- X %*% matrix(rnorm(2 * nb, sd = 1), 2) %*% t(B) + E
+  # (almost) unpenalized initial fit, so that its residuals are E
+  init <- fosr(Y = Y, X = X, method = "GLS", nbasis = nb, multi.sp = FALSE,
+    lambda = 1e-10, max.iter = 0)
+  expect_equal(unname(init$resid), unname(E), tolerance = 1e-6)
+
+  S <- list(diag(2) %x% fda::getbasispenalty(bss, 2))
+  ref <- gls_ref(Y, X, B, S, Sigma)
+  for (cov.method in c("mod.chol", "naive")) {
+    capture.output(gls <- suppressWarnings(
+      fosr(Y = Y, X = X, method = "GLS", nbasis = nb, multi.sp = FALSE,
+        lambda = 1e-10, cov.method = cov.method)
+    ))
+    expect_equal(unname(gls$est.func), unname(ref$est), tolerance = 1e-4)
+    # invariant to the factor (n - 1) / n of the "naive" covariance
+    expect_equal(unname(gls$se.func), unname(ref$se), tolerance = 1e-3)
+  }
+  # the weights matter: this is not the working independence estimate
+  ols <- gls_ref(Y, X, B, S, diag(d))
+  expect_gt(max(abs(ols$est - ref$est)), 0.05)
+})
+
+test_that("fosr() GLS with cov.method = 'mod.chol' uses the banded precision estimate", {
+  dat <- fosr_gls_data(n = 40)
+  X <- model.matrix(~ g + x, dat)
+  nb <- 7
+  n <- nrow(X)
+  # modified Cholesky estimate from the sample covariance: regressions on the
+  # (at most) <band> preceding values
+  banded_cov <- function(C, band) {
+    d <- ncol(C)
+    TT <- diag(d)
+    D <- diag(C)
+    for (k in 2:d) {
+      idx <- max(1, k - band):(k - 1)
+      phi <- solve(C[idx, idx], C[idx, k])
+      TT[k, idx] <- -phi
+      D[k] <- C[k, k] - sum(phi * C[idx, k])
+    }
+    solve(t(TT) %*% diag(1 / D) %*% TT)
+  }
+  pens <- function(P) lapply(1:3, function(j) {
+    E <- matrix(0, 3, 3)
+    E[j, j] <- 1
+    E %x% P
+  })
+  get_band <- function(out) as.numeric(gsub("[^0-9]", "", out[1]))
+
+  # raw data
+  out <- capture.output(gls <- fosr(Y = dat$Y, X = X, method = "GLS",
+    nbasis = nb, cov.method = "mod.chol"))
+  init <- fosr(Y = dat$Y, X = X, method = "GLS", nbasis = nb, max.iter = 0)
+  bss <- fda::create.bspline.basis(c(0, 1), nbasis = nb, norder = 4)
+  B <- fda::eval.basis(gls$argvals, bss)
+  Sigma <- banded_cov(cov(dat$Y - init$yhat), get_band(out))
+  ref <- gls_ref(dat$Y, X, B, pens(fda::getbasispenalty(bss, 2)), Sigma)
+  expect_equal(unname(gls$est.func), unname(ref$est), tolerance = 1e-3)
+  expect_equal(unname(gls$se.func), unname(ref$se), tolerance = 1e-3)
+
+  # functional data objects: coefficients transformed by the root of the gram matrix
+  Yfd <- fda::smooth.basis(gls$argvals, t(dat$Y), bss)$fd
+  out <- capture.output(gls <- fosr(fdobj = Yfd, X = X, method = "GLS",
+    cov.method = "mod.chol", argvals = gls$argvals))
+  init <- fosr(fdobj = Yfd, X = X, method = "GLS", max.iter = 0)
+  eJ <- eigen(fda::getbasispenalty(bss, 0), symmetric = TRUE)
+  J12 <- eJ$vectors %*% diag(sqrt(eJ$values)) %*% t(eJ$vectors)
+  resid <- t(Yfd$coefs - init$yhat$coefs) %*% J12
+  Sigma <- banded_cov(cov(resid), get_band(out))
+  ref <- gls_ref(t(Yfd$coefs) %*% J12, X, J12, pens(fda::getbasispenalty(bss, 2)),
+    Sigma)
+  expect_equal(unname(gls$est.func), unname(B %*% solve(J12, ref$est)),
+    tolerance = 1e-3)
 })

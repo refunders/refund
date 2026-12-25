@@ -69,3 +69,79 @@ test_that("fpca.face() imputes missing values (#97)", {
   expect_lt(sqrt(mean((miss$Yhat - d$X)[!obs]^2)), 0.25)
   expect_equal(miss$Yhat, full$Yhat, tolerance = 0.05)
 })
+
+test_that("fpca.face(var = TRUE) works if npc exceeds the numerical rank", {
+  # used to fail with "system is computationally singular"
+  set.seed(2)
+  tt <- seq(0, 1, length.out = 50)
+  Y0 <- outer(rnorm(100), tt) + outer(rnorm(100), rep(1, 50))
+  f0 <- fpca.face(Y0, var = TRUE, knots = 15, npc = 5)
+  expect_lt(f0$evalues[5], 1e-10)
+  expect_true(all(is.finite(f0$diag.var)) && all(f0$diag.var >= 0))
+  # components without variance do not contribute
+  f2 <- fpca.face(Y0, var = TRUE, knots = 15, npc = 2)
+  expect_equal(f0$VarMats[[1]], f2$VarMats[[1]], tolerance = 1e-6)
+
+  # fewer curves than basis functions uses a different eigendecomposition
+  # (which warns about the square roots of tiny negative eigenvalues)
+  few <- suppressWarnings(fpca.face(Y0[1:12, ], var = TRUE, knots = 15, npc = 4))
+  few2 <- suppressWarnings(fpca.face(Y0[1:12, ], var = TRUE, knots = 15, npc = 2))
+  expect_equal(few$VarMats[[1]], few2$VarMats[[1]], tolerance = 1e-6)
+})
+
+test_that("fpca.face(var = TRUE) equals the general formula on all code paths", {
+  d <- face_sim(n = 60, D = 40, sigma = 1)
+  Ymiss <- d$Y
+  set.seed(9703)
+  Ymiss[sample(length(Ymiss), 0.1 * length(Ymiss))] <- NA
+  gappy <- c(seq(0, 0.4, length.out = 20), seq(0.6, 1, length.out = 20))
+  check <- function(..., i = 1) {
+    f <- fpca.face(..., var = TRUE, npc = 3)
+    Phi <- f$efunctions
+    # efunctions are orthonormal ...
+    expect_equal(unname(crossprod(Phi)), diag(3), tolerance = 1e-4)
+    # ... so this is the closed form without assuming that they are
+    V <- f$sigma2 * Phi %*%
+      solve(crossprod(Phi) + f$sigma2 * diag(1 / f$evalues)) %*% t(Phi)
+    expect_equal(f$VarMats[[i]], V, tolerance = 1e-4)
+  }
+  full <- which(!apply(is.na(Ymiss), 1, any))[1]
+  for (center in c(TRUE, FALSE)) {
+    check(d$Y, center = center, knots = 12)
+    check(d$Y[1:10, ], center = center, knots = 12)
+    check(d$Y, center = center, knots = 12, Y.pred = d$Y[1:5, ])
+    check(d$Y, center = center, knots = 12, periodicity = TRUE)
+    check(d$Y, center = center, knots = 30, argvals = gappy)
+    check(Ymiss, center = center, knots = 12, i = full)
+  }
+})
+
+test_that("fpca.face(var = TRUE) uses each curve's observed points", {
+  d <- face_sim(n = 150, D = 50, sigma = 1)
+  set.seed(9704)
+  obs <- matrix(runif(length(d$Y)) > 0.6, nrow(d$Y))
+  obs[1, ] <- TRUE
+  Ymiss <- replace(d$Y, !obs, NA)
+  f <- fpca.face(Ymiss, argvals = d$tt, knots = 15, npc = 2, var = TRUE)
+  Phi <- f$efunctions
+  for (i in c(1, 2, 77)) {
+    Phi_i <- Phi[obs[i, ], ]
+    A <- solve(crossprod(Phi_i) + f$sigma2 * diag(1 / f$evalues))
+    expect_equal(f$VarMats[[i]], f$sigma2 * Phi %*% A %*% t(Phi))
+    expect_equal(f$diag.var[i, ], diag(f$VarMats[[i]]))
+    # this is the covariance that belongs to Yhat: the converged fit is the BLUP
+    # given the observed values
+    blup <- f$mu + Phi %*% A %*% crossprod(Phi_i, (Ymiss[i, ] - f$mu)[obs[i, ]])
+    expect_equal(f$Yhat[i, ], drop(blup), tolerance = 0.05)
+  }
+  # used to be the covariance for complete curves, with coverage below 0.8
+  expect_equal(mean(f$diag.var), mean((f$Yhat - d$X)^2), tolerance = 0.35)
+  coverage <- mean(abs(f$Yhat - d$X) < qnorm(0.975) * sqrt(f$diag.var))
+  expect_gt(coverage, 0.88)
+  expect_lt(coverage, 0.99)
+
+  # new curves in Y.pred are completely observed
+  p <- fpca.face(Ymiss, argvals = d$tt, knots = 15, npc = 2, var = TRUE,
+    Y.pred = d$Y)
+  expect_equal(p$VarMats[[2]], f$VarMats[[1]])
+})

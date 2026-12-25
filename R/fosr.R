@@ -66,8 +66,11 @@
 ##' squares, \code{"GLS"} for penalized generalized least squares, \code{"mix"}
 ##' for mixed effect models.
 ##' @param gam.method smoothing parameter selection method, to be passed to
-##' \code{[mgcv]{gam}}: \code{"REML"} for restricted maximum likelihood,
-##' \code{"GCV.Cp"} for generalized cross-validation.
+##' \code{\link[mgcv]{gam}} (or \code{\link[mgcv]{bam}} for more than 10000
+##' observations, see \code{\link{amc}}): \code{"REML"} for restricted maximum
+##' likelihood, \code{"GCV.Cp"} for generalized cross-validation. Not used if
+##' \code{method = "OLS"}, where the smoothing parameter is either given or
+##' chosen by leave-one-function-out cross-validation.
 ##' @param cov.method covariance estimation method: the current options are
 ##' naive or modified Cholesky. See Details.
 ##' @param lambda smoothing parameter value.  If \code{NULL}, the smoothing
@@ -295,7 +298,9 @@ fosr <- function(
         (X.sc %x% Bmat) %*% oldfit$coef[1:(q * nbasis)]
       residmat = t(matrix(residvec, ncol = ncurve))
       if (method == "GLS") {
-        # Estimate symmetric square root of the precision matrix
+        # Estimate a root sqrt.prec of the precision matrix such that
+        # crossprod(sqrt.prec) = precision, i.e. sqrt.prec %*% residual vector
+        # has identity covariance
         if (cov.method == "mod.chol") {
           # browser()
           p = ncol(residmat)
@@ -319,6 +324,7 @@ fosr <- function(
             #svdp = eigen(prec, symmetric=TRUE)
             #sqrt.prec.list[[nband]] = svdp$vectors %*% tcrossprod(diag(sqrt(svdp$values)), svdp$vectors)
             #F avoid unnecessary additional eigen-decomp
+            # this is L = T'D^(-1/2) with LL' = prec: whitens *rows* of residmat
             sqrt.prec.list[[nband]] = scale(t(TT), FALSE, sqrt(Ddiag))
             lwprec = lw.test(residmat %*% sqrt.prec.list[[nband]])
             lwstat[nband] = lwprec$stat
@@ -340,7 +346,8 @@ fosr <- function(
             nband.best,
             "for precision matrix of residuals\n"
           )
-          sqrt.prec <- sqrt.prec.list[[nband.best]]
+          # not symmetric: L'e has identity covariance, Le does not
+          sqrt.prec <- t(sqrt.prec.list[[nband.best]])
         } else if (cov.method == "naive") {
           if (nrow(residmat) < ncol(residmat))
             stop("Sample covariance matrix of residuals is singular.")

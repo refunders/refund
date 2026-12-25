@@ -123,16 +123,21 @@
 #' parameter is kept at its value from the first iteration.
 #'
 #' \strong{Variability estimates.} If \code{var = TRUE}, \code{VarMats}
-#' contains the conditional covariance of the fitted curve given the data,
-#' \eqn{\hat\sigma^2 \Phi (\Phi^\top\Phi + \hat\sigma^2 \Lambda^{-1})^{-1}
-#' \Phi^\top}{sigma^2 Phi (Phi'Phi + sigma^2 Lambda^-1)^-1 Phi'} with
-#' \eqn{\Lambda}{Lambda} the diagonal matrix of \code{evalues}, as in
-#' \code{\link{fpca.sc}}. Because all curves share the grid, this matrix is
-#' the same for every curve. It treats the estimated mean, eigenfunctions,
-#' eigenvalues and error variance as known. If additionally \code{simul =
-#' TRUE}, \code{crit.val} holds critical values for simultaneous bands of the
-#' form \code{Yhat +/- crit.val * sqrt(diag.var)}, obtained from 2500 draws
-#' from that covariance.
+#' contains the conditional covariance of each fitted curve given its observed
+#' values, \eqn{\hat\sigma^2 \Phi (\Phi_i^\top\Phi_i + \hat\sigma^2
+#' \Lambda^{-1})^{-1} \Phi^\top}{sigma^2 Phi (Phi_i'Phi_i + sigma^2
+#' Lambda^-1)^-1 Phi'}, with \eqn{\Lambda}{Lambda} the diagonal matrix of
+#' \code{evalues} and \eqn{\Phi_i}{Phi_i} the rows of \code{efunctions} at
+#' the grid points where the \eqn{i}th curve was observed, as in
+#' \code{\link{fpca.sc}}. This matrix is the same for all completely observed
+#' curves, and has larger variances for curves with missing values. If
+#' \code{Y.pred} is given, it is the covariance for a completely observed
+#' curve, since \code{Y.pred} has no missing values. \code{VarMats} treats the estimated
+#' mean, eigenfunctions, eigenvalues and error variance as known, and is too
+#' small if these are estimated poorly, e.g. if most values are missing.
+#' If additionally \code{simul = TRUE}, \code{crit.val} holds critical values
+#' for simultaneous bands of the form \code{Yhat +/- crit.val *
+#' sqrt(diag.var)}, obtained from 2500 draws from that covariance.
 #'
 #' \strong{Scaling.} \code{argvals} is used to place the knots and to smooth
 #' the mean function, but not as a quadrature grid: the columns of
@@ -435,7 +440,8 @@ function(Y=NULL,ydata=NULL,Y.pred = NULL,argvals=NULL,pve = 0.99, npc  = NULL,
   } ## end of while loop
 
   ### now calculate scores
-  if(is.null(Y.pred)) Y.pred = Y
+  has.pred <- !is.null(Y.pred)
+  if(!has.pred) Y.pred = Y
   else {Y.pred = t(t(as.matrix(Y.pred))-meanX)}
 
   N <- ifelse (is.null(npc), min(which(per>pve)), npc)
@@ -477,9 +483,26 @@ function(Y=NULL,ydata=NULL,Y.pred = NULL,argvals=NULL,pve = 0.99, npc  = NULL,
     VarMats = vector("list",I)
     diag.var = matrix(NA, nrow=I,ncol=J)
     crit.val = rep(0,I)
+    ## conditional covariance sigma2 * Phi (Phi'Phi + sigma2 * Lambda^-1)^-1 Phi',
+    ## where Lambda = diag(evalues) holds the variances of the returned scores.
+    ## As Phi'Phi = I, no inverse is needed and evalues may be (numerically) zero
+    keep = evalues > 0
+    Phi = efunctions[, keep, drop = FALSE]
+    cov.complete = Phi %*% (sigma2*evalues[keep]/(evalues[keep] + sigma2) * t(Phi))
+    ## The same for a curve with missing values: the inner Phi'Phi uses only the
+    ## rows of Phi at its observed points. With A = Phi Lambda^(1/2) and
+    ## A_obs'A_obs = Q diag(h) Q', it is A Q diag(sigma2 / (h + sigma2)) Q' A'
+    A.var = t(t(Phi) * sqrt(evalues[keep]))
+    cov.incomplete = function(observed) {
+      eig = eigen(crossprod(A.var[observed, , drop = FALSE]), symmetric = TRUE)
+      h = pmax(eig$values, 0)
+      AQ = A.var %*% eig$vectors
+      AQ %*% (ifelse(h + sigma2 > 0, sigma2/(h + sigma2), 0) * t(AQ))
+    }
     for(i.subj in 1:I){
-      ## evalues = J * eigenvalues are the variances of the returned scores
-      temp = sigma2*eigenvectors%*%solve(t(eigenvectors)%*%eigenvectors + sigma2*diag(1/evalues, nrow = npc))%*%t(eigenvectors)
+      ## Y.pred has no missing values
+      temp = if (has.pred || !any(Index.miss[i.subj, ])) cov.complete else
+        cov.incomplete(!Index.miss[i.subj, ])
       VarMats[[i.subj]] = temp
       diag.var[i.subj,] = diag(temp)
       if (simul & sigma2 != 0) {

@@ -13,26 +13,35 @@
 ##' @param S list of penalty matrices, each of dimension \code{ncol(Xmat)}
 ##' times \code{ncol(Xmat)}. All of them are used, each with its own smoothing
 ##' parameter.
-##' @param gam.method smoothing parameter selection method: "REML" for
-##' restricted maximum likelihood, "GCV.Cp" for generalized cross-validation.
+##' @param gam.method smoothing parameter selection method, passed to
+##' \code{\link[mgcv]{gam}} or \code{\link[mgcv]{bam}} as \code{method}:
+##' "REML" for restricted maximum likelihood, "GCV.Cp" for generalized
+##' cross-validation. The criterion is the same for both fitting functions; in
+##' particular, "REML" is not replaced by the default "fREML" of \code{bam}. The
+##' exception is "GACV.Cp", which does not work reliably in \code{bam} for
+##' Gaussian responses and is replaced by the nearly identical "GCV.Cp" there.
+##' Irrelevant if \code{lambda} is given.
 ##' @param C matrix of linear constraints.  Dimension should be number of
 ##' constraints times \code{ncol(Xmat)}.
 ##' @param lambda vector of smoothing parameter values, one for each element
 ##' of \code{S}.  If \code{NULL}, the smoothing parameter(s) will be estimated.
+##' @param method the \code{method} argument for \code{gam} or \code{bam}, if
+##' different from \code{gam.method}, e.g. "fREML".
 ##' @param \dots other arguments, passed to \code{\link[mgcv]{gam}} or
 ##' \code{\link[mgcv]{bam}}.
 ##' @return A list with the following elements: \item{gam}{the \code{gam}
 ##' object returned by \code{gam} or \code{bam}.}
 ##' \item{coefficients}{coefficients with respect to design matrix \code{Xmat},
 ##' derived from the \code{gam()} fit.} \item{Vp, GinvXt}{outputs used by
-##' \code{fosr}.} \item{method}{the \code{gam.method} argument of the call to
-##' \code{amc}.}
+##' \code{fosr}.} \item{method}{the smoothing parameter selection method
+##' that was passed to \code{gam} or \code{bam}.}
 ##' @author Philip Reiss \email{phil.reiss@@nyumc.org}
 ##' @seealso \code{\link{fosr}}
 ##' @keywords internal
 ##' @importFrom mgcv bam gam
 ##' @importFrom MASS ginv
-amc <- function(y, Xmat, S, gam.method='REML', C=NULL, lambda=NULL, ...) {
+amc <- function(y, Xmat, S, gam.method='REML', C=NULL, lambda=NULL,
+                method=gam.method, ...) {
   n.p = length(S)
   stopifnot( is.null(lambda) | length(lambda)==n.p )
   if (!is.null(C)) {
@@ -51,8 +60,11 @@ amc <- function(y, Xmat, S, gam.method='REML', C=NULL, lambda=NULL, ...) {
   S.pp = unname(S.)
   if (!is.null(lambda)) S.pp$sp = lambda
 
-  fitter = if (length(y) > 10000) bam else gam
-  fitobj = fitter(y ~ Xmat.-1, paraPen=list(Xmat.=S.pp), ...)
+  use.bam = length(y) > 10000
+  fitter = if (use.bam) bam else gam
+  # bam's GACV.Cp selects smoothing parameters close to 0 for gaussian responses
+  if (use.bam && method == "GACV.Cp") method = "GCV.Cp"
+  fitobj = fitter(y ~ Xmat.-1, paraPen=list(Xmat.=S.pp), method=method, ...)
 
   lambdavec = if (!is.null(lambda)) {
     lambda
@@ -70,6 +82,6 @@ amc <- function(y, Xmat, S, gam.method='REML', C=NULL, lambda=NULL, ...) {
     coefficients = Z. %*% fitobj$coef,
     Vp = Z. %*% fitobj$Vp %*% t(Z.),
     GinvXT = GinvXT,
-    method = gam.method)
+    method = method)
 }
 

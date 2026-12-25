@@ -47,6 +47,50 @@
   `gls_cs()` and `ols_cs()` with `basis = "pbs"` (`pbs`), `rlrt.pfr()`
   (`RLRsim`), and `vis.fgam()` and `vis.pfr()` with `plot.type = "contour"`
   (`lattice`). Results do not change.
+* `fosr(method = "GLS", cov.method = "mod.chol")` prewhitened responses and
+  design matrix with the transpose of the required root of the estimated
+  precision matrix. The root from the modified Cholesky decomposition is not
+  symmetric, so the transformed residuals were still correlated and the fit was
+  not the GLS fit. **Numerical results change** for `cov.method = "mod.chol"`
+  only; `cov.method = "naive"` (the default) uses a symmetric root and is
+  unchanged. For the `CanadianWeather` example on the help page with
+  `cov.method = "mod.chol"`, coefficient functions change by at most 2.7 degrees
+  (root mean square 0.9), and their mean standard error from 1.49 to 1.05 (in
+  addition to the change of the smoothing parameter criterion below).
+
+* `fosr()` now uses `gam.method` to select smoothing parameters. The argument
+  was only stored in `fit$method` and never passed to `mgcv`, so that the
+  documented default `"REML"` in fact used generalized cross-validation (or
+  `"fREML"` for more than 10000 observations, where `bam()` is used).
+  **Numerical results change** for `method = "GLS"` and `method = "mix"`,
+  including `fosr.perm()` with these methods, unless `gam.method = "GCV.Cp"`
+  was specified and there are at most 10000 observations. `gam.method =
+  "GCV.Cp"` gives the previous results for up to 10000 observations.
+  `method = "OLS"` (the default) is not affected: its smoothing parameter is
+  given or chosen by cross-validation. For the `CanadianWeather` example on the
+  help page with `method = "GLS"`, coefficient functions change by at most 3.3
+  degrees (root mean square 1.1), and their mean standard error from 1.00 to
+  0.77; with `method = "mix"`, where GCV had left one coefficient function
+  nearly unpenalized, by at most 10 degrees (root mean square 4.2) and from
+  1.77 to 0.97.
+
+* `fpca.face(var = TRUE)` computes the covariance of the fitted curve from the
+  grid points at which the respective curve was observed, like `fpca.sc()`. It
+  used the complete grid for every curve, so variances were too small for curves
+  with missing values. **Numerical results change**: `VarMats`, `diag.var` and
+  `crit.val` for curves with missing values in `Y` (unless `Y.pred` is given);
+  results for complete curves and all other components do not change. In a
+  simulation with 60% missing values at random, the mean variance was 0.05
+  before and is 0.14 now, for a mean squared error of 0.17; pointwise 95%
+  intervals covered the true curves at 76% of all points before and at 93% now.
+
+* `fpca.face(var = TRUE)` no longer fails with "system is computationally
+  singular" if `npc` exceeds the numerical rank of the smoothed covariance, i.e.
+  if one of the returned `evalues` is numerically zero. This error was
+  introduced by the correction of the variances below (#97) and does not occur
+  in released versions. Results in all other cases are unchanged up to rounding
+  error (relative differences up to about 1e-6 if the B-spline basis is not
+  identified on the grid).
 
 * `predict()` for `pffr()` fits with `family = gaulss()` returns the predictions
   of both linear predictors (#55), as a list with entries `mean` and `scale` for
