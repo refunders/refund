@@ -1,5 +1,15 @@
 # refund (development version)
 
+* `fpca.face(var = TRUE)` computes the covariance of the fitted curve from the
+  grid points at which the respective curve was observed, like `fpca.sc()`. It
+  used the complete grid for every curve, so variances were too small for curves
+  with missing values. **Numerical results change**: `VarMats`, `diag.var` and
+  `crit.val` for curves with missing values in `Y` (unless `Y.pred` is given);
+  results for complete curves and all other components do not change. In a
+  simulation with 60% missing values at random, the mean variance was 0.05
+  before and is 0.14 now, for a mean squared error of 0.17; pointwise 95%
+  intervals covered the true curves at 76% of all points before and at 93% now.
+
 * `fpca.face(var = TRUE)` no longer fails with "system is computationally
   singular" if `npc` exceeds the numerical rank of the smoothed covariance, i.e.
   if one of the returned `evalues` is numerically zero. This error was

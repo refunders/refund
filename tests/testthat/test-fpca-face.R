@@ -115,3 +115,33 @@ test_that("fpca.face(var = TRUE) equals the general formula on all code paths", 
     check(Ymiss, center = center, knots = 12, i = full)
   }
 })
+
+test_that("fpca.face(var = TRUE) uses each curve's observed points", {
+  d <- face_sim(n = 150, D = 50, sigma = 1)
+  set.seed(9704)
+  obs <- matrix(runif(length(d$Y)) > 0.6, nrow(d$Y))
+  obs[1, ] <- TRUE
+  Ymiss <- replace(d$Y, !obs, NA)
+  f <- fpca.face(Ymiss, argvals = d$tt, knots = 15, npc = 2, var = TRUE)
+  Phi <- f$efunctions
+  for (i in c(1, 2, 77)) {
+    Phi_i <- Phi[obs[i, ], ]
+    A <- solve(crossprod(Phi_i) + f$sigma2 * diag(1 / f$evalues))
+    expect_equal(f$VarMats[[i]], f$sigma2 * Phi %*% A %*% t(Phi))
+    expect_equal(f$diag.var[i, ], diag(f$VarMats[[i]]))
+    # this is the covariance that belongs to Yhat: the converged fit is the BLUP
+    # given the observed values
+    blup <- f$mu + Phi %*% A %*% crossprod(Phi_i, (Ymiss[i, ] - f$mu)[obs[i, ]])
+    expect_equal(f$Yhat[i, ], drop(blup), tolerance = 0.05)
+  }
+  # used to be the covariance for complete curves, with coverage below 0.8
+  expect_equal(mean(f$diag.var), mean((f$Yhat - d$X)^2), tolerance = 0.35)
+  coverage <- mean(abs(f$Yhat - d$X) < qnorm(0.975) * sqrt(f$diag.var))
+  expect_gt(coverage, 0.88)
+  expect_lt(coverage, 0.99)
+
+  # new curves in Y.pred are completely observed
+  p <- fpca.face(Ymiss, argvals = d$tt, knots = 15, npc = 2, var = TRUE,
+    Y.pred = d$Y)
+  expect_equal(p$VarMats[[2]], f$VarMats[[1]])
+})
