@@ -27,7 +27,9 @@ pffrSim(
 \arguments{
 \item{formula}{A formula specifying the model structure (e.g.,
 \code{Y ~ ff(X1) + xlin}). If provided, the \code{scenario} argument is
-ignored.}
+ignored. Linear terms must be names of covariates: interactions
+(\code{x1:x2}), transformations (\code{log(x)}), \code{c(1)},
+\code{offset()} and \code{by}-variables of smooth terms are not implemented.}
 
 \item{scenario}{\strong{Deprecated.} Character string or vector specifying
 predefined scenarios. Use the \code{formula} argument instead.}
@@ -50,7 +52,10 @@ Defaults to \code{seq(0, 1, length.out = nxgrid)}.}
 
 \item{effects}{Named list mapping term labels to effect specifications.
 Each entry can be a preset name (e.g., "cosine"), a function, or a numeric
-value. See Details.}
+value. See Details. A numeric value is the slope for linear terms
+(\code{x}, \code{c(x)}) and the constant value of the coefficient surface
+for \code{ff()} terms. For smooth terms, it is the constant value of the
+effect, which is zero after centring (see section \sQuote{Identifiability}).}
 
 \item{intercept}{Intercept specification: preset name ("beta", "constant",
 "sine", "zero"), a function of \code{t}, or a numeric value.}

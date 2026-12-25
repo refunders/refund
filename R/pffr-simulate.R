@@ -26,7 +26,9 @@
 #'
 #' @param formula A formula specifying the model structure (e.g.,
 #'   \code{Y ~ ff(X1) + xlin}). If provided, the \code{scenario} argument is
-#'   ignored.
+#'   ignored. Linear terms must be names of covariates: interactions
+#'   (\code{x1:x2}), transformations (\code{log(x)}), \code{c(1)},
+#'   \code{offset()} and \code{by}-variables of smooth terms are not implemented.
 #' @param scenario \strong{Deprecated.} Character string or vector specifying
 #'   predefined scenarios. Use the \code{formula} argument instead.
 #' @param n Number of observations.
@@ -41,7 +43,10 @@
 #' @param data Optional data frame with pre-generated covariates.
 #' @param effects Named list mapping term labels to effect specifications.
 #'   Each entry can be a preset name (e.g., "cosine"), a function, or a numeric
-#'   value. See Details.
+#'   value. See Details. A numeric value is the slope for linear terms
+#'   (\code{x}, \code{c(x)}) and the constant value of the coefficient surface
+#'   for \code{ff()} terms. For smooth terms, it is the constant value of the
+#'   effect, which is zero after centring (see section \sQuote{Identifiability}).
 #' @param intercept Intercept specification: preset name ("beta", "constant",
 #'   "sine", "zero"), a function of \code{t}, or a numeric value.
 #' @param SNR Signal-to-noise ratio: \code{var(eta) / var(epsilon)}.
@@ -85,9 +90,7 @@
 #'     columns of the \code{\link[stats]{model.matrix}}. With treatment
 #'     contrasts these are differences to the reference level. \code{beta}
 #'     contains them in the rows of a matrix.
-#'   \item Constant linear effects \code{c(x)} are zero for \code{x = 0}. A
-#'     numeric effect for \code{c()} terms is the value of the effect, not a
-#'     slope, and is thus part of the intercept.
+#'   \item Constant linear effects \code{c(x)} are zero for \code{x = 0}.
 #'   \item Scalar, concurrent and functional covariates with linear effects are
 #'     returned centred. The effects of \code{ff()} terms are not constrained.
 #'   \item The intercept contains everything else that depends only on
@@ -112,6 +115,14 @@
 #' For \code{c()} terms: "constant", "gaussian_2d", "linear"
 #'
 #' For intercept: "constant", "beta", "sine", "zero", "random"
+#'
+#' For smooth terms with several covariates (\code{te(x1, x2)}, \code{s(x1,
+#' x2)}, ...), the presets for \code{s()} terms are evaluated at the product of
+#' the covariates. Use a \code{function(x1, x2, t)} for other effects.
+#'
+#' All presets for \code{ff()} terms except "historical" are centred over
+#' \eqn{s} for every \eqn{t}, unless \code{limits} are given. "historical" is
+#' zero for \eqn{s \geq t}{s >= t}.
 #'
 #' For linear terms: "dnorm", "sine", "cosine", "constant", "linear", "random"
 #'
@@ -469,26 +480,50 @@ pffrSim_legacy <- function(
       as.numeric(length(scenario) == 1 || "int" %in% scenario)
     }
   factors <- intersect(names(factor_curves), names(etaTerms))
+  # effects as functions(covariates, t), standardized as the simulated ones
+  f_xsmoo <- local({
+    m <- mean(cos(data$xsmoo))
+    s <- sd(cos(data$xsmoo))
+    \(covs, t) outer((cos(covs[[1]]) - m) / s, t - 0.5)
+  })
+  f_xte <- local({
+    raw <- \(x1, x2) -x1 * x2^2
+    m <- mean(raw(data$xte1, data$xte2))
+    s <- sd(raw(data$xte1, data$xte2))
+    \(covs, t) outer((raw(covs[[1]], covs[[2]]) - m) / s, rep(1, length(t)))
+  })
   specs <- c(
     list(
-      xsmoo = list(kind = "smooth", margins = list("xsmoo")),
-      xte = list(kind = "smooth", margins = list(c("xte1", "xte2")))
+      xsmoo = list(kind = "smooth", margins = list("xsmoo"), fun = f_xsmoo),
+      xte = list(
+        kind = "smooth",
+        wrapped = TRUE,
+        margins = list(c("xte1", "xte2")),
+        fun = f_xte
+      )
     ),
     lapply(
       stats::setNames(factors, factors),
       \(v) list(kind = "factor", var = v, fun = factor_curves[[v]])
     )
   )
-  etaTerms <- identify_sim_truth(
+  truth <- identify_sim_truth(
     etaTerms,
-    beta = list(),
+    beta = list(
+      int = etaTerms$int[1, ],
+      X1 = beta1.st,
+      xlin = beta.t[1, ],
+      xsmoo = f_xsmoo,
+      xte = f_xte,
+      xconst = 2
+    ),
     specs = specs,
     data = data,
     yind = t,
     weights = colSums(matrix(!missing, nrow = nygrid)),
     intercept = "int",
     active = active
-  )$etaTerms
+  )
 
   data <- as.data.frame(data, row.names = 1:n)
   if (propmissing != 0) {
@@ -505,7 +540,7 @@ pffrSim_legacy <- function(
     data,
     xindex = s,
     yindex = t,
-    truth = list(eta = eta, etaTerms = etaTerms),
+    truth = list(eta = eta, etaTerms = truth$etaTerms, beta = truth$beta),
     call = mc
   )
 }
@@ -712,6 +747,8 @@ identify_sim_truth <- function(
         off <- off
         \(x) raw(x) - off
       })
+    } else if (length(beta[[label]]) == 1) {
+      beta[[label]] # slope
     } else {
       beta[[label]] - off
     }

@@ -1,5 +1,14 @@
 # refund (development version)
 
+* `pffr_simulate()` (#155): a numeric effect for `c(x)` is now the slope of `x`,
+  as for the varying coefficient `x`; it was the value of the effect, i.e.
+  only shifted the intercept. All covariates of `s(x1, x2)` are used, the second
+  one was ignored. The "historical" preset for `ff()` terms is zero for
+  `s >= t` also without `limits`. The truth of the deprecated scenarios contains
+  the coefficient functions `beta`. Terms that were misinterpreted now give an
+  error: interactions (`x1:x2`), transformations (`log(x)`), `c(1)`, `offset()`
+  and `by`-variables. **Simulated data change** for formulas with one of the
+  first three terms or effects.
 * `pffr()` models with a smooth constant effect and a varying linear effect of
   the same covariate, like `~ c(s(x)) + x`, were not identifiable: the linear
   effect of `x` averaged over the index of the response is in both terms (#155).
