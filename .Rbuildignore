@@ -1,6 +1,7 @@
 ^\.Rproj$
 ^\.Rproj\.user$
 ^\.git$
+^\.github$
 ^\.gitignore$
 ^\.travis\.yml$
 .git-tricks.md
