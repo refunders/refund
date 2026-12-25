@@ -101,6 +101,118 @@ list2df <- function(l) {
 
 
 #--------------------------------------
+# Variable lookup for pfr() and fgam()
+#--------------------------------------
+
+#' Evaluate the `...` arguments of pfr() and fgam()
+#'
+#' As in mgcv, `weights`, `subset`, `offset` and `AR.start` can refer to variables
+#' in `data`, which take precedence over those of the caller.
+#'
+#' @param args List of unevaluated arguments.
+#' @param caller_env Environment `pfr()` or `fgam()` was called from.
+#' @returns List of values, named like `args`.
+#' @noRd
+eval_fitter_args <- function(args, caller_env) {
+  if (is.null(names(args))) names(args) <- rep("", length(args))
+  data <- eval(args[["data"]], caller_env)
+  use_data <- names(args) %in% c("weights", "subset", "offset", "AR.start")
+  values <- args
+  values[use_data] <- lapply(args[use_data], eval, data, caller_env)
+  use_caller <- !use_data & names(args) != "data"
+  values[use_caller] <- lapply(args[use_caller], eval, caller_env)
+  if ("data" %in% names(args)) values["data"] <- list(data)
+  values
+}
+
+#' Environment in which to look up the variables of a model formula
+#'
+#' Variables are taken from `data` first, then from the formula environment.
+#' Neither is modified. If `data` is an environment, it is used as it is.
+#'
+#' @param data The `data` argument: a data frame, list, environment or `NULL`.
+#' @param frml_env The formula environment.
+#' @returns An environment.
+#' @noRd
+make_var_env <- function(data, frml_env) {
+  if (is.null(data)) return(frml_env)
+  if (is.environment(data)) return(data)
+  data <- as.list(data)
+  # list2env() would use the last of several elements with the same name
+  data <- data[nzchar(names(data)) & !duplicated(names(data))]
+  list2env(data, envir = new.env(parent = frml_env))
+}
+
+#' Environment for the formula passed to the fitter
+#'
+#' A child of `var_env`, so that the fitter finds everything the terms refer to.
+#' Functions called in the terms that are otherwise only available inside refund,
+#' e.g. `bs()` if splines is not attached, are added.
+#'
+#' @param terms List of calls or symbols.
+#' @param var_env See `make_var_env()`.
+#' @returns An environment.
+#' @noRd
+make_fit_env <- function(terms, var_env) {
+  fit_env <- new.env(parent = var_env)
+  # not names of variables: a function must not hide e.g. a variable called `s`
+  fun_names <- lapply(terms, \(x) setdiff(all.names(x), all.vars(x)))
+  for (nm in unique(unlist(fun_names))) {
+    if (exists(nm, envir = var_env, mode = "function")) next
+    fun <- get0(nm, envir = topenv(), mode = "function")
+    if (!is.null(fun)) assign(nm, fun, envir = fit_env)
+  }
+  fit_env
+}
+
+#' Is `x` a covariate, with one entry or row per observation?
+#' @noRd
+is_covariate <- function(x, nobs) {
+  is.atomic(x) && NROW(x) == nobs && length(dim(x)) <= 2
+}
+
+#' Copy the covariates used in model terms into the model data
+#'
+#' Covariates are copied whichever argument of a term they appear in. Anything
+#' else, e.g. `K` in `s(x, k = K)`, is left for the fitter to look up.
+#'
+#' @param terms List of calls or symbols.
+#' @param var_env See `make_var_env()`.
+#' @param nobs Number of observations.
+#' @param model_env Environment to assign to. Existing variables are kept.
+#' @returns `NULL`, invisibly. Called for its side effects.
+#' @noRd
+assign_covariates <- function(terms, var_env, nobs, model_env) {
+  var_names <- unique(unlist(lapply(terms, all.vars)))
+  for (nm in setdiff(var_names, ls(model_env, all.names = TRUE))) {
+    # not every name is a variable, e.g. `k` in `s(x, k = opts$k)`
+    value <- tryCatch(get(nm, envir = var_env), error = \(e) NULL)
+    if (is_covariate(value, nobs)) assign(nm, value, envir = model_env)
+  }
+  invisible(NULL)
+}
+
+#' Add the remaining variables in `data` to the model data
+#'
+#' gamm() and gamm4() look for the variables of `random`, `correlation` etc. only
+#' in their `data`.
+#'
+#' @param model_data Data frame.
+#' @param data The `data` argument.
+#' @returns `model_data` with additional columns.
+#' @noRd
+add_unused_variables <- function(model_data, data) {
+  data <- as.list(data, all.names = TRUE)
+  for (nm in setdiff(names(data), c("", names(model_data)))) {
+    if (is_covariate(data[[nm]], nrow(model_data))) {
+      model_data[[nm]] <- data[[nm]]
+    }
+  }
+  model_data
+}
+
+
+#--------------------------------------
 # Matrix Window Operations for ff() Terms with Limits
 #--------------------------------------
 
