@@ -1,5 +1,16 @@
 # refund (development version)
 
+* `fosr()` now uses all penalties when more than one smoothing parameter is
+  estimated (#85). The internal fitter `amc()` passed only the first penalty
+  matrix to `mgcv`, so `method = "GLS"` with the default `multi.sp = TRUE` and
+  `method = "mix"` failed with `subscript out of bounds` unless constraints
+  (`con`) were given. With constraints, the fits ran but penalized only the
+  first coefficient function, and for `method = "mix"` left the random
+  effects unpenalized. **Numerical results change** for `method = "GLS"` with
+  `multi.sp = TRUE` and for `method = "mix"` whenever `con` is supplied.
+  Results for `method = "OLS"` and for `multi.sp = FALSE` with
+  `method = "GLS"` are unchanged.
+
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables
   of the same name (#101; based on a proposal by Mark Colley, #135). Variables
