@@ -391,8 +391,10 @@ assign_term_data <- function(fterms, env) {
 }
 
 # mgcv removes the parts of a smooth that earlier smooths of the same variables
-# can represent as well for the given data, see ?mgcv::gam.side. If nothing is left, summary(),
-# plot() and predict() fail with "subscript out of bounds" for the fitted model.
+# can represent as well for the given data, see ?mgcv::gam.side; since mgcv 1.9-2
+# only if the penalties do not identify them either. If nothing is left,
+# summary(), plot() and predict() fail with "subscript out of bounds" for the
+# fitted model.
 check_empty_smooths <- function(smooths) {
   for (i in seq_along(smooths)) {
     if (smooths[[i]]$last.para < smooths[[i]]$first.para) {

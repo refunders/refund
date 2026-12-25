@@ -204,26 +204,82 @@ local({
     }
   })
 
-  test_that("repeated terms without any coefficients are refused", {
-    # the second term has the same basis functions as the first: mgcv removes
-    # all of its coefficients, and predict(), summary() and plot() fail
+  test_that("repeated terms with the same basis work or are refused", {
+    # gam.side() in mgcv <= 1.9-1 removes all coefficients of the second term:
+    # this has to be an error. Newer versions only remove functions that are
+    # not penalized: the model is identified by the penalties and has to work.
+    pdf(NULL)
+    on.exit(dev.off())
+    A <- unclass(dat$A)
+    tmat <- matrix(argvals, n, J, byrow = TRUE)
+    LA <- A * simpson_weights(J)[col(A)]
+    lf5 <- mgcv::s(tmat, by = LA, k = 5)
+    cases <- list(
+      list(
+        fitter = pfr,
+        formula = y ~ lf(A, k = 5) + lf(A, k = 5, bs = "tp"),
+        specs = list(lf5, lf5)
+      ),
+      list(
+        fitter = fgam,
+        formula = y ~ lf(A, k = 5) + lf(A, k = 5, bs = "tp"),
+        specs = list(lf5, lf5)
+      ),
+      list(
+        fitter = pfr,
+        formula = y ~ peer(A) + peer(A, pentype = "D")
+      )
+    )
+    for (case in cases) {
+      f <- tryCatch(
+        suppressWarnings(case$fitter(case$formula, data = dat)),
+        error = identity
+      )
+      if (packageVersion("mgcv") <= "1.9.1") {
+        expect_s3_class(f, "error")
+      }
+      if (inherits(f, "error")) {
+        expect_match(
+          conditionMessage(f),
+          "^Smooth term number 2, s\\(A\\.tmat\\):L.*A, has no coefficients"
+        )
+        next
+      }
+      expect_length(f$smooth, 2)
+      expect_equal(f$rank, length(f$coefficients))
+      expect_true(all(is.finite(f$Vp)))
+      expect_equal(nrow(summary(f)$s.table), 2)
+      expect_length(plot(f), 2)
+      trms <- predict(f, type = "terms")
+      expect_equal(
+        unname(rowSums(trms)) + attr(trms, "constant")[[1]],
+        as.vector(fitted(f))
+      )
+      expect_equal(
+        as.vector(predict(f, newdata = list(A = dat$A[test, ]))),
+        as.vector(fitted(f))[test]
+      )
+      if (!is.null(case$specs)) {
+        # the sum of two smooths with separate penalties
+        ref <- penalized_ls_fitted(
+          dat$y, case$specs, list(tmat = tmat, LA = LA), f$sp
+        )
+        expect_equal(as.vector(fitted(f)), ref, tolerance = 1e-6)
+      }
+    }
+  })
+
+  test_that("smooth terms without coefficients are an error", {
+    smooths <- list(
+      list(label = "s(A.tmat):L.A", first.para = 2, last.para = 6),
+      list(label = "s(A.tmat):L.A", first.para = 7, last.para = 6)
+    )
     expect_error(
-      suppressWarnings(pfr(
-        y ~ lf(A, k = 5) + lf(A, k = 5, bs = "tp"), data = dat
-      )),
+      check_empty_smooths(smooths),
       "Smooth term number 2, s(A.tmat):L.A, has no coefficients",
       fixed = TRUE
     )
-    expect_error(
-      suppressWarnings(fgam(
-        y ~ lf(A, k = 5) + lf(A, k = 5, bs = "tp"), data = dat
-      )),
-      "has no coefficients"
-    )
-    expect_error(
-      suppressWarnings(pfr(y ~ peer(A) + peer(A, pentype = "D"), data = dat)),
-      "has no coefficients"
-    )
+    expect_no_error(check_empty_smooths(smooths[1]))
   })
 
   test_that("fgam() refuses terms with conflicting data for one covariate", {
