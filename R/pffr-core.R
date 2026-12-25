@@ -2306,6 +2306,19 @@ pffr_prepare <- function(
     formula_env = formula_env
   )
 
+  if (!is.null(parsed$offset)) {
+    pffr_expand_variables(
+      terms = list(parsed$offset),
+      where_specials = list(par = 1),
+      is_sparse = is_sparse,
+      nyindex = nyindex,
+      nobs = nobs,
+      obs_indices = obs_indices,
+      eval_env = var_env,
+      formula_env = formula_env
+    )
+  }
+
   par_design <- NULL
   if (length(where_specials$par)) {
     par_result <- pffr_build_par_design(
@@ -2314,7 +2327,9 @@ pffr_prepare <- function(
       formula_env = formula_env,
       frml_env = frml_env,
       yind_vec_name = yindex_vec_name,
-      bs_yindex = bs_yindex
+      bs_yindex = bs_yindex,
+      const_terms = new_term_strings[where_specials$c],
+      algorithm = algorithm
     )
     new_term_strings[where_specials$par] <- par_result$term_strings
     par_design <- par_result$design
@@ -2323,7 +2338,10 @@ pffr_prepare <- function(
   new_formula <- build_mgcv_formula(
     response_name = response_name,
     intercept_string = if (add_f_int) int_string else NULL,
-    term_strings = new_term_strings[nzchar(new_term_strings)],
+    term_strings = c(
+      new_term_strings[nzchar(new_term_strings)],
+      if (!is.null(parsed$offset)) safeDeparse(parsed$offset)
+    ),
     has_intercept = add_f_int,
     formula_env = formula_env
   )
@@ -2386,6 +2404,7 @@ pffr_prepare <- function(
     ffpc_terms = ffpc_terms,
     pcre_terms = pcre_terms,
     par_design = par_design,
+    offset_vars = all.vars(parsed$offset),
     missing_indices = missing_indices,
     ydata = ydata,
     yindex_vec_name = yindex_vec_name,

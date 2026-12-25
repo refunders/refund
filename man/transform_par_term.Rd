@@ -4,7 +4,7 @@
 \alias{transform_par_term}
 \title{Transform parametric terms to varying coefficient terms}
 \usage{
-transform_par_term(term, yind_vec_name, bs_yindex)
+transform_par_term(term, yind_vec_name, bs_yindex, centre = FALSE)
 }
 \arguments{
 \item{term}{The term (call or symbol).}
@@ -12,6 +12,10 @@ transform_par_term(term, yind_vec_name, bs_yindex)
 \item{yind_vec_name}{Name of y-index vector (character).}
 
 \item{bs_yindex}{Basis spec for y-index (named list).}
+
+\item{centre}{Centre the coefficient function over the index of the response?
+mgcv does not centre `s()` terms with a numeric `by`-variable, but the
+margin of a univariate `ti()` term is always centred.}
 }
 \value{
 Transformed term string.

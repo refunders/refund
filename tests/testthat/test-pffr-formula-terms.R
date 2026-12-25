@@ -395,3 +395,248 @@ test_that("by-variables of parametric terms are identifiable and do not clash (#
   expect_equal(res_num$design$by_names, "x")
   expect_equal(res_num$term_strings, "s(t.vec, by = x, bs = \"ps\", k = 5)")
 })
+
+test_that("dummies and covariates with the same name are kept apart (#72)", {
+  skip_on_cran()
+  set.seed(7204)
+  n <- 40
+  nt <- 10
+  t <- seq(0, 1, length.out = nt)
+  d <- data.frame(trt = factor(rep(1:2, n / 2)), trt2 = runif(n))
+  d$Y <- outer(as.numeric(d$trt), t) +
+    outer(d$trt2, 3 * cos(3 * t)) +
+    matrix(rnorm(n * nt, sd = 0.1), n, nt)
+  m <- suppressWarnings(pffr(
+    Y ~ trt + trt2,
+    yind = t,
+    data = d,
+    sandwich = FALSE
+  ))
+  long <- long_format(
+    d$Y,
+    t,
+    list(d2 = as.numeric(d$trt == 2), trt2 = d$trt2)
+  )
+  ref <- suppressWarnings(mgcv::gam(
+    y ~
+      s(tt, bs = "ps", k = 20, m = c(2, 1)) +
+        s(tt, by = d2, bs = "ps", k = 5, m = c(2, 1)) +
+        s(tt, by = trt2, bs = "ps", k = 5, m = c(2, 1)),
+    data = long,
+    method = "REML"
+  ))
+  expect_equal(as.vector(t(fitted(m))), as.vector(fitted(ref)), tolerance = 1e-6)
+  expect_equal(predict(m, newdata = d), fitted(m), ignore_attr = TRUE)
+  nd <- data.frame(trt = factor(c(2, 1, 2)), trt2 = c(0.1, 0.9, 0.4))
+  nd_long <- long_format(
+    matrix(0, 3, nt),
+    t,
+    list(d2 = as.numeric(nd$trt == 2), trt2 = nd$trt2)
+  )
+  expect_equal(
+    as.vector(t(predict(m, newdata = nd))),
+    as.vector(predict(ref, nd_long)),
+    tolerance = 1e-6
+  )
+
+  labels <- c("Intercept(yindex)", "trt2 [trt](yindex)", "trt2(yindex)")
+  cf <- suppressMessages(coef(m, n1 = nt))
+  expect_named(cf$smterms, labels)
+  expect_equal(unname(rownames(summary(m)$s.table)), labels)
+  # the labels belong to the right coefficient functions
+  expect_gt(min(cf$smterms[["trt2 [trt](yindex)"]]$value), -0.5)
+  expect_lt(min(cf$smterms[["trt2(yindex)"]]$value), -2)
+})
+
+test_that("varying coefficients are centred if c() terms contain their constant part (#72)", {
+  skip_on_cran()
+  set.seed(7205)
+  sim <- sim_factor_data()
+  d <- sim$data
+  t <- sim$t
+  fit <- function(formula) {
+    m <- suppressWarnings(pffr(formula, yind = t, data = d, sandwich = FALSE))
+    expect_equal(m$rank, length(m$coefficients))
+    expect_equal(predict(m, newdata = d), fitted(m), ignore_attr = TRUE)
+    m
+  }
+  pterms <- function(m) suppressMessages(coef(m, n1 = 5))$pterms
+  expect_same_fit <- function(m1, m2) {
+    expect_equal(fitted(m1), fitted(m2), tolerance = 1e-5)
+  }
+
+  # the old way to specify factor effects: level means and centred curves
+  long <- long_format(d$Y, t, list(g = d$g))
+  ref <- suppressWarnings(mgcv::gam(
+    y ~ 0 + g + s(tt, by = g, bs = "ps", k = 5, m = c(2, 1)),
+    data = long,
+    method = "REML"
+  ))
+  m_old <- fit(Y ~ -1 + c(g) + g)
+  expect_equal(
+    as.vector(t(fitted(m_old))),
+    as.vector(fitted(ref)),
+    tolerance = 1e-5
+  )
+  p <- pterms(m_old)
+  expect_equal(p[, "value"], coef(ref)[1:3], tolerance = 1e-5)
+  expect_equal(
+    unname(p[, "se"]),
+    unname(sqrt(diag(vcov(ref)))[1:3]),
+    tolerance = 1e-4
+  )
+  level_means <- c(tapply(rowMeans(d$Y), d$g, mean))
+  expect_equal(unname(p[, "value"]), unname(level_means), tolerance = 1e-5)
+  expect_same_fit(m_old, fit(Y ~ 0 + g))
+
+  # with an intercept: differences of level means
+  m_int <- fit(Y ~ c(g) + g)
+  expect_same_fit(m_int, fit(Y ~ g))
+  expect_equal(
+    unname(pterms(m_int)[, "value"]),
+    unname(c(level_means[1], level_means[-1] - level_means[1])),
+    tolerance = 1e-5
+  )
+
+  # numeric covariates
+  m_x <- fit(Y ~ c(x) + x)
+  expect_same_fit(m_x, fit(Y ~ x))
+  expect_equal(
+    unname(pterms(m_x)[, "value"]),
+    unname(coef(lm(rowMeans(d$Y) ~ d$x))),
+    tolerance = 1e-5
+  )
+
+  # not all level curves can be centred: identifiable, but with a warning
+  m0 <- fit(Y ~ 0 + g)
+  w <- testthat::capture_warnings(
+    m1 <- pffr(Y ~ 0 + c(1) + g, yind = t, data = d, sandwich = FALSE)
+  )
+  expect_match(w, "functions of gc are centred", all = FALSE)
+  expect_equal(m1$rank, length(m1$coefficients))
+  expect_same_fit(m1, m0)
+
+  # nothing to centre
+  expect_false(any(fit(Y ~ c(x) + g)$pffr$par_design$centred))
+  expect_error(
+    pffr(Y ~ c(g) + g, yind = t, data = d, algorithm = "gamm4"),
+    "Remove the c\\(\\) terms"
+  )
+})
+
+test_that("factor levels without data are dropped (#72)", {
+  skip_on_cran()
+  set.seed(7206)
+  sim <- sim_factor_data()
+  d <- sim$data
+  fit <- function(data) {
+    suppressWarnings(pffr(Y ~ g, yind = sim$t, data = data, sandwich = FALSE))
+  }
+  m <- fit(d)
+  nd <- data.frame(g = c("b", "a"))
+  # unused reference level, unused last level
+  for (lvls in list(c("z", "a", "b", "c"), c("a", "b", "c", "z"))) {
+    d_z <- d
+    d_z$g <- factor(d$g, levels = lvls)
+    m_z <- fit(d_z)
+    expect_equal(m_z$pffr$par_design$columns, c("gb", "gc"))
+    expect_equal(fitted(m_z), fitted(m))
+    expect_equal(predict(m_z, newdata = nd), predict(m, newdata = nd))
+    expect_error(
+      predict(m_z, newdata = data.frame(g = factor("z", levels = lvls))),
+      "new level"
+    )
+  }
+
+  # levels that occur only for curves without observations have no data either
+  for (as_g in list(as.factor, as.character)) {
+    d_na <- d
+    d_na$g <- as_g(d_na$g)
+    d_na$Y[d$g == "a", ] <- NA
+    m_na <- fit(d_na)
+    expect_equal(m_na$pffr$par_design$columns, "gc")
+    expect_equal(m_na$rank, length(m_na$coefficients))
+    expect_error(predict(m_na, newdata = nd), "new level")
+  }
+})
+
+test_that("offset() terms in the formula are used (#72)", {
+  skip_on_cran()
+  set.seed(7207)
+  n <- 40
+  nt <- 10
+  t <- seq(0, 1, length.out = nt)
+  d <- data.frame(x = rnorm(n), expo = exp(rnorm(n)))
+  d$W <- matrix(rnorm(n * nt), n, nt)
+  d$Y <- matrix(
+    rpois(n * nt, d$expo * exp(1 + 0.3 * outer(d$x, t) + 0.5 * d$W)),
+    n,
+    nt
+  )
+  m <- suppressWarnings(pffr(
+    Y ~ x + offset(log(expo)) + offset(0.5 * W),
+    yind = t,
+    data = d,
+    family = poisson(),
+    sandwich = FALSE
+  ))
+  long <- long_format(d$Y, t, list(x = d$x, expo = d$expo))
+  long$W <- as.vector(t(d$W))
+  ref <- suppressWarnings(mgcv::gam(
+    y ~
+      s(tt, bs = "ps", k = 20, m = c(2, 1)) +
+        s(tt, by = x, bs = "ps", k = 5, m = c(2, 1)) +
+        offset(log(expo) + 0.5 * W),
+    data = long,
+    family = poisson(),
+    method = "REML"
+  ))
+  expect_equal(as.vector(t(fitted(m))), as.vector(fitted(ref)), tolerance = 1e-6)
+  rows <- c(7, 3)
+  expect_equal(
+    as.vector(t(predict(m, newdata = d[rows, c("W", "x", "expo")]))),
+    as.vector(predict(ref, long[c(61:70, 21:30), ])),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    as.vector(predict(m, newdata = d[7, c("x", "expo", "W")])),
+    as.vector(predict(ref, long[61:70, ])),
+    tolerance = 1e-6
+  )
+  expect_error(
+    predict(m, newdata = d[rows, c("x", "W")]),
+    "missing offset variable: expo"
+  )
+
+  # same as the `offset` argument
+  m_arg <- suppressWarnings(pffr(
+    Y ~ x,
+    yind = t,
+    data = d,
+    family = poisson(),
+    sandwich = FALSE,
+    offset = log(d$expo) + 0.5 * d$W
+  ))
+  expect_equal(fitted(m), fitted(m_arg), tolerance = 1e-6)
+})
+
+test_that("bootstrap samples without a rare factor level are failed replicates (#72)", {
+  skip_on_cran()
+  set.seed(7208)
+  sim <- sim_factor_data(n = 21, nt = 8)
+  d <- sim$data
+  # the reference level is observed for one curve only
+  d$g <- factor(c("a", rep(c("b", "c"), 10)))
+  m <- suppressWarnings(pffr(Y ~ g, yind = sim$t, data = d, sandwich = FALSE))
+  B <- 8
+  set.seed(1)
+  indices <- boot::boot(seq_len(21), \(x, i) i, R = B)$t
+  n_without_a <- sum(rowSums(indices == 1) == 0)
+  expect_true(n_without_a > 0 && n_without_a < B)
+  set.seed(1)
+  w <- testthat::capture_warnings(
+    b <- pffr_coefboot(m, B = B, n1 = 5, showProgress = FALSE)
+  )
+  expect_match(w, "bootstrap replicates failed", all = FALSE)
+  expect_equal(b$ci_meta$n_failed, n_without_a)
+})

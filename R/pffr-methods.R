@@ -336,6 +336,18 @@ predict.pffr <- function(
           }
         }
       }
+      # variables of offset() terms in the formula
+      for (nm in setdiff(object$pffr$offset_vars, names(gamdata))) {
+        if (!nm %in% names(newdata)) {
+          stop("newdata is missing offset variable: ", nm, call. = FALSE)
+        }
+        off <- newdata[[nm]]
+        gamdata[[nm]] <- if (is.matrix(off) && ncol(off) > 1) {
+          as.vector(t(off))
+        } else {
+          rep(as.vector(off), each = nyindex)
+        }
+      }
       # by-variables of the varying coefficients of parametric terms
       # (dummies for factor levels, interactions, ...), coded as in the fit
       par_design <- object$pffr$par_design
