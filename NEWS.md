@@ -1,5 +1,9 @@
 # refund (development version)
 
+* `plot()` works again for `pfr()` fits with `re()` terms. In 0.1-40 it failed
+  with "'min' not meaningful for factors" because the plot method for random
+  effect smooths had been removed; refund now has its own copy.
+
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables
   of the same name (#101; based on a proposal by Mark Colley, #135). Variables

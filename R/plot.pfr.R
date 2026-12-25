@@ -727,3 +727,31 @@ plot.mgcv.smooth <- function (x, P = NULL, data = NULL, label = "", se1.mult = 1
   }
 }
 
+
+# Copy of mgcv's internal plot method for random effect smooths (QQ plot of
+# the predicted effects). pfr_plot.gam() dispatches on the smooth class from
+# within refund's namespace; mgcv does not export or register its method.
+#' @importFrom stats qqnorm qqline
+#' @noRd
+plot.random.effect <- function (x, P = NULL, data = NULL, label = "", se1.mult = 1,
+                                se2.mult = 2, partial.resids = FALSE, rug = TRUE, se = TRUE,
+                                scale = -1, n = 100, n2 = 40, n3 = 3, theta = 30, phi = 30,
+                                jit = FALSE, xlab = NULL, ylab = NULL, main = NULL, ylim = NULL,
+                                xlim = NULL, too.far = 0.1, shade = FALSE, shade.col = "gray80",
+                                shift = 0, trans = I, by.resids = FALSE, scheme = 0, ...) {
+  if (is.null(P)) {
+    if (!x$plot.me) return(NULL)
+    raw <- data[x$term][[1]]
+    p <- x$last.para - x$first.para + 1
+    X <- diag(p)
+    xlabel <- if (is.null(xlab)) "Gaussian quantiles" else xlab
+    ylabel <- if (is.null(ylab)) "effects" else ylab
+    if (!is.null(main)) label <- main
+    return(list(X = X, scale = FALSE, se = FALSE, raw = raw,
+                xlab = xlabel, ylab = ylabel, main = label))
+  } else {
+    b <- as.numeric(trans(P$fit + shift))
+    qqnorm(b, main = P$main, xlab = P$xlab, ylab = P$ylab, ...)
+    qqline(b)
+  }
+}
