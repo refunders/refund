@@ -35,7 +35,8 @@ as a matrix allows for different observations times for each subject. If
 \item{integration}{Numerical integration method. The default \code{"simpson"}
 uses composite Simpson weights on equally spaced grids, with the 3/8 rule
 on the last three intervals for even grid sizes of at least four.
-Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+If any curve has a grid that is not equally spaced, the trapezoidal rule is
+used instead, with a message.
 The deprecated \code{"simpson_legacy"} reproduces the weights used through
 refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 

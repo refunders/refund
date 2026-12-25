@@ -38,23 +38,18 @@ local({
     ref <- mgcv::gam(
       y ~ te(tmat, P, by = L, k = c(5, 5), bs = "ps", m = m) + z,
       data = list(y = dat$y, z = dat$z, tmat = tmat, P = P, L = L),
-      method = "REML"
+      sp = fitq$sp
     )
     expect_equal(unname(fitted(fitq)), unname(fitted(ref)))
 
     cq <- coef(fitq, Qtransform = TRUE, n = c(J, 11))
     expect_named(cq, c("A.argvals", "A.quantile", "value", "se"))
     expect_equal(range(cq$A.quantile), c(0, 1))
-    pred <- mgcv::predict.gam(
-      ref,
-      newdata = data.frame(tmat = cq$A.argvals, P = cq$A.quantile, L = 1, z = 0),
-      type = "terms",
-      se.fit = TRUE
-    )
-    expect_equal(as.vector(cq$value), unname(pred$fit[, "te(tmat,P):L"]))
+    pred <- af_surface_reference(ref, cq$A.quantile, cq$A.argvals)
+    expect_equal(as.vector(cq$value), pred$fit)
     # coef() uses the covariance corrected for smoothing parameter uncertainty
     cq <- coef(fitq, Qtransform = TRUE, n = c(J, 11), useVc = FALSE)
-    expect_equal(cq$se, unname(pred$se.fit[, "te(tmat,P):L"]))
+    expect_equal(cq$se, pred$se)
 
     # original scale: curve values correspond to their quantiles
     i <- 3

@@ -426,6 +426,68 @@ compute_integration_weights <- function(xind, integration = "simpson") {
 }
 
 
+#' Detect non-equidistant grids
+#'
+#' Simpson's rule in [compute_integration_weights()] requires equidistant grids.
+#' A grid counts as non-equidistant if its spacings differ by more than 0.05\%
+#' of its range or 5\% of their mean, whichever is smaller. This tolerates
+#' rounding error and very small irregularities.
+#'
+#' @param xind Matrix of grid points, one grid per row.
+#' @returns Logical vector with one element per row of `xind`.
+#' @keywords internal
+is_irregular_grid <- function(xind) {
+  if (ncol(xind) < 3) {
+    return(rep(FALSE, nrow(xind)))
+  }
+  apply(xind, 1, function(x) {
+    if (anyNA(x)) {
+      return(FALSE)
+    }
+    steps <- diff(x)
+    span <- abs(sum(steps))
+    max(steps) - min(steps) > span * min(5e-4, 0.05 / length(steps))
+  })
+}
+
+#' Integration rule for terms with functional covariates in pfr()
+#'
+#' As in [ff()], Simpson's rule is replaced by the trapezoidal rule if any curve
+#' has a non-equidistant grid. `"simpson_legacy"`, which only exists to
+#' reproduce old results, is kept with a warning.
+#'
+#' @param integration Integration rule.
+#' @param irregular Logical, for each curve: is its grid non-equidistant?
+#' @param name Name of the functional covariate, for the message.
+#' @param which Curves for which the rule is changed, for the message.
+#' @returns The integration rule to use for non-equidistant grids.
+#' @keywords internal
+irregular_grid_rule <- function(integration, irregular, name, which = "") {
+  if (!any(irregular)) {
+    return(integration)
+  }
+  if (integration == "simpson") {
+    message(
+      "Non-equidistant grid detected for ",
+      name,
+      ".\n Changing to trapezoidal rule for integration",
+      which,
+      "."
+    )
+    return("trapezoidal")
+  }
+  if (integration == "simpson_legacy") {
+    warning(
+      "Non-equidistant grid detected for ",
+      name,
+      ": the weights for integration = \"simpson_legacy\" are only valid for ",
+      "equidistant grids.",
+      call. = FALSE
+    )
+  }
+  integration
+}
+
 #' Validate and expand xind to matrix form
 #'
 #' Validates that xind has the correct dimensions and is in increasing order,

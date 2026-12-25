@@ -42,7 +42,8 @@ parameterization of tensor product splines (see \code{{t2}})}
 \item{integration}{Numerical integration method. The default \code{"simpson"}
 uses composite Simpson weights on equally spaced grids, with the 3/8 rule
 on the last three intervals for even grid sizes of at least four.
-Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+If any curve has a grid that is not equally spaced, the trapezoidal rule is
+used instead, with a message.
 The deprecated \code{"simpson_legacy"} reproduces the weights used through
 refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 
@@ -103,17 +104,39 @@ beta(t)}. For the default tensor product basis there is one roughness penalty
 in the direction of \eqn{t} (first margin, i.e. the first entries of
 \code{k}, \code{bs} and \code{m}) and one in the direction of \eqn{x} (second
 margin).
+}
 
-Adding a function \eqn{g(t)} with \eqn{\int g(t)\,dt = 0}{int g(t) dt = 0} to
-\eqn{F} does not change the model, and adding a constant only changes the
-intercept. If the weights are the same for all curves, the constant is fixed
-by the constraint \eqn{\sum_{i,j} \hat F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij
-F(X_i(t_ij), t_ij) = 0}, but \eqn{g} is determined only by the penalty in the
-direction of \eqn{t}. The default second order penalties leave linear
-functions \eqn{g} undetermined. This does not affect fitted values, but gives
-a rank deficient fit and extremely large standard errors for \eqn{F}. If
-\eqn{F} is to be interpreted, use a first order penalty for \eqn{t}, e.g.
-\code{af(X, bs = "ps", m = list(c(2, 1), c(2, 2)))}.
+\section{Identifiability}{
+
+If the grid and the weights are the same for all curves, adding any function
+\eqn{g(t)} to \eqn{F} does not change the model, because
+\eqn{\int g(t)\,dt}{int g(t) dt} is a constant that can be moved to the
+intercept. Only differences \eqn{F(x, t) - F(x', t)} for the same \eqn{t}
+are identified. For the default tensor product basis, functions of \eqn{t}
+only are therefore removed from the basis, i.e. \eqn{\hat F}{the estimate of F}
+is subject to
+\deqn{\sum_{i,j} g(t_{ij}) \hat F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij g(t_ij)
+F(X_i(t_ij), t_ij) = 0}
+for all functions \eqn{g} in the span of the marginal basis for \eqn{t}.
+This means that the least squares fit of this basis to the average of
+\eqn{\hat F\{X_i(t), t\}}{F(X_i(t), t)} over the observed curves is zero:
+\eqn{\hat F(x, t)}{F(x, t)} is to be read as a deviation from a smooth
+version of this average. The average itself is only zero as far as it can be
+represented by the marginal basis for \eqn{t}, i.e. not if the mean curve
+varies on a finer scale.
+The constraints do not restrict the model: for given smoothing parameters,
+fitted values and their standard errors are the same as without them.
+
+For \code{basistype = "s"} and \code{"t2"}, and if the penalty in the
+direction of \eqn{x} also penalizes functions of \eqn{t} only (e.g.
+\code{bs = "cs"}), only the unpenalized functions of \eqn{t} (by default the
+linear ones) are removed. The other ones are not identified by the data,
+either, but determined by the penalty. Functions of \eqn{t} that are identified
+because grids or weights differ between the curves are not removed.
+
+Up to refund 0.1-40 there was only the sum-to-zero constraint for constant
+\eqn{g}. With the default second order penalties, linear functions of
+\eqn{t} were then undetermined, with extremely large standard errors.
 }
 
 \examples{
