@@ -83,7 +83,10 @@
 #'   means over the index (or their differences to the reference level if there
 #'   is an intercept), and the curves are deviations from these. A warning is
 #'   given if only some of the curves involved can be centred, e.g. for \code{~
-#'   0 + c(1) + g}.\cr
+#'   0 + c(1) + g}. The same is done if the constant part is contained in a
+#'   smooth \code{c()}-term, as in \code{~ c(s(z1)) + z1}: then
+#'   \code{c(s(z1))} includes the linear effect of \code{z1} averaged over the
+#'   index (not for \code{algorithm = "gamm4"}).\cr
 #'   Note that \code{~ 0 + g} is not simply a reparameterization of \code{~
 #'   g}: the functional intercept uses the basis given in \code{bs.int} (20
 #'   basis functions by default), all other coefficient functions the one in

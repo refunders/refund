@@ -1,5 +1,12 @@
 # refund (development version)
 
+* `pffr()` models with a smooth constant effect and a varying linear effect of
+  the same covariate, like `~ c(s(x)) + x`, were not identifiable: the linear
+  effect of `x` averaged over the index of the response is in both terms (#155).
+  As for `~ c(x) + x`, the varying coefficient is now centred over the index in
+  this case. Fitted values do not change (beyond numerical error), but
+  **estimates and standard errors of both terms change**. Models fitted with
+  `algorithm = "gamm4"` are not changed.
 * `predict()` for `pffr()` fits was wrong for a single new curve if the model
   contains a concurrent functional covariate: only the first value of the
   covariate was used, for all values of the index of the response (#149).

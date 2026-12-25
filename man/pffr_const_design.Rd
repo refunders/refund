@@ -4,7 +4,14 @@
 \alias{pffr_const_design}
 \title{Design matrix of the coefficients that are constant over the response index}
 \usage{
-pffr_const_design(const_terms, has_intercept, formula_env, frml_env, rows)
+pffr_const_design(
+  const_terms,
+  has_intercept,
+  formula_env,
+  frml_env,
+  rows,
+  use_smooths = TRUE
+)
 }
 \arguments{
 \item{const_terms}{Strings of the `c()` terms, without the `c()`.}
@@ -16,10 +23,15 @@ pffr_const_design(const_terms, has_intercept, formula_env, frml_env, rows)
 \item{frml_env}{Environment of the pffr formula.}
 
 \item{rows}{Rows of the long-format data that are used in the fit.}
+
+\item{use_smooths}{Include smooth `c()` terms?}
 }
 \value{
 The matrix that mgcv sets up for the parametric part of the model,
-  without smooth terms. Has no columns if there is no parametric part.
+  followed by the columns of the smooth `c()` terms that span their
+  unpenalized functions, e.g. a linear function of `x` for `c(s(x))`: only
+  these are confounded with linear effects, penalized functions are
+  identified by their penalty. Can have zero columns.
 }
 \description{
 Design matrix of the coefficients that are constant over the response index
