@@ -1,5 +1,15 @@
 # refund (development version)
 
+* `fpca.face()` now has a Details section describing what is estimated, the
+  role of the smoothing arguments, the selection of the number of components,
+  and the handling of missing values (#97). Supplying `ydata` is now an error
+  that points to `fpca.sc()` and `face::face.sparse()`: irregular data were
+  never supported, `ydata` was silently ignored if `Y` was also given.
+  `efunctions` and `scores` are now always matrices (they were vectors for a
+  single component, which broke `var = TRUE` and callers using `ncol()`), and
+  `argvals` is returned. The documentation of `npc` described a rule the
+  function does not use.
+
 * The trapezoidal rule is now implemented once, in the internal helper
   `quadWeights()`, for `fpca.sc()`, `mfpca.sc()`, `mfpca.face()`, the
   cross-validation criterion of `fosr()`, and `integration = "trapezoidal"` in
