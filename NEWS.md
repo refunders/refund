@@ -1,5 +1,11 @@
 # refund (development version)
 
+* `predict()` for `pffr()` fits was wrong for a single new curve if the model
+  contains a concurrent functional covariate: only the first value of the
+  covariate was used, for all values of the index of the response (#149).
+  **Predictions change** for `newdata` with one curve. Functional covariates in
+  `newdata` that do not have one column per point of the response now give an
+  error.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements
