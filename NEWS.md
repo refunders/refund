@@ -1,5 +1,8 @@
 # refund (development version)
 
+* Restored 230 links in the help pages (#151), e.g. to `gam()`, `lf()` and
+  `predict.gam()`, that were lost in version 0.1-37. Links to topics in other
+  packages now name the package.
 * `lf()` and `af()` terms in `pfr()` and `fgam()` now work for `fd` objects, as
   documented (#160); they failed with "'names' attribute must be the same length
   as the vector". For `lf()`, `af()`, `fpc()` and `peer()`, `argvals` can be a

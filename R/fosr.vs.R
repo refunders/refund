@@ -3,7 +3,7 @@
 #' Implements an iterative algorithm for function-on-scalar regression with variable selection
 #' by alternatively updating the coefficients and covariance structure.
 #'
-#' @param formula an object of class "\code{{formula}}": an expression of the model to be fitted.
+#' @param formula an object of class "\code{\link[stats]{formula}}": an expression of the model to be fitted.
 #' @param data a data frame that contains the variables in the model.
 #' @param nbasis number of cubic B-spline basis functions used for each coefficient function. Must be at least 4;
 #' smaller values are set to 4 with a warning.
@@ -12,7 +12,7 @@
 #' @param max.iter_num maximum number of iterations.
 #'
 #' @return A fitted fosr.vs-object, which is a list with the following elements:
-#' \item{formula}{an object of class "\code{{formula}}": an expression of the model to be fitted.}
+#' \item{formula}{an object of class "\code{\link[stats]{formula}}": an expression of the model to be fitted.}
 #' \item{coefficients}{the estimated coefficient functions.}
 #' \item{fitted.values}{the fitted curves.}
 #' \item{residuals}{the residual curves.}
@@ -23,7 +23,7 @@
 #' Variable selection in function-on-scalar regression. \emph{Stat} 5 88-101
 #'
 #' @author Yakuan Chen \email{yc2641@@cumc.columbia.edu}
-#' @seealso \code{{grpreg}}
+#' @seealso \code{\link[grpreg]{grpreg}}
 #' @importFrom splines bs
 #' @importFrom stats terms.formula
 #' @export

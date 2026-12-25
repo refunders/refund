@@ -1,9 +1,9 @@
 #' Construct a VDFR regression term
 #'
 #' This function defines the a variable-domain functional regression term
-#' for inclusion in an \code{[mgcv]{gam}}-formula (or \code{[mgcv]{bam}} or
-#' \code{[mgcv]{gamm}} or \code{gamm4::gamm} as constructed by
-#' \code{{pfr}}. These are functional predictors for which each function is
+#' for inclusion in an \code{\link[mgcv]{gam}}-formula (or \code{\link[mgcv]{bam}} or
+#' \code{\link[mgcv]{gamm}} or \code{gamm4::gamm} as constructed by
+#' \code{\link{pfr}}. These are functional predictors for which each function is
 #' observed over a domain of different width.
 #' The default is the term \eqn{1/T_i\int_0^{T_i}X_i(t)\beta(t,T_i)dt},
 #' where \eqn{X_i(t)} is a functional predictor of length \eqn{T_i} and \eqn{\beta(t,T_i)}
@@ -11,7 +11,7 @@
 #' are available, such as lagging or domain-standardizing the coordinates, or
 #' parameterizing the interactions; these often result in improved model fit.
 #' Basis choice is fully customizable using the options of
-#' \code{[mgcv]{s}} and \code{[mgcv]{te}}.
+#' \code{\link[mgcv]{s}} and \code{\link[mgcv]{te}}.
 #'
 #' @param X matrix containing variable-domain functions. Should be \eqn{N x J},
 #'    where \eqn{N} is the number of subjects and \eqn{J} is the maximum number of time
@@ -45,8 +45,8 @@
 #'    block-diagonal penalty matrix (with one smoothing parameter).
 #' @param ... optional arguments for basis and penalization to be passed to the
 #'   function indicated by \code{basistype}. These could include, for example,
-#'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{{te}} or
-#'   \code{{s}} for details.
+#'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
+#'   \code{\link[mgcv]{s}} for details.
 #'
 #' @details The variable-domain functional regression model uses the term
 #'    \eqn{\frac1{T_i}\int_0^{T_i}X_i(t)\beta(t,T_i)dt} to incorporate a
@@ -74,7 +74,7 @@
 #'      \item \code{"noInteraction"}: first transforms the domain as in
 #'        \code{"standardized"}, then reduces the bivariate basis to univariate
 #'        with no effect of \code{vd}. This would be equivalent to using
-#'        \code{{lf}} on the domain-standardized predictor functions.
+#'        \code{\link{lf}} on the domain-standardized predictor functions.
 #'    }
 #'
 #'    The practical effect of using the \code{"lagged"} basis is to increase
@@ -86,8 +86,8 @@
 #'    These basis transformations rely on the basis constructors
 #'    available in the \code{mgcvTrans} package. For more specific control over
 #'    the transformations, you can use \code{bs="dt"} and/or \code{bs="pi"};
-#'    see \code{{smooth.construct.dt.smooth.spec}} or
-#'    \code{{smooth.construct.pi.smooth.spec}} for an explanation of the
+#'    see \code{\link{smooth.construct.dt.smooth.spec}} or
+#'    \code{\link{smooth.construct.pi.smooth.spec}} for an explanation of the
 #'    options (entered through the \code{xt} argument of \code{lf.vd}/\code{s}).
 #'
 #'    Note that tensor product bases are only recommended when a standardized
@@ -112,7 +112,7 @@
 #'    \item{argvals, integration, vd.expr, L.user}{the common grid of the
 #'      curves (\code{NULL} for subject-specific \code{argvals}), the
 #'      integration rule, the unevaluated \code{vd} argument and whether
-#'      \code{L} was supplied; used by \code{{predict.pfr}} for new data}
+#'      \code{L} was supplied; used by \code{\link{predict.pfr}} for new data}
 #' @export
 #' @author Jonathan E. Gellar <JGellar@@mathematica-mpr.com>
 #' @references Gellar, Jonathan E., Elizabeth Colantuoni, Dale M. Needham, and
@@ -163,8 +163,8 @@
 #'   }
 #' }
 #'
-#' @seealso \code{{pfr}}, \code{{lf}}, mgcv's
-#'    \code{{linear.functional.terms}}.
+#' @seealso \code{\link{pfr}}, \code{\link{lf}}, mgcv's
+#'    \code{\link[mgcv]{linear.functional.terms}}.
 
 lf.vd <- function(
   X,

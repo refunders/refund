@@ -1,13 +1,13 @@
 #' Construct an FLM regression term
 #'
 #' Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in an \code{mgcv::gam}-formula (or
-#' \code{{bam}} or \code{{gamm}} or \code{gamm4:::gamm}) as constructed by
-#' \code{{pfr}}, where \eqn{\beta(t)} is an unknown coefficient
+#' \code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{gamm4:::gamm}) as constructed by
+#' \code{\link{pfr}}, where \eqn{\beta(t)} is an unknown coefficient
 #' function and \eqn{X_i(t)} is a functional predictor on the closed interval
 #' \eqn{T}. See
-#' \code{{smooth.terms}} for a list of basis and penalty options; the
+#' \code{\link[mgcv]{smooth.terms}} for a list of basis and penalty options; the
 #' default is thin-plate regression splines, as this is the default option
-#' for \code{[mgcv]{s}}.
+#' for \code{\link[mgcv]{s}}.
 #'
 #' @section Model:
 #' The term contributes
@@ -28,7 +28,7 @@
 #'   evaluation points. Curves with missing values (\code{NA}) are dropped from
 #'   the fit unless they are completed first, e.g. by \code{presmooth =
 #'   "fpca.sc"}. Alternatively, can be an object of class
-#'   \code{"fd"}; see \code{[fda]{fd}}.
+#'   \code{"fd"}; see \code{\link[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 #'   an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
@@ -49,12 +49,12 @@
 #' @param presmooth string indicating the method to be used for preprocessing functional predictor prior
 #'   to fitting. Options are \code{fpca.sc}, \code{fpca.face}, \code{fpca.ssvd}, \code{fpca.bspline}, and
 #'   \code{fpca.interpolate}. Defaults to \code{NULL} indicating no preprocessing. See
-#'   \code{{create.prep.func}}.
+#'   \code{\link{create.prep.func}}.
 #' @param presmooth.opts list including options passed to preprocessing method
-#'   \code{{create.prep.func}}.
+#'   \code{\link{create.prep.func}}.
 #' @param ... optional arguments for basis and penalization to be passed to
 #'   \code{mgcv::s}. These could include, for example,
-#'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{[mgcv]{s}} for details.
+#'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{s}} for details.
 #'
 #' @return a list with the following entries
 #'   \item{\code{call}}{a \code{call} to \code{te} (or \code{s}, \code{t2}) using the appropriately
@@ -67,7 +67,7 @@
 #'   \item{\code{LXname}}{the name used for the \code{L} variable in the \code{formula} used by \code{mgcv}}
 #'   \item{\code{presmooth}}{the \code{presmooth} argument supplied to \code{lf}}
 #'   \item{\code{prep.func}}{a function that preprocesses data based on the preprocessing method specified in \code{presmooth}. See
-#'     \code{{create.prep.func}}}
+#'     \code{\link{create.prep.func}}}
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com}, Fabian Scheipl,
 #'   and Jonathan Gellar
 #'
@@ -102,8 +102,8 @@
 #' names(fits) <- c("none", "fpca.sc", "fpca.face", "fpca.ssvd", "bspline", "interpolate")
 #' pairs(fits)
 #'
-#' @seealso \code{{pfr}}, \code{{af}}, mgcv's \code{{smooth.terms}}
-#'  and \code{{linear.functional.terms}}; \code{{pfr}} for additional examples
+#' @seealso \code{\link{pfr}}, \code{\link{af}}, mgcv's \code{\link[mgcv]{smooth.terms}}
+#'  and \code{\link[mgcv]{linear.functional.terms}}; \code{\link{pfr}} for additional examples
 #' @importFrom methods is
 #' @export lf
 

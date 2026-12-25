@@ -17,7 +17,7 @@ vis.pfr(
 )
 }
 \arguments{
-\item{object}{a \code{pfr} object, produced by \code{{pfr}}}
+\item{object}{a \code{pfr} object, produced by \code{\link{pfr}}}
 
 \item{select}{index for the smooth term to be plotted, according to its position
 in the model formula (and in \code{object$smooth}). Not needed if only one
@@ -36,15 +36,15 @@ surface with respect to its first argument along with
 Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
 \code{tval} being specified}
 
-\item{theta}{numeric; viewing angle; see \code{{persp}}}
+\item{theta}{numeric; viewing angle; see \code{\link[graphics]{persp}}}
 
-\item{plot.type}{one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-(to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
+\item{plot.type}{one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+(to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
 
 \item{ticktype}{how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}}
 
-\item{...}{other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-\code{{plot}}}
+\item{...}{other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+\code{\link[base]{plot}}}
 }
 \value{
 Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
@@ -127,8 +127,8 @@ Wabha, G. (1983) "Confidence intervals" for the cross-validated smoothing spline
 Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 }
 \seealso{
-\code{{vis.gam}}, \code{{plot.gam}}, \code{{pfr}}, \code{{persp}},
-  \code{{levelplot}}
+\code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{pfr}}, \code{\link[graphics]{persp}},
+  \code{\link[lattice]{levelplot}}
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}

@@ -19,7 +19,7 @@ used if the basis dimension is smaller than the number of grid points.}
 }
 \value{
 An object of class \code{"peer.smooth"}. See
-  \code{{smooth.construct}} for the elements that this object will
+  \code{\link[mgcv]{smooth.construct}} for the elements that this object will
   contain.
 }
 \description{
@@ -53,7 +53,7 @@ functional linear models - partially empirical eigenvectors for regression.
 \emph{Electronic Journal of Statistics}, 6, 323-353.
 }
 \seealso{
-\code{{peer}}
+\code{\link{peer}}
 }
 \author{
 Madan Gopal Kundu \email{mgkundu@iupui.edu} and Jonathan Gellar

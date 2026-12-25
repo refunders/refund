@@ -24,7 +24,7 @@ where \code{N} is the number of rows and \code{J} is the number of
 evaluation points. Curves with missing values (\code{NA}) are dropped from
 the fit unless they are completed first, e.g. by \code{presmooth =
 "fpca.sc"}. Alternatively, can be an object of class
-\code{"fd"}; see \code{[fda]{fd}}.}
+\code{"fd"}; see \code{\link[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
@@ -37,8 +37,8 @@ for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)}
 \item{xind}{same as argvals. It will not be supported in the next version of refund.}
 
 \item{basistype}{defaults to \code{"te"}, i.e. a tensor product spline to represent \eqn{F(x,t)} Alternatively,
-use \code{"s"} for bivariate basis functions (see \code{{s}}) or \code{"t2"} for an alternative
-parameterization of tensor product splines (see \code{{t2}})}
+use \code{"s"} for bivariate basis functions (see \code{\link[mgcv]{s}}) or \code{"t2"} for an alternative
+parameterization of tensor product splines (see \code{\link[mgcv]{t2}})}
 
 \item{integration}{Numerical integration method. The default \code{"simpson"}
 uses composite Simpson weights on equally spaced grids, with the 3/8 rule
@@ -54,10 +54,10 @@ integration over \code{t}. If present, overrides \code{integration}.}
 \item{presmooth}{string indicating the method to be used for preprocessing functional predictor prior
 to fitting. Options are \code{fpca.sc}, \code{fpca.face}, \code{fpca.ssvd}, \code{fpca.bspline}, and
 \code{fpca.interpolate}. Defaults to \code{NULL} indicateing no preprocessing. See
-\code{{create.prep.func}}.}
+\code{\link{create.prep.func}}.}
 
 \item{presmooth.opts}{list including options passed to preprocessing method
-\code{{create.prep.func}}.}
+\code{\link{create.prep.func}}.}
 
 \item{Xrange}{numeric; range to use when specifying the marginal basis for the \emph{x}-axis.  It may
 be desired to increase this slightly over the default of \code{range(X)} if concerned about predicting
@@ -68,8 +68,8 @@ applying a quantile transformation on each column of \code{X} prior to fitting?}
 
 \item{...}{optional arguments for basis and penalization to be passed to the
 function indicated by \code{basistype}. These could include, for example,
-\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{{te}} or
-\code{{s}} for details.}
+\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
+\code{\link[mgcv]{s}} for details.}
 }
 \value{
 A list with the following entries:
@@ -83,13 +83,13 @@ A list with the following entries:
   \item{\code{presmooth}}{the \code{presmooth} argument supplied to \code{af}}
   \item{\code{Xrange}}{the \code{Xrange} argument supplied to \code{af}}
   \item{\code{prep.func}}{a function that preprocesses data based on the preprocessing method specified in \code{presmooth}. See
-    \code{{create.prep.func}}}
+    \code{\link{create.prep.func}}}
 }
 \description{
 Defines a term \eqn{\int_{T}F(X_i(t),t)dt} for inclusion in an \code{mgcv::gam}-formula (or
-\code{{bam}} or \code{{gamm}} or \code{gamm4:::gamm}) as constructed by
-\code{{pfr}}, where \eqn{F(x,t)} is an unknown smooth bivariate function and \eqn{X_i(t)}
-is a functional predictor on the closed interval \eqn{T}. See \code{{smooth.terms}}
+\code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{gamm4:::gamm}) as constructed by
+\code{\link{pfr}}, where \eqn{F(x,t)} is an unknown smooth bivariate function and \eqn{X_i(t)}
+is a functional predictor on the closed interval \eqn{T}. See \code{\link[mgcv]{smooth.terms}}
 for a list of bivariate basis and penalty options; the default is a tensor
 product basis with marginal cubic regression splines for estimating \eqn{F(x,t)}.
 }
@@ -208,8 +208,8 @@ generalized additive models. \emph{Journal of Computational and Graphical Statis
 pp. 249-269.
 }
 \seealso{
-\code{pfr}, \code{lf}, mgcv's \code{linear.functional.terms},
-\code{pfr} for examples
+\code{\link{pfr}}, \code{\link{lf}}, mgcv's \code{\link[mgcv]{linear.functional.terms}},
+\code{\link{pfr}} for examples
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}, Fabian Scheipl,

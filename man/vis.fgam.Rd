@@ -17,7 +17,7 @@ vis.fgam(
 )
 }
 \arguments{
-\item{object}{an \code{fgam} object, produced by \code{{fgam}}}
+\item{object}{an \code{fgam} object, produced by \code{\link{fgam}}}
 
 \item{af.term}{character; the name of the functional predictor to be plotted.  Only important
 if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}.
@@ -35,15 +35,15 @@ is specified}
 respect to its first argument along with Bayesian confidence bands.  Only implemented for the
 "slices" plot from either \code{xval} or \code{tval} being specified}
 
-\item{theta}{numeric; viewing angle; see \code{{persp}}}
+\item{theta}{numeric; viewing angle; see \code{\link[graphics]{persp}}}
 
-\item{plot.type}{one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-(to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
+\item{plot.type}{one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+(to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
 
 \item{ticktype}{how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}}
 
-\item{...}{other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-\code{{plot}}}
+\item{...}{other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+\code{\link[base]{plot}}}
 }
 \value{
 Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
@@ -53,8 +53,8 @@ Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object 
 with columns \code{x}, \code{t}, \code{fit}, \code{se}, \code{lower} and \code{upper}.
 }
 \description{
-Produces perspective or contour plot views of an estimated surface corresponding to \code{{af}}
-terms fit using \code{{fgam}} or plots \dQuote{slices} of the estimated surface or estimated
+Produces perspective or contour plot views of an estimated surface corresponding to \code{\link{af}}
+terms fit using \code{\link{fgam}} or plots \dQuote{slices} of the estimated surface or estimated
 second derivative surface with one of its arguments fixed and corresponding twice-standard error
 \dQuote{Bayesian} confidence bands constructed using the method in Marra and Wood (2012).  See the details.
 }
@@ -129,8 +129,8 @@ Wabha, G. (1983) "Confidence intervals" for the cross-validated smoothing spline
 Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 }
 \seealso{
-\code{{vis.gam}}, \code{{plot.gam}}, \code{{fgam}}, \code{{persp}},
-\code{{levelplot}}
+\code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{fgam}}, \code{\link[graphics]{persp}},
+\code{\link[lattice]{levelplot}}
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}

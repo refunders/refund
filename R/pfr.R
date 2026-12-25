@@ -9,23 +9,23 @@
 #' Functional Generalized Additive Models (McLean et al., 2013),
 #' and
 #' Variable-Domain Functional Regression (Gellar et al., 2014).
-#' This function is a wrapper for mgcv's \code{{gam}} and its siblings
+#' This function is a wrapper for mgcv's \code{\link[mgcv]{gam}} and its siblings
 #' to fit models with a scalar (but not necessarily continuous) response.
 #'
 #' @param formula a formula that could contain any of the following special terms:
-#'   \code{{lf}()}, \code{{af}()}, \code{{lf.vd}()},
-#'   \code{{peer}()},  \code{{fpc}()},
-#'   or \code{{re}()}; also \code{mgcv}'s \code{{s}()},
-#'   \code{{te}()}, or \code{{t2}()}.
+#'   \code{\link{lf}()}, \code{\link{af}()}, \code{\link{lf.vd}()},
+#'   \code{\link{peer}()},  \code{\link{fpc}()},
+#'   or \code{\link{re}()}; also \code{mgcv}'s \code{\link[mgcv]{s}()},
+#'   \code{\link[mgcv]{te}()}, or \code{\link[mgcv]{t2}()}.
 #' @param fitter the name of the function used to estimate the model. Defaults
 #'   to \code{\link[mgcv]{gam}} for up to 1e5 observations and to
-#'   \code{\link[mgcv]{bam}} for more. "gamm" (see \code{{gamm}})
-#'   and "gamm4" (see \code{{gamm4}}, needs package \code{gamm4}) are valid
+#'   \code{\link[mgcv]{bam}} for more. "gamm" (see \code{\link[mgcv]{gamm}})
+#'   and "gamm4" (see \code{\link[gamm4]{gamm4}}, needs package \code{gamm4}) are valid
 #'   options as well.
 #' @param method The smoothing parameter estimation method. Default is
-#'   \code{"REML"}. For options, see \code{{gam}}.
-#' @param ... additional arguments that are valid for \code{{gam}} or
-#'   \code{{bam}}. These include \code{data} and \code{family} to specify
+#'   \code{"REML"}. For options, see \code{\link[mgcv]{gam}}.
+#' @param ... additional arguments that are valid for \code{\link[mgcv]{gam}} or
+#'   \code{\link[mgcv]{bam}}. These include \code{data} and \code{family} to specify
 #'   the input data and outcome family, as well as many options to control the
 #'   estimation.
 #'
@@ -63,7 +63,7 @@
 #'   Binomial responses should be specified as a numeric vector rather than as a
 #'   matrix or a factor.
 #' @return
-#'   A fitted pfr-object, which is a \code{{gam}}-object with some
+#'   A fitted pfr-object, which is a \code{\link[mgcv]{gam}}-object with some
 #'   additional information in a \code{$pfr}-element. If fitter is \code{"gamm"}
 #'   or \code{"gamm4"}, only the \code{$gam} part of the returned list is
 #'   modified in this way.
@@ -96,8 +96,8 @@
 #'
 #' @author Jonathan Gellar \email{JGellar@@mathematica-mpr.com}, Mathew W. McLean,
 #' Jeff Goldsmith, and Fabian Scheipl
-#' @seealso \code{{af}}, \code{{lf}}, \code{{lf.vd}},
-#'   \code{{fpc}}, \code{{peer}}, \code{{re}}.
+#' @seealso \code{\link{af}}, \code{\link{lf}}, \code{\link{lf.vd}},
+#'   \code{\link{fpc}}, \code{\link{peer}}, \code{\link{re}}.
 #' @importFrom mgcv gam gam.fit3 bam s te t2
 #' @importFrom stats terms.formula
 #' @importFrom methods is

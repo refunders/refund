@@ -1,14 +1,14 @@
 #' Construct a PEER regression term in a \code{pfr} formula
 #'
 #' Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in a
-#' \code{{pfr}} formula, where \eqn{\beta(t)} is estimated with
+#' \code{\link{pfr}} formula, where \eqn{\beta(t)} is estimated with
 #' structured penalties (Randolph et al., 2012).
 #'
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
 #'   where \code{N} is the number of rows and \code{J} is the number of
 #'   evaluation points. Curves with missing values (\code{NA}) are dropped from
 #'   the fit. Alternatively, can be an object of class
-#'   \code{"fd"}; see \code{[fda]{fd}}.
+#'   \code{"fd"}; see \code{\link[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 #'   an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
@@ -32,7 +32,7 @@
 #'   an error.
 #'
 #' @details
-#' \code{peer} is a wrapper for \code{{lf}}, which defines linear
+#' \code{peer} is a wrapper for \code{\link{lf}}, which defines linear
 #' functional predictors for any type of basis. It simply calls \code{lf}
 #' with the appropriate options for the \code{peer} basis and penalty construction.
 #' The type of penalty is determined by the \code{pentype} argument. There
@@ -53,7 +53,7 @@
 #' }
 #'
 #' The original stand-alone implementation by Madan Gopal Kundu is available in
-#' \code{{peer_old}}.
+#' \code{\link{peer_old}}.
 #'
 #'
 #' @section Model:
@@ -105,7 +105,7 @@
 #'
 #' @return A list suitable for use as a term in a \code{\link{pfr}} formula,
 #'   produced by \code{\link{lf}} with the PEER basis and penalty.
-#' @seealso \code{{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
+#' @seealso \code{\link{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
 #' @export
 #' @examples
 #'
@@ -240,10 +240,10 @@ rename_lf_term <- function(term, xname, LX_prefix) {
 #' }
 #'
 #' @return An object of class \code{"peer.smooth"}. See
-#'   \code{{smooth.construct}} for the elements that this object will
+#'   \code{\link[mgcv]{smooth.construct}} for the elements that this object will
 #'   contain.
 #' @author Madan Gopal Kundu \email{mgkundu@@iupui.edu} and Jonathan Gellar
-#' @seealso \code{{peer}}
+#' @seealso \code{\link{peer}}
 #' @references
 #' Randolph, T. W., Harezlak, J, and Feng, Z. (2012). Structured penalties for
 #' functional linear models - partially empirical eigenvectors for regression.
@@ -353,8 +353,8 @@ smooth.construct.peer.smooth.spec <- function(object, data, knots) {
 #'
 #' @param object a \code{peer.smooth} object created by
 #'   \code{\link{smooth.construct.peer.smooth.spec}}, see
-#'   \code{[mgcv]{smooth.construct}}
-#' @param data  see \code{[mgcv]{smooth.construct}}
+#'   \code{\link[mgcv]{smooth.construct}}
+#' @param data  see \code{\link[mgcv]{smooth.construct}}
 #' @return design matrix for PEER terms
 #' @author Jonathan Gellar
 #' @export

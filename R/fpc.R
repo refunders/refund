@@ -2,8 +2,8 @@
 #'
 #' Constructs a functional principal component regression (Reiss and Ogden,
 #' 2007, 2010) term for inclusion in an \code{mgcv::gam}-formula (or
-#' \code{{bam}} or \code{{gamm}} or \code{gamm4:::gamm}) as
-#' constructed by \code{{pfr}}. Currently only one-dimensional functions
+#' \code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{gamm4:::gamm}) as
+#' constructed by \code{\link{pfr}}. Currently only one-dimensional functions
 #' are allowed.
 #'
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
@@ -11,7 +11,7 @@
 #'   evaluation points. Curves with missing values (\code{NA}) are not used:
 #'   they are left out of the principal components decomposition and of the
 #'   model fit. Alternatively, can be an object of class
-#'   \code{"fd"}; see \code{[fda]{fd}}.
+#'   \code{"fd"}; see \code{\link[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 #'   an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
@@ -38,12 +38,12 @@
 #' @param bs two letter character string indicating the \code{mgcv}-style basis
 #'   to use for pre-smoothing \code{X}
 #' @param k the dimension of the pre-smoothing basis
-#' @param ... additional options to be passed to \code{{lf}}. These include
+#' @param ... additional options to be passed to \code{\link{lf}}. These include
 #'   \code{argvals}, \code{integration}, and any additional options for the
 #'   pre-smoothing basis (as constructed by \code{mgcv::s}), such as \code{m}.
 #'
 #' @details
-#' \code{fpc} is a wrapper for \code{{lf}}, which defines linear
+#' \code{fpc} is a wrapper for \code{\link{lf}}, which defines linear
 #' functional predictors for any type of basis for inclusion in a \code{pfr}
 #' formula. \code{fpc} simply calls \code{lf} with the appropriate options for
 #' the \code{fpc} basis and penalty construction.
@@ -59,12 +59,12 @@
 #'
 #' This implementation provides options for each of these steps. The basis
 #' for in step 1 can be specified using the arguments \code{bs} and \code{k},
-#' as well as other options via \code{...}; see \code{[mgcv]{s}} for
+#' as well as other options via \code{...}; see \code{\link[mgcv]{s}} for
 #' these options. The type of PC-decomposition is specified with \code{method}.
 #' And the FLM can be fit either penalized or unpenalized via \code{penalize}.
 #'
 #' The default is FPCR-R, which uses a b-spline basis, an unconstrained
-#' principal components decomposition using \code{{svd}}, and the FLM
+#' principal components decomposition using \code{\link[base]{svd}}, and the FLM
 #' fit with a second-order difference penalty. FPCR-C can be selected by
 #' using a different option for \code{method}, indicating a constrained
 #' ("functional") PC decomposition, and by default an unpenalized fit of the
@@ -79,7 +79,7 @@
 #' / ||Z||^2} for \code{"svd"} and \code{"fpca.ssvd"}. For components of the
 #' centered matrix, this is the usual ratio of sums of squared singular values.
 #'
-#' FPCR-R is also implemented in \code{{fpcr}}; here we implement the
+#' FPCR-R is also implemented in \code{\link{fpcr}}; here we implement the
 #'   method for inclusion in a \code{pfr} formula.
 #'
 #' @section Model:
@@ -97,11 +97,11 @@
 #' \eqn{S} of the basis; otherwise \eqn{\gamma}{gamma} is unpenalized.
 #' \code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)}.
 #' @section NOTE:
-#' Unlike \code{{fpcr}}, \code{fpc} within a \code{pfr} formula does
+#' Unlike \code{\link{fpcr}}, \code{fpc} within a \code{pfr} formula does
 #' not automatically decorrelate the functional predictors from additional
 #' scalar covariates.
 #'
-#' @return The result of a call to \code{{lf}}.
+#' @return The result of a call to \code{\link{lf}}.
 #'
 #' @references
 #' Reiss, P. T. (2006). Regression with signals and images as predictors. Ph.D.
@@ -145,7 +145,7 @@
 #' lines(value ~ NIR.argvals, col=2, data=est2)
 #' lines(value ~ NIR.argvals, col=3, data=est3)
 #'
-#' @seealso \code{{lf}}, \code{{smooth.construct.fpc.smooth.spec}}
+#' @seealso \code{\link{lf}}, \code{\link{smooth.construct.fpc.smooth.spec}}
 #' @importFrom methods is
 #' @export
 
@@ -216,10 +216,10 @@ fpc <- function(
 #'
 #' Any additional options for the pre-smoothing basis (e.g. \code{k}, \code{m},
 #'   etc.) can be supplied in the corresponding elements of \code{object}.
-#'   See \code{[mgcv]{s}} for a full list of options.
+#'   See \code{\link[mgcv]{s}} for a full list of options.
 #'
 #' @return An object of class \code{"fpc.smooth"}. In addtional to the elements
-#'   listed in \code{{smooth.construct}}, the object will contain
+#'   listed in \code{\link[mgcv]{smooth.construct}}, the object will contain
 #'   \item{sm}{the smooth that is fit in order to generate the basis matrix
 #'     over \code{object$term}}
 #'   \item{V.A}{the matrix of principal components}
@@ -232,7 +232,7 @@ fpc <- function(
 #' American Statistical Association}, 102, 984-996.
 #'
 #' @author Jonathan Gellar \email{JGellar@@mathematica-mpr.com}
-#' @seealso \code{{fpcr}}
+#' @seealso \code{\link{fpcr}}
 #' @export
 
 smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
@@ -337,9 +337,9 @@ ssvd_from_pve <- function(Y, pve) {
 #' mgcv-style constructor for prediction of FPC terms
 #'
 #' @param object a \code{fpc.smooth} object created by
-#'   \code{{smooth.construct.fpc.smooth.spec}}, see
-#'   \code{[mgcv]{smooth.construct}}
-#' @param data  see \code{[mgcv]{smooth.construct}}
+#'   \code{\link{smooth.construct.fpc.smooth.spec}}, see
+#'   \code{\link[mgcv]{smooth.construct}}
+#' @param data  see \code{\link[mgcv]{smooth.construct}}
 #' @return design matrix for FPC terms
 #' @author Jonathan Gellar
 #' @export

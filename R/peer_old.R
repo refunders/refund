@@ -69,7 +69,7 @@
 ##' @param phia Scalar value of a in decomposition based penalty. Need to be
 ##' specified with \code{pentype='DECOMP'}.
 ##' @param se logical; calculate standard error when \code{TRUE}.
-##' @param ... additional arguments passed to the \code{{lme}} function.
+##' @param ... additional arguments passed to the \code{\link[nlme]{lme}} function.
 ##' @return a list containing: \item{fit}{result of the call to \code{lme}}
 ##' \item{fitted.vals }{predicted outcomes} \item{Gamma}{estimates with
 ##' standard error for regression function} \item{GammaHat}{estimates of

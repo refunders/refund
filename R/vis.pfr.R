@@ -6,7 +6,7 @@
 #' Corresponding twice-standard error \dQuote{Bayesian} confidence bands are
 #' constructed using the method in Marra and Wood (2012). See the details.
 #'
-#' @param object a \code{pfr} object, produced by \code{{pfr}}
+#' @param object a \code{pfr} object, produced by \code{\link{pfr}}
 #' @param select index for the smooth term to be plotted, according to its position
 #'   in the model formula (and in \code{object$smooth}). Not needed if only one
 #'   multivariate term is present.
@@ -22,12 +22,12 @@
 #'   surface with respect to its first argument along with
 #'   Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
 #'   \code{tval} being specified
-#' @param theta numeric; viewing angle; see \code{{persp}}
-#' @param plot.type one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-#'   (to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
+#' @param theta numeric; viewing angle; see \code{\link[graphics]{persp}}
+#' @param plot.type one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+#'   (to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
 #' @param ticktype how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}
-#' @param ... other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-#'   \code{{plot}}
+#' @param ... other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+#'   \code{\link[base]{plot}}
 #'
 #' @details The confidence bands used when plotting slices of the estimated surface or second derivative
 #' surface are the ones proposed in Marra and Wood (2012).  These are a generalization of the "Bayesian"
@@ -68,8 +68,8 @@
 #' Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 #'
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com}
-#' @seealso \code{{vis.gam}}, \code{{plot.gam}}, \code{{pfr}}, \code{{persp}},
-#'   \code{{levelplot}}
+#' @seealso \code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{pfr}}, \code{\link[graphics]{persp}},
+#'   \code{\link[lattice]{levelplot}}
 #' @importFrom mgcv vis.gam predict.gam
 #' @importFrom graphics persp
 #' @export

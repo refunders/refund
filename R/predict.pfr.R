@@ -1,13 +1,13 @@
 #' Prediction from a fitted pfr model
 #'
-#' Takes a fitted \code{pfr}-object produced by \code{{pfr}} and produces predictions given a
+#' Takes a fitted \code{pfr}-object produced by \code{\link{pfr}} and produces predictions given a
 #' new set of values for the model covariates or the original values used for the model fit.
 #' Predictions can be accompanied by standard errors, based on the posterior distribution of the
-#' model coefficients. This is a wrapper function for \code{{predict.gam}}()
-#' @param object a fitted \code{pfr} object as produced by \code{{pfr}}
+#' model coefficients. This is a wrapper function for \code{\link[mgcv]{predict.gam}}()
+#' @param object a fitted \code{pfr} object as produced by \code{\link{pfr}}
 #' @param newdata a named list containing the values of the model covariates at which predictions
 #' are required. If this is not provided then predictions corresponding to the original data are
-#' returned. All variables provided to newdata should be in the format supplied to \code{{pfr}},
+#' returned. All variables provided to newdata should be in the format supplied to \code{\link{pfr}},
 #' i.e., functional predictors must be supplied as matrices with each row corresponding to one
 #' observed function, or as \code{fd} objects, which are evaluated at the argument values used for
 #' the fit. Index variables for the functional covariates are reused from the fitted model
@@ -15,17 +15,17 @@
 #' if matrices of the argument values and of the integration weights with the dimensions of the
 #' functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.
 #' Any variables in the model not specified in newdata are set to their average values from the data
-#' supplied during fitting the model. For \code{{lf.vd}} terms, new curves
+#' supplied during fitting the model. For \code{\link{lf.vd}} terms, new curves
 #' must be padded with \code{NA} beyond the end of their domain as for the fit,
 #' and \code{newdata} must also contain the variable given as \code{vd}, if any;
 #' terms with subject-specific \code{argvals} or user-defined weights \code{L}
 #' cannot be predicted for new data.
 #'
-#' @param type character; see \code{{predict.gam}} for details. The default
+#' @param type character; see \code{\link[mgcv]{predict.gam}} for details. The default
 #' \code{"link"} returns predictions on the scale of the linear predictor, use
 #' \code{type = "response"} for the scale of the response.
-#' @param se.fit logical; see \code{{predict.gam}} for details
-#' @param terms character see \code{{predict.gam}} for details. For
+#' @param se.fit logical; see \code{\link[mgcv]{predict.gam}} for details
+#' @param terms character see \code{\link[mgcv]{predict.gam}} for details. For
 #' \code{type = "terms"}, the name of a functional covariate can be used instead
 #' of the labels of its terms.
 #' @param PredOutOfRange logical; if this argument is true then any functional predictor values in
@@ -33,7 +33,7 @@
 #' domain of the marginal basis for the rows of the tensor product smooth are set to the maximum[minimum]
 #' of the domain.  If this argument is false, attempting to predict a value of the functional predictor
 #' outside the range of this basis produces an error
-#' @param ... additional arguments passed on to \code{{predict.gam}}
+#' @param ... additional arguments passed on to \code{\link[mgcv]{predict.gam}}
 #'
 #' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values with one
 #' row per observation, which yields the values of the linear predictor when postmultiplied by the
@@ -42,7 +42,7 @@
 #' same dimension as the response for newdata containing the linear predictor and its se for each term
 #'
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com} and Fabian Scheipl
-#' @seealso \code{{pfr}}, \code{[mgcv]{predict.gam}}
+#' @seealso \code{\link{pfr}}, \code{\link[mgcv]{predict.gam}}
 #' @export
 #' @examples
 #' ######### Octane data example #########

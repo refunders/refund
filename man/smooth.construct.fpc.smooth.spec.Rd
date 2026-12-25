@@ -18,7 +18,7 @@ required by this term, with names corresponding to \code{object$term}
 }
 \value{
 An object of class \code{"fpc.smooth"}. In addtional to the elements
-  listed in \code{{smooth.construct}}, the object will contain
+  listed in \code{\link[mgcv]{smooth.construct}}, the object will contain
   \item{sm}{the smooth that is fit in order to generate the basis matrix
     over \code{object$term}}
   \item{V.A}{the matrix of principal components}
@@ -47,7 +47,7 @@ Basis constructor for FPC terms
 
 Any additional options for the pre-smoothing basis (e.g. \code{k}, \code{m},
   etc.) can be supplied in the corresponding elements of \code{object}.
-  See \code{[mgcv]{s}} for a full list of options.
+  See \code{\link[mgcv]{s}} for a full list of options.
 }
 \references{
 Reiss, P. T., and Ogden, R. T. (2007). Functional principal component
@@ -55,7 +55,7 @@ regression and functional partial least squares. \emph{Journal of the
 American Statistical Association}, 102, 984-996.
 }
 \seealso{
-\code{{fpcr}}
+\code{\link{fpcr}}
 }
 \author{
 Jonathan Gellar \email{JGellar@mathematica-mpr.com}

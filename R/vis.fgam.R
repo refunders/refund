@@ -1,10 +1,10 @@
 #' Visualization of FGAM objects
 #'
-#' Produces perspective or contour plot views of an estimated surface corresponding to \code{{af}}
-#' terms fit using \code{{fgam}} or plots \dQuote{slices} of the estimated surface or estimated
+#' Produces perspective or contour plot views of an estimated surface corresponding to \code{\link{af}}
+#' terms fit using \code{\link{fgam}} or plots \dQuote{slices} of the estimated surface or estimated
 #' second derivative surface with one of its arguments fixed and corresponding twice-standard error
 #' \dQuote{Bayesian} confidence bands constructed using the method in Marra and Wood (2012).  See the details.
-#' @param object an \code{fgam} object, produced by \code{{fgam}}
+#' @param object an \code{fgam} object, produced by \code{\link{fgam}}
 #' @param af.term character; the name of the functional predictor to be plotted.  Only important
 #' if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}.
 #' If there are several \code{af} terms for the same functional predictor, the first one is plotted
@@ -17,12 +17,12 @@
 #' @param deriv2 logical; if \code{TRUE}, plot the estimated second derivative of the surface with
 #' respect to its first argument along with Bayesian confidence bands.  Only implemented for the
 #' "slices" plot from either \code{xval} or \code{tval} being specified
-#' @param theta numeric; viewing angle; see \code{{persp}}
-#' @param plot.type one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-#' (to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
+#' @param theta numeric; viewing angle; see \code{\link[graphics]{persp}}
+#' @param plot.type one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+#' (to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
 #' @param ticktype how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}
-#' @param ... other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-#' \code{{plot}}
+#' @param ... other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+#' \code{\link[base]{plot}}
 #' @details The confidence bands used when plotting slices of the estimated surface or second derivative
 #' surface are the ones proposed in Marra and Wood (2012).  These are a generalization of the "Bayesian"
 #' intervals of Wahba (1983) with an adjustment for the uncertainty about the model intercept. The
@@ -55,8 +55,8 @@
 #' Wabha, G. (1983) "Confidence intervals" for the cross-validated smoothing spline. \emph{Journal of the
 #' Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com}
-#' @seealso \code{{vis.gam}}, \code{{plot.gam}}, \code{{fgam}}, \code{{persp}},
-#' \code{{levelplot}}
+#' @seealso \code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{fgam}}, \code{\link[graphics]{persp}},
+#' \code{\link[lattice]{levelplot}}
 #' @importFrom mgcv vis.gam predict.gam
 #' @importFrom graphics persp
 #' @export

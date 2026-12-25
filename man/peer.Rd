@@ -19,7 +19,7 @@ peer(
 where \code{N} is the number of rows and \code{J} is the number of
 evaluation points. Curves with missing values (\code{NA}) are dropped from
 the fit. Alternatively, can be an object of class
-\code{"fd"}; see \code{[fda]{fd}}.}
+\code{"fd"}; see \code{\link[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
@@ -54,11 +54,11 @@ A list suitable for use as a term in a \code{\link{pfr}} formula,
 }
 \description{
 Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in a
-\code{{pfr}} formula, where \eqn{\beta(t)} is estimated with
+\code{\link{pfr}} formula, where \eqn{\beta(t)} is estimated with
 structured penalties (Randolph et al., 2012).
 }
 \details{
-\code{peer} is a wrapper for \code{{lf}}, which defines linear
+\code{peer} is a wrapper for \code{\link{lf}}, which defines linear
 functional predictors for any type of basis. It simply calls \code{lf}
 with the appropriate options for the \code{peer} basis and penalty construction.
 The type of penalty is determined by the \code{pentype} argument. There
@@ -79,7 +79,7 @@ are four types of penalties available:
 }
 
 The original stand-alone implementation by Madan Gopal Kundu is available in
-\code{{peer_old}}.
+\code{\link{peer_old}}.
 }
 \section{Model}{
 
@@ -157,7 +157,7 @@ Kundu, M. G., Harezlak, J., and Randolph, T. W. (2012). Longitudinal
 functional models with structured penalties (arXiv:1211.4763 [stat.AP]).
 }
 \seealso{
-\code{{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
+\code{\link{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
 }
 \author{
 Jonathan Gellar \email{JGellar@mathematica-mpr.com} and
