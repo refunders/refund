@@ -50,6 +50,26 @@
   such curves are left out of the principal components and of the fit, as
   documented. Tests now compare models with several `fpc()` terms to models
   set up by hand (#62).
+* `vis.fgam()` and `predict.fgam()` work again for models fit by `fgam()` (#116).
+  Both failed for every model with an `af()` term because they relied on
+  components of the fitted object that `af()` no longer provides.
+  `vis.fgam()` now plots the estimated surface itself for all plot types and
+  invisibly returns the plotted values. Changes in what is plotted compared to
+  the last working version: slices no longer include an arbitrary constant
+  (the sum of the column means of the design matrix), their bands include the
+  uncertainty about the overall mean as in `plot.gam(seWithMean = TRUE)`,
+  second derivatives use central differences with a wider interval and
+  are taken with respect to the first argument of the surface in both
+  kinds of slices, and surfaces of terms with `Qtransform = TRUE` are shown on
+  the quantile scale. `predict.fgam()` now returns the usual design matrix with
+  one row per observation for `type = "lpmatrix"`, keeps the term labels for
+  `type = "terms"`, accepts covariate names in `terms`, sets scalar covariates
+  that are missing in `newdata` to their means as documented, and stops with
+  an informative error if a functional covariate is missing.
+
+* The examples for `fgam()`, `vis.fgam()`, `predict.fgam()` and `af()`, which
+  were commented out or not run since version 0.1-23, are run again, with the
+  current `af()` interface (#95).
 
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables

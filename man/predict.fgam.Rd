@@ -22,15 +22,19 @@ are required. If this is not provided then predictions corresponding to the orig
 returned. All variables provided to newdata should be in the format supplied to \code{{fgam}},
 i.e., functional predictors must be supplied as matrices with each row corresponding to one
 observed function. Index variables for the functional covariates are reused from the fitted model
-object or alternatively can be supplied as attributes of the matrix of functional predictor values.
-Any variables in the model not specified in newdata are set to their average values from the data
-supplied during fitting the model}
+object. For \code{type = "lpmatrix"} only, functional predictors can be observed on another grid
+if matrices of the argument values and of the integration weights with the dimensions of the
+functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.
+Any scalar covariates in the model not specified in newdata are set to their average values from the data
+supplied during fitting the model (factors: to their most frequent level). All functional
+predictors of the model have to be supplied.}
 
 \item{type}{character; see \code{{predict.gam}} for details}
 
 \item{se.fit}{logical; see \code{{predict.gam}} for details}
 
-\item{terms}{character see \code{{predict.gam}} for details}
+\item{terms}{character see \code{{predict.gam}} for details. Terms can be given by their labels
+in the fitted model or by the name of a covariate, which selects all terms of that covariate}
 
 \item{PredOutOfRange}{logical; if this argument is true then any functional predictor values in
 newdata corresponding to \code{fgam} terms that are greater[less] than the maximum[minimum] of the
@@ -41,8 +45,9 @@ outside the range of this basis produces an error}
 \item{...}{additional arguments passed on to \code{{predict.gam}}}
 }
 \value{
-If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values in long
-format. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
+If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values with one
+row per observation, which yields the values of the linear predictor when postmultiplied by the
+coefficient vector. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
 respectively. If \code{type == "terms" or "iterms"} each of these lists is a list of matrices of the
 same dimension as the response for newdata containing the linear predictor and its se for each term
 }
@@ -61,11 +66,12 @@ nir = matrix(NA, 60,401)
 test <- sample(60,20)
 for (i in 1:60) nir[i,] = gasoline$NIR[i, ] # changes class from AsIs to matrix
 y <- gasoline$octane
-#fit <- fgam(y~af(nir,xind=wavelengths,splinepars=list(k=c(6,6),m=list(c(2,2),c(2,2)))),
-  #            subset=(1:N)[-test])
-#preds <- predict(fit,newdata=list(nir=nir[test,]),type='response')
-#plot(preds,y[test])
-#abline(a=0,b=1)
+fit <- fgam(y ~ af(nir, argvals = wavelengths, k = c(6, 6), m = list(c(2, 2), c(2, 2)),
+                    bs = "ps"),
+            subset = (1:N)[-test])
+preds <- predict(fit, newdata = list(nir = nir[test, ]), type = 'response')
+plot(preds, y[test])
+abline(a = 0, b = 1)
 }
 \seealso{
 \code{{fgam}}, \code{[mgcv]{predict.gam}}

@@ -91,7 +91,6 @@ for a list of bivariate basis and penalty options; the default is a tensor
 product basis with marginal cubic regression splines for estimating \eqn{F(x,t)}.
 }
 \examples{
-\dontrun{
 data(DTI)
 ## only consider first visit and cases (no PASAT scores for controls)
 DTI1 <- DTI[DTI$visit==1 & DTI$case==1,]
@@ -109,6 +108,7 @@ fit1 <- pfr(pasat ~ af(cca, k=c(8,8), m=list(c(2,3), c(2,3)),
 plot(fit1, scheme=2)
 vis.pfr(fit1)
 
+\donttest{
 ## af term for the cca measurements plus an lf term for the rcst measurements
 ## leave out 10 samples for prediction
 test <- sample(nrow(DTI2), 10)
@@ -121,6 +121,7 @@ plot(fit2, scheme=2, rug=FALSE)
 vis.pfr(fit2, select=1, xval=.6)
 pred <- predict(fit2, newdata = DTI2[test,], type='response', PredOutOfRange = TRUE)
 sqrt(mean((DTI2$pasat[test] - pred)^2))
+}
 
 ## Try to predict the binary response disease status (case or control)
 ##   using the quantile transformed measurements from the rcst tract
@@ -149,7 +150,6 @@ plot(fit3, select=1, scheme=2, Qtransform=TRUE, main="QT=TRUE", rug=FALSE,
      zlim=zlms, xlab="t", ylab="p(rcst)")
 
 vis.pfr(fit3, select=1, plot.type="contour")
-}
 
 }
 \references{
