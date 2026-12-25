@@ -102,8 +102,12 @@ local({
       expect_equal(attr(fit$smooth[[1]], "nCons"), 2)
     }
     fit <- pfr(y ~ af(X, basistype = "s", k = 15))
-    ref <- mgcv::gam(y ~ s(tmat, X, by = L, k = 15), sp = fit$sp)
-    expect_equal(as.vector(fitted(fit)), as.vector(fitted(ref)))
+    # same fitted values as without the constraints
+    ref <- penalized_ls_fitted(
+      y, list(mgcv::s(tmat, X, by = L, k = 15)),
+      list(tmat = tmat, X = X, L = L), fit$sp
+    )
+    expect_equal(as.vector(fitted(fit)), ref)
     # no linear trend of the average curve of surface values
     expect_lt(max(abs(crossprod(cbind(1, argvals), colSums(surface_at_data(fit))))), 1e-6)
   })
@@ -157,10 +161,15 @@ local({
     # integrate to zero are not
     Lvar <- L * rexp(n)
     fit <- pfr(y ~ af(X, L = Lvar))
-    ref <- mgcv::gam(y ~ te(tmat, X, by = Lvar), sp = fit$sp)
-    expect_equal(as.vector(fitted(fit)), as.vector(fitted(ref)))
+    ref <- penalized_ls_fitted(
+      y, list(mgcv::te(tmat, X, by = Lvar)),
+      list(tmat = tmat, X = X, Lvar = Lvar), fit$sp
+    )
+    expect_equal(as.vector(fitted(fit)), ref)
     expect_equal(fit$rank, length(fit$coefficients))
-    expect_length(fit$coefficients, length(ref$coefficients) - 4)
+    # intercept and 5 * 5 coefficients, without 4 of the 5 functions of t
+    expect_length(fit$coefficients, 1 + 5 * 5 - 4)
+    expect_true(all(is.finite(coef(fit)$se)))
     # weights with a different shape for each curve
     Lvar <- L * matrix(rexp(n * J), n)
     fit <- pfr(y ~ af(X, L = Lvar))
