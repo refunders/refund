@@ -7,7 +7,7 @@
 \method{predict}{pfr}(
   object,
   newdata,
-  type = "response",
+  type = "link",
   se.fit = FALSE,
   terms = NULL,
   PredOutOfRange = FALSE,
@@ -24,13 +24,21 @@ i.e., functional predictors must be supplied as matrices with each row correspon
 observed function. Index variables for the functional covariates are reused from the fitted model
 object or alternatively can be supplied as attributes of the matrix of functional predictor values.
 Any variables in the model not specified in newdata are set to their average values from the data
-supplied during fitting the model}
+supplied during fitting the model. For \code{{lf.vd}} terms, new curves
+must be padded with \code{NA} beyond the end of their domain as for the fit,
+and \code{newdata} must also contain the variable given as \code{vd}, if any;
+terms with subject-specific \code{argvals} or user-defined weights \code{L}
+cannot be predicted for new data.}
 
-\item{type}{character; see \code{{predict.gam}} for details}
+\item{type}{character; see \code{{predict.gam}} for details. The default
+\code{"link"} returns predictions on the scale of the linear predictor, use
+\code{type = "response"} for the scale of the response.}
 
 \item{se.fit}{logical; see \code{{predict.gam}} for details}
 
-\item{terms}{character see \code{{predict.gam}} for details}
+\item{terms}{character see \code{{predict.gam}} for details. For
+\code{type = "terms"}, the name of a functional covariate can be used instead
+of the labels of its terms.}
 
 \item{PredOutOfRange}{logical; if this argument is true then any functional predictor values in
 newdata corresponding to \code{pfr} terms that are greater[less] than the maximum[minimum] of the

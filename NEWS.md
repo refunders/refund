@@ -21,6 +21,35 @@
   `multi.sp = TRUE` and for `method = "mix"` whenever `con` is supplied.
   Results for `method = "OLS"` and for `multi.sp = FALSE` with
   `method = "GLS"` are unchanged.
+* `?pfr_old` now explains that its first-order penalty shrinks coefficient
+  functions towards a constant (where `pfr()` with `lf()` shrinks towards a
+  linear function by default) and how the scale of `BetaHat` relates to the
+  coefficient function of `pfr()`. No code changes; tests compare `pfr_old()`
+  with scalar covariates to `pfr()` (#109).
+
+* New `predict()` method for `fpcr()` objects, for new functional predictors
+  given as a matrix or array (`xfuncs`) or as an `fd` object (`fdobj`), and
+  new scalar covariates (`covt`), with `type = "response"` or `"link"`. Without
+  new data it returns the fitted values. `fpcr()` objects now also contain
+  `mean.signal.term` and, with `store.gam = FALSE`, `family`. `fpcr()` no
+  longer fails for `mean.signal.term = TRUE` together with a `covt` matrix that
+  has column names (#102).
+
+* `predict()` for `pfr()` models now works with `newdata` for `lf.vd()` terms
+  (default or user-supplied `vd`, common `argvals`); before, it failed with
+  "object 'X.arg' not found". For `type = "terms"`, the columns keep their
+  names, and the name of a functional covariate can be used in `terms`. The
+  default `type` in the signature of `predict.pfr()` is now `"link"`: this is
+  what was always returned when `type` was not given, although the signature
+  said `"response"`. No predictions change (#63).
+
+* `pfr()` now stops with an error if two terms need different data under the
+  same internal name, e.g. `lf(A) + af(A)` or `lf(A, argvals = w) + fpc(A)`.
+  Before, the data of one term silently replaced those of the other and the
+  fit was wrong. `fpc()` terms no longer fail for curves with missing values:
+  such curves are left out of the principal components and of the fit, as
+  documented. Tests now compare models with several `fpc()` terms to models
+  set up by hand (#62).
 
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables

@@ -116,8 +116,14 @@ A list with components \item{gamObject}{if \code{store.gam = TRUE},
 an object of class \code{gam} (see \code{\link[mgcv]{gamObject}} in the
 \pkg{mgcv} package documentation).} \item{fhat}{coefficient function
 estimate.} \item{se}{pointwise Bayesian standard error.}
-\item{undecor.coef}{undecorrelated coefficient for covariates.}
-\item{argvals}{the supplied value of \code{argvals}.} \item{cv.table}{a
+\item{undecor.coef}{undecorrelated coefficient for covariates: the
+linear predictor is \code{cbind(1, covt) \%*\% t(undecor.coef) + xfuncs
+\%*\% fhat} (with the mean of each signal as second column if
+\code{mean.signal.term = TRUE}); see \code{\link{predict.fpcr}}.}
+\item{argvals}{the supplied value of \code{argvals}.}
+\item{mean.signal.term}{the supplied value of \code{mean.signal.term}.}
+\item{family}{the family object (also if \code{store.gam = FALSE}).}
+\item{cv.table}{a
 table giving the CV criterion for each combination of \code{nbasis} and
 \code{ncomp}, if \code{store.cv = TRUE}; otherwise, the CV criterion only
 for the optimized combination of these parameters.  Set to \code{NULL} if
@@ -179,6 +185,14 @@ all.equal(gasmod1$fhat, gasmod2$fhat, gasmod3$fhat)
 # to get the same coefficient function values as with Methods 2 & 3.
 }
 
+# Predict the octane ratings of samples that were not used for the fit
+train = 1:50
+gasmod4 = fpcr(gasoline$octane[train], xfuncs = gasoline$NIR[train, ],
+               ncomp = 20)
+pred = predict(gasmod4, xfuncs = gasoline$NIR[-train, ])
+plot(pred, gasoline$octane[-train], xlab = "Predicted", ylab = "Observed")
+abline(0, 1)
+
 ### 2D functional predictor example ###
 
 n = 200; d = 70
@@ -226,6 +240,9 @@ models with images as predictors.  \emph{Biometrics}, 66, 61--69.
 
 Wood, S. N. (2006). \emph{Generalized Additive Models: An Introduction with
 R}. Boca Raton, FL: Chapman & Hall.
+}
+\seealso{
+\code{\link{predict.fpcr}}, \code{\link{plot.fpcr}}
 }
 \author{
 Philip Reiss \email{phil.reiss@nyumc.org}, Lan Huo

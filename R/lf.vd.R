@@ -108,6 +108,10 @@
 #'      used by \code{mgcv::gam}}
 #'    \item{LXname}{the name of the \code{by} variable used by \code{s} or \code{te}
 #'      in the \code{formula} for \code{mgcv::gam}}
+#'    \item{argvals, integration, vd.expr, L.user}{the common grid of the
+#'      curves (\code{NULL} for subject-specific \code{argvals}), the
+#'      integration rule, the unevaluated \code{vd} argument and whether
+#'      \code{L} was supplied; used by \code{{predict.pfr}} for new data}
 #' @export
 #' @author Jonathan E. Gellar <JGellar@@mathematica-mpr.com>
 #' @references Gellar, Jonathan E., Elizabeth Colantuoni, Dale M. Needham, and
@@ -175,47 +179,19 @@ lf.vd <- function(
   integration <- match_pfr_integration(integration)
   basistype <- match.arg(basistype)
 
-  # Set up functions
-  n = nrow(X)
-  J = ncol(X)
-  J.i <- apply(X, 1, function(x) max(which(!is.na(x))))
-
-  # Create coordinate matrices
-  if (is.null(dim(argvals))) {
-    argvals <- t(argvals)
-    stopifnot(ncol(argvals) == J)
-    if (nrow(argvals) == 1) {
-      argvals <- matrix(as.vector(argvals), nrow = n, ncol = J, byrow = T)
-    }
-    stopifnot(nrow(argvals) == n)
+  # Coordinates, weights and weighted curves
+  vd.expr <- if (is.null(vd)) NULL else substitute(vd)
+  L.user <- !is.null(L)
+  argvals.common <- if (is.null(dim(argvals))) {
+    as.vector(argvals)
+  } else if (isTRUE(all(t(argvals) == argvals[1, ]))) {
+    argvals[1, ]
   }
-  if (is.null(vd))
-    # Defaults to the last non-NA value of argvals for that function
-    vd <- sapply(1:nrow(X), function(i) argvals[i, J.i[i]])
-  if (is.null(dim(vd))) {
-    vd <- t(vd)
-    stopifnot(ncol(vd) == n)
-    if (nrow(vd) == 1) {
-      vd <- matrix(as.vector(vd), nrow = n, ncol = J)
-    }
-    stopifnot(nrow(vd) == n)
-  }
-
-  # Process Functional Predictor
-  if (!is.null(L)) {
-    stopifnot(nrow(L) == n, ncol(L) == J)
-  } else {
-    L <- getL(argvals, integration = integration, n.int = J.i)
-  }
-  LX <- L * X
-
-  # Zero-out unused coordinates. For argvals and vd, this means we set them to
-  # any other (used) coordinate combination. This ensures they won't affect the
-  # range of values used to set up the basis.
-  # For LX, we set the weight to 0.
-  argvals[is.na(LX)] <- argvals[!is.na(LX)][1]
-  vd[is.na(LX)] <- vd[!is.na(LX)][1]
-  LX[is.na(LX)] <- 0
+  vd.data <- lf.vd_data(X, argvals, vd, L, integration)
+  argvals <- vd.data$argvals
+  vd <- vd.data$vd
+  L <- vd.data$L
+  LX <- vd.data$LX
 
   # Term names for basis construction
   argname <- paste(deparse(substitute(X)), ".arg", sep = "")
@@ -280,9 +256,61 @@ lf.vd <- function(
     L = L,
     argname = argname,
     vdname = vdname,
-    LXname = LXname
+    LXname = LXname,
+    # needed by predict.pfr() to set up the term for new curves
+    argvals = argvals.common,
+    integration = integration,
+    vd.expr = vd.expr,
+    L.user = L.user
   )
   return(res)
+}
+
+# Coordinates (argvals, vd), integration weights and weighted curves of a
+# variable-domain term; used by lf.vd() and, for new curves, by predict.pfr().
+lf.vd_data <- function(X, argvals, vd = NULL, L = NULL, integration) {
+  n = nrow(X)
+  J = ncol(X)
+  J.i <- apply(X, 1, function(x) max(which(!is.na(x))))
+
+  # Create coordinate matrices
+  if (is.null(dim(argvals))) {
+    argvals <- t(argvals)
+    stopifnot(ncol(argvals) == J)
+    if (nrow(argvals) == 1) {
+      argvals <- matrix(as.vector(argvals), nrow = n, ncol = J, byrow = T)
+    }
+    stopifnot(nrow(argvals) == n)
+  }
+  if (is.null(vd))
+    # Defaults to the last non-NA value of argvals for that function
+    vd <- sapply(1:nrow(X), function(i) argvals[i, J.i[i]])
+  if (is.null(dim(vd))) {
+    vd <- t(vd)
+    stopifnot(ncol(vd) == n)
+    if (nrow(vd) == 1) {
+      vd <- matrix(as.vector(vd), nrow = n, ncol = J)
+    }
+    stopifnot(nrow(vd) == n)
+  }
+
+  # Process Functional Predictor
+  if (!is.null(L)) {
+    stopifnot(nrow(L) == n, ncol(L) == J)
+  } else {
+    L <- getL(argvals, integration = integration, n.int = J.i)
+  }
+  LX <- L * X
+
+  # Zero-out unused coordinates. For argvals and vd, this means we set them to
+  # any other (used) coordinate combination. This ensures they won't affect the
+  # range of values used to set up the basis.
+  # For LX, we set the weight to 0.
+  argvals[is.na(LX)] <- argvals[!is.na(LX)][1]
+  vd[is.na(LX)] <- vd[!is.na(LX)][1]
+  LX[is.na(LX)] <- 0
+
+  list(argvals = argvals, vd = vd, L = L, LX = LX)
 }
 
 

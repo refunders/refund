@@ -251,13 +251,34 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
     newtrmstrings[where.refund] <- sapply(fterms, function(x) {
       safeDeparse(x$call)
     })
-    lapply(fterms, function(x) {
-      lapply(names(x$data), function(nm) {
+    for (i in seq_along(fterms)) {
+      x <- fterms[[i]]
+      for (nm in names(x$data)) {
+        # Terms for the same covariate use the same names for their data, e.g.
+        # "A.tmat" and "L.A" for lf(A) and af(A). They can only share a
+        # variable if they need the same values.
+        if (
+          exists(nm, envir = newfrmlenv, inherits = FALSE) &&
+            !isTRUE(all.equal(
+              c(get(nm, envir = newfrmlenv)),
+              c(x$data[[nm]])
+            ))
+        ) {
+          stop(
+            "Term ",
+            names(fterms)[i],
+            " and an earlier term use different data under the same name '",
+            nm,
+            "'. Terms for the same functional covariate must use the same ",
+            "argvals, and e.g. lf() and af() terms cannot be combined for the ",
+            "same covariate. Use a differently named copy of the covariate ",
+            "in one of the terms.",
+            call. = FALSE
+          )
+        }
         assign(x = nm, value = x$data[[nm]], envir = newfrmlenv)
-        invisible(NULL)
-      })
-      invisible(NULL)
-    })
+      }
+    }
     fterms <- lapply(fterms, function(x) x[names(x) != "data"])
   } else fterms <- NULL
 

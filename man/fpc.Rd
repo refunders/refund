@@ -19,8 +19,9 @@ fpc(
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
 where \code{N} is the number of columns and \code{J} is the number of
-evaluation points. May include missing/sparse functions, which are
-indicated by \code{NA} values. Alternatively, can be an object of class
+evaluation points. Curves with missing values (\code{NA}) are not used:
+they are left out of the principal components decomposition and of the
+model fit. Alternatively, can be an object of class
 \code{"fd"}; see \code{[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for

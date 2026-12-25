@@ -8,8 +8,9 @@
 #'
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
 #'   where \code{N} is the number of columns and \code{J} is the number of
-#'   evaluation points. May include missing/sparse functions, which are
-#'   indicated by \code{NA} values. Alternatively, can be an object of class
+#'   evaluation points. Curves with missing values (\code{NA}) are not used:
+#'   they are left out of the principal components decomposition and of the
+#'   model fit. Alternatively, can be an object of class
 #'   \code{"fd"}; see \code{[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
@@ -224,7 +225,9 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   sm <- mgcv::smooth.construct(obj, data = data[obj$term], knots = NULL)
 
   # Create PC Basis: need X, B, and V.A
-  XB <- xt$X %*% sm$X
+  # Curves with missing values are not used for the principal components; the
+  # fit drops them as well, as their weighted curves are missing
+  XB <- xt$X[stats::complete.cases(xt$X), , drop = FALSE] %*% sm$X
   res <- switch(
     xt$method,
     svd = {
