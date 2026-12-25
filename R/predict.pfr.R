@@ -12,11 +12,19 @@
 #' observed function. Index variables for the functional covariates are reused from the fitted model
 #' object or alternatively can be supplied as attributes of the matrix of functional predictor values.
 #' Any variables in the model not specified in newdata are set to their average values from the data
-#' supplied during fitting the model
+#' supplied during fitting the model. For \code{{lf.vd}} terms, new curves
+#' must be padded with \code{NA} beyond the end of their domain as for the fit,
+#' and \code{newdata} must also contain the variable given as \code{vd}, if any;
+#' terms with subject-specific \code{argvals} or user-defined weights \code{L}
+#' cannot be predicted for new data.
 #'
-#' @param type character; see \code{{predict.gam}} for details
+#' @param type character; see \code{{predict.gam}} for details. The default
+#' \code{"link"} returns predictions on the scale of the linear predictor, use
+#' \code{type = "response"} for the scale of the response.
 #' @param se.fit logical; see \code{{predict.gam}} for details
-#' @param terms character see \code{{predict.gam}} for details
+#' @param terms character see \code{{predict.gam}} for details. For
+#' \code{type = "terms"}, the name of a functional covariate can be used instead
+#' of the labels of its terms.
 #' @param PredOutOfRange logical; if this argument is true then any functional predictor values in
 #' newdata corresponding to \code{pfr} terms that are greater[less] than the maximum[minimum] of the
 #' domain of the marginal basis for the rows of the tensor product smooth are set to the maximum[minimum]
@@ -51,7 +59,7 @@
 predict.pfr <- function(
   object,
   newdata,
-  type = "response",
+  type = "link",
   se.fit = FALSE,
   terms = NULL,
   PredOutOfRange = FALSE,
@@ -66,7 +74,6 @@ predict.pfr <- function(
   }
 
   call <- match.call()
-  string <- NULL
   if (!missing(newdata)) {
     nobs <- nrow(as.matrix(newdata[[1]]))
 
@@ -93,6 +100,20 @@ predict.pfr <- function(
           newdata[[cov]] <- newX
           is.af <- object$pfr$termtype[trm] == "af"
           is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer", "fpc")
+          is.vd <- object$pfr$termtype[trm] == "lf.vd"
+          if (is.vd) {
+            vdterm <- object$pfr$ft[[object$pfr$termnames[trm]]]
+            # other variables of the term, e.g. `vd`, are used with its curves
+            if (vdterm$argname == paste0(cov, ".arg")) {
+              termdata <- lf.vd_newdata(
+                vdterm,
+                newX,
+                newdata,
+                environment(object$pfr$formula)
+              )
+              gamdata <- add_term_data(gamdata, termdata, cov)
+            }
+          }
           if (is.af) {
             af <- object$pfr$ft[[object$pfr$termnames[trm]]]
 
@@ -314,7 +335,7 @@ predict.pfr <- function(
               gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
-          if (!(is.af || is.lf)) {
+          if (!(is.af || is.lf || is.vd)) {
             gamdata[[cov]] <- drop(newdata[[cov]])
           }
         }
@@ -337,27 +358,73 @@ predict.pfr <- function(
     ))
     on.exit(suppressMessages(try(untrace(splines::spline.des), silent = TRUE)))
   }
-  oterms <- terms
-  if (
-    type %in%
-      c("terms", "iterms") &
-      !all(
-        terms %in% c(names(object$smooth), attr(object$pterms, "term.labels"))
+  labels <- c(names(object$smooth), attr(object$pterms, "term.labels"))
+  if (type %in% c("terms", "iterms") && !all(terms %in% labels)) {
+    # the name of a functional covariate selects all terms that use its data
+    terms <- unique(unlist(lapply(terms, function(trm) {
+      if (trm %in% labels) return(trm)
+      vars <- c(
+        outer(unique(c(trm, make.names(trm))), c(".tmat", ".omat", ".arg", ".vd"), paste0),
+        outer(c("L.", "L_fpc.", "L_peer."), unique(c(trm, make.names(trm))), paste0)
       )
-  ) {
-    if (terms %in% unlist(varmap)) {
-      tnames <- c(names(object$smooth), attr(object$pterms, "term.labels"))
-      terms <- tnames[grep(paste(string, "[,\\.\\)]", sep = ""), tnames)]
-    } else {
-      stop("Invalid terms specified")
-    }
+      found <- names(object$smooth)[sapply(object$smooth, function(sm) {
+        any(c(sm$term, sm$by) %in% vars)
+      })]
+      if (!length(found)) stop("Invalid terms specified: ", trm)
+      found
+    })))
   }
   call[[1]] <- mgcv::predict.gam
   call$object <- as.name("object")
   call$terms <- terms
   res <- eval(call)
-  if (type %in% c("terms", "iterms")) colnames(res) <- oterms
   return(res)
+}
+
+# Data of an lf.vd() term for new curves: the coordinates and weighted curves
+# are set up as for the fit, with the settings stored by lf.vd().
+lf.vd_newdata <- function(term, X, newdata, env) {
+  if (is.null(term$integration)) {
+    stop(
+      "Prediction for new data needs an lf.vd() term set up by the current ",
+      "version of refund; please refit the model."
+    )
+  }
+  if (is.null(term$argvals) || term$L.user) {
+    stop(
+      "Prediction for new data is not implemented for lf.vd() terms with ",
+      "subject-specific argvals or user-supplied integration weights L."
+    )
+  }
+  X <- as.matrix(X)
+  if (ncol(X) != length(term$argvals)) {
+    stop(
+      "Provided data for the functional covariate of an lf.vd() term does ",
+      "not have the same observation times as the original data"
+    )
+  }
+  vd <- NULL
+  if (!is.null(term$vd.expr)) {
+    vd <- tryCatch(
+      eval(term$vd.expr, as.list(newdata), env),
+      error = function(e) NULL
+    )
+    if (
+      !is.numeric(vd) ||
+        !(length(vd) == nrow(X) || identical(dim(vd), dim(X)))
+    ) {
+      stop(
+        "newdata must contain the variable(s) in the vd argument of the ",
+        "lf.vd() term, <",
+        deparse1(term$vd.expr),
+        ">, with one value per new curve."
+      )
+    }
+  }
+  vd.data <- lf.vd_data(X, term$argvals, vd, NULL, term$integration)
+  termdata <- vd.data[c("argvals", "vd", "LX")]
+  names(termdata) <- c(term$argname, term$vdname, term$LXname)
+  termdata
 }
 
 # Add the data of one term to the data for predict.gam(). Terms for the same

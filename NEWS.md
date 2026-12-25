@@ -1,5 +1,13 @@
 # refund (development version)
 
+* `predict()` for `pfr()` models now works with `newdata` for `lf.vd()` terms
+  (default or user-supplied `vd`, common `argvals`); before, it failed with
+  "object 'X.arg' not found". For `type = "terms"`, the columns keep their
+  names, and the name of a functional covariate can be used in `terms`. The
+  default `type` in the signature of `predict.pfr()` is now `"link"`: this is
+  what was always returned when `type` was not given, although the signature
+  said `"response"`. No predictions change (#63).
+
 * `pfr()` now stops with an error if two terms need different data under the
   same internal name, e.g. `lf(A) + af(A)` or `lf(A, argvals = w) + fpc(A)`.
   Before, the data of one term silently replaced those of the other and the

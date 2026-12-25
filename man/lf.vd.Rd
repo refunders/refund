@@ -72,6 +72,10 @@ a list with the following entries
      used by \code{mgcv::gam}}
    \item{LXname}{the name of the \code{by} variable used by \code{s} or \code{te}
      in the \code{formula} for \code{mgcv::gam}}
+   \item{argvals, integration, vd.expr, L.user}{the common grid of the
+     curves (\code{NULL} for subject-specific \code{argvals}), the
+     integration rule, the unevaluated \code{vd} argument and whether
+     \code{L} was supplied; used by \code{{predict.pfr}} for new data}
 }
 \description{
 This function defines the a variable-domain functional regression term
