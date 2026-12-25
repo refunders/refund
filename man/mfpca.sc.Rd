@@ -30,8 +30,10 @@ mfpca.sc(
 
 \item{argvals}{function argument.}
 
-\item{nbasis}{number of B-spline basis functions used for estimation of the
-mean function and bivariate smoothing of the covariance surface.}
+\item{nbasis}{number of spline basis functions used for estimation of the
+mean functions (thin plate regression splines) and, for each of the two
+margins, for bivariate smoothing of the covariance surfaces (tensor product
+of cubic regression splines).}
 
 \item{pve}{proportion of variance explained: used to choose the number of
 principal components.}

@@ -1,5 +1,17 @@
 # refund (development version)
 
+* `fpca.face()` for curves with missing values (#156): the smoothing splines used
+  as starting values for the imputation could take huge values within gaps, from
+  which the iterations did not recover (`sigma2 = 0` and useless fits, without a
+  warning). They are now limited to the range of the observed values of the
+  curve. **Results change** if this limit is exceeded: e.g. with 30% of the values
+  of `DTI$cca` missing at random, the prediction error for these values was 0.46
+  standard deviations in one draw and is 0.17; for `DTI$cca` and `DTI$rcst` as they are
+  (0.1% and 3.5% missing), fitted values change by less than 0.01%.
+  There is now a warning for data with long gaps (more than 40% of the grid in
+  more than 10% of the curves), for which the method is not suited. The
+  percentages of explained variance in the example of `?fpca.face` and the
+  description of the spline bases in `?mfpca.sc` were wrong.
 * `fpca.lfda()` (#150):
     * `LongiModel.method = "lme"` failed for balanced designs ("object 'subj' not
       found").
