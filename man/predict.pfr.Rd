@@ -22,7 +22,9 @@ are required. If this is not provided then predictions corresponding to the orig
 returned. All variables provided to newdata should be in the format supplied to \code{{pfr}},
 i.e., functional predictors must be supplied as matrices with each row corresponding to one
 observed function. Index variables for the functional covariates are reused from the fitted model
-object or alternatively can be supplied as attributes of the matrix of functional predictor values.
+object. For \code{type = "lpmatrix"} only, functional predictors can be observed on another grid
+if matrices of the argument values and of the integration weights with the dimensions of the
+functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.
 Any variables in the model not specified in newdata are set to their average values from the data
 supplied during fitting the model. For \code{{lf.vd}} terms, new curves
 must be padded with \code{NA} beyond the end of their domain as for the fit,
@@ -49,8 +51,9 @@ outside the range of this basis produces an error}
 \item{...}{additional arguments passed on to \code{{predict.gam}}}
 }
 \value{
-If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values in long
-format. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
+If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values with one
+row per observation, which yields the values of the linear predictor when postmultiplied by the
+coefficient vector. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
 respectively. If \code{type == "terms" or "iterms"} each of these lists is a list of matrices of the
 same dimension as the response for newdata containing the linear predictor and its se for each term
 }

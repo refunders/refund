@@ -6,7 +6,8 @@
 #' \dQuote{Bayesian} confidence bands constructed using the method in Marra and Wood (2012).  See the details.
 #' @param object an \code{fgam} object, produced by \code{{fgam}}
 #' @param af.term character; the name of the functional predictor to be plotted.  Only important
-#' if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}
+#' if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}.
+#' If there are several \code{af} terms for the same functional predictor, the first one is plotted
 #' @param xval a number in the range of functional predictor to be plotted.  The surface will be plotted
 #' with the first argument of the estimated surface fixed at this value. For terms fit with
 #' \code{Qtransform = TRUE}, a number in [0, 1] on the quantile scale
@@ -119,35 +120,53 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
   smind <- which(sapply(object$smooth, function(sm){
     all(c(af$xindname, af$tindname) %in% sm$term) && sm$by == af$Lname
   }))
-  if(length(smind) != 1)
+  if(!length(smind))
     stop('The specified af.term is not valid')
-  sm <- object$smooth[[smind]]
+  sm <- object$smooth[[smind[1]]]
+
+  vis_surface(object, sm, xname=af$xindname, tname=af$tindname,
+              xlabel=tolower(af.term),
+              Qtransform=isTRUE(af$Qtransform) | !is.null(sm$QT),
+              xval=xval, tval=tval, deriv2=deriv2, theta=theta,
+              plot.type=plot.type, ticktype=ticktype, ...)
+}
+
+## Evaluate and plot the surface F(x,t) of a bivariate smooth: common code of
+## vis.fgam() and vis.pfr().
+##   sm             the smooth, an element of object$smooth
+##   xname, tname   its variables that are used as x and t
+##   xlabel, tlabel their names in titles and axis labels
+##   Qtransform     TRUE if the surface is a function of p = G_t(x)
+##   t.horizontal   show t on the horizontal axis of the contour plot?
+vis_surface <- function(object, sm, xname, tname, xlabel, tlabel = 't', Qtransform = FALSE,
+                        xval = NULL, tval = NULL, deriv2 = FALSE, theta = 50,
+                        plot.type = 'persp', ticktype = 'detailed',
+                        t.horizontal = FALSE, ...){
   tind <- sm$first.para:sm$last.para
 
   ## with a quantile transformation the surface is a function of p = G_t(x):
   ## af_old() stores p in the model frame, af() transforms within the smooth
-  Qtransform <- isTRUE(af$Qtransform) | !is.null(sm$QT)
-  if(inherits(sm, 'dt.smooth') & !is.null(sm$QT)){
+  if(!is.null(sm$QT)){
     Xrange <- c(0, 1)
-    class(sm) <- sm$xt$class
-    sm$xt <- sm$xt$xt
+    sm <- untransformed_smooth(sm)
   }else{
-    Xrange <- range(object$model[[af$xindname]])
+    Xrange <- range(object$model[[xname]])
   }
-  trange <- range(object$model[[af$tindname]])
+  trange <- range(object$model[[tname]])
 
   ## design matrix of F(x,t) at the points (xvals, tvals)
   afmat <- function(xvals, tvals){
-    newdata <- data.frame(xvals, tvals, 1)
-    names(newdata) <- c(af$xindname, af$tindname, af$Lname)
+    newdata <- data.frame(xvals, tvals)
+    names(newdata) <- c(xname, tname)
+    if(sm$by != 'NA')
+      newdata[[sm$by]] <- if(is.null(sm$by.level)) 1 else sm$by.level
     mgcv::PredictMat(sm, newdata)
   }
 
-  tvar <- tolower(af.term)
   if(Qtransform){
-    mtitle <- bquote(paste(hat(F),'(p,t),   p=',hat(G)[t],'(',.(tvar),')',sep=''))
+    mtitle <- bquote(paste(hat(F),'(p,',.(tlabel),'),   p=',hat(G)[.(tlabel)],'(',.(xlabel),')',sep=''))
   }else{
-    mtitle <- bquote(paste(hat(F),'(',.(tvar),',t)',sep=''))
+    mtitle <- bquote(paste(hat(F),'(',.(xlabel),',',.(tlabel),')',sep=''))
   }
 
   if(!(length(tval)+length(xval))){
@@ -163,7 +182,7 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       zfacet <- (z[-1,-1]+z[-1,-nfine]+z[-nfine,-1]+z[-nfine,-nfine])/4
       cols <- rev(heat.colors(100))[cut(zfacet,100,labels=FALSE,include.lowest=TRUE)]
       args <- list(x=xvals,y=tvals,z=z,theta=theta,ticktype=ticktype,col=cols,
-                   xlab=paste('\n',ifelse(Qtransform,'p',tvar),sep=''),ylab='\nt',
+                   xlab=paste('\n',ifelse(Qtransform,'p',xlabel),sep=''),ylab=paste('\n',tlabel,sep=''),
                    zlab='',main=as.expression(mtitle))
       dots <- list(...)
       args[names(dots)] <- dots
@@ -175,9 +194,14 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       # not making use of vis.gam because want colour key/legend
       newX <- newdata[[1]]
       newot <- newdata[[2]]
-      xlab=ifelse(Qtransform,'p',tvar)
-      lattice::levelplot(preds~newX*newot,contour=TRUE,labels=TRUE,pretty=TRUE,ylab='t',xlab=xlab,
-                col.regions=rev(heat.colors(100)),main=as.expression(mtitle),...)
+      xlab=ifelse(Qtransform,'p',xlabel)
+      if(t.horizontal){
+        lattice::levelplot(preds~newot*newX,contour=TRUE,labels=TRUE,pretty=TRUE,ylab=xlab,xlab=tlabel,
+                  col.regions=rev(heat.colors(100)),main=as.expression(mtitle),...)
+      }else{
+        lattice::levelplot(preds~newX*newot,contour=TRUE,labels=TRUE,pretty=TRUE,ylab=tlabel,xlab=xlab,
+                  col.regions=rev(heat.colors(100)),main=as.expression(mtitle),...)
+      }
 
     }else{
       stop('plot.type must be "persp" or "contour"')
@@ -193,20 +217,20 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       }
     }
     nfine <- 200
-    afterm <- ifelse(Qtransform, 'p', tvar)
+    afterm <- ifelse(Qtransform, 'p', xlabel)
 
     if(length(xval)){
       tvals <- seq(trange[1],trange[2],l=nfine)
       xvals <- rep(xval,l=nfine)
-      xlab='t'
+      xlab=tlabel
       x=tvals
       if(!deriv2){
-        main=bquote(paste(hat(F)(.(round(xval,3)),t),' by t',sep=''))
-        ylab=bquote(paste(hat(F)(.(round(xval,3)),t),sep=''))
+        main=bquote(paste(hat(F)(.(round(xval,3)),.(tlabel)),' by ',.(tlabel),sep=''))
+        ylab=bquote(paste(hat(F)(.(round(xval,3)),.(tlabel)),sep=''))
       }else{
-        main=bquote(paste(frac(partialdiff^2,partialdiff*.(afterm)^2)*hat('F')(.(afterm),t),
-                          '|',phantom()[.(afterm)==.(round(xval,3))],' by t',sep=''))
-        ylab=bquote(paste(frac(partialdiff^2,partialdiff*.(afterm)^2)*hat('F')(.(afterm),t),
+        main=bquote(paste(frac(partialdiff^2,partialdiff*.(afterm)^2)*hat('F')(.(afterm),.(tlabel)),
+                          '|',phantom()[.(afterm)==.(round(xval,3))],' by ',.(tlabel),sep=''))
+        ylab=bquote(paste(frac(partialdiff^2,partialdiff*.(afterm)^2)*hat('F')(.(afterm),.(tlabel)),
                                        '|',phantom()[.(afterm)==.(round(xval,3))],sep=''))
       }
     }else{ #t fixed
@@ -259,4 +283,13 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       abline(h=0,lty=2)
     invisible(data.frame(x=xvals,t=tvals,fit=preds,se=se.preds,lower=lcl,upper=ucl))
   }
+}
+
+## The smooth within an af(..., Qtransform = TRUE) term: a function of t and of
+## the quantiles p = G_t(x) themselves, without the transformation of x to p.
+untransformed_smooth <- function(sm){
+  class(sm) <- sm$xt$class
+  sm$xt <- sm$xt$xt
+  sm$QT <- NULL
+  sm
 }

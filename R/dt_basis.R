@@ -125,8 +125,13 @@ smooth.construct.dt.smooth.spec <- function(object, data, knots) {
       if (f=="QTransform")
         object$QT <- TRUE
       tf[[i]] <- getTF(f, length(object$term))
-    } else if (!is.function(f))
+    } else if (!is.function(f)) {
       stop("Unrecognized type for 'dt' transformation function")
+    } else {
+      # The raw data are stored in the environment of the function below. Use an
+      # environment of its own for each smooth instead of the user's workspace.
+      environment(tf[[i]]) <- new.env(parent = environment(f))
+    }
   }
   
   # Names of tf are the names of the variables to transform
@@ -242,10 +247,10 @@ getTF <- function(fname, nterm) {
               u1 <- as.numeric(levels(idx))
               idx1 <- which(u1 == max(u1[u1<as.numeric(lev)]))
               idx2 <- which(u1 == min(u1[u1>as.numeric(lev)]))
-              bounds <- sapply(c(idx1, idx2), function(i) {
+              bounds <- matrix(sapply(c(idx1, idx2), function(i) {
                 approx(x0[idx == levels(idx)[i]], tmp[[i]],
                        xout = x[newidx == lev], rule=2)$y
-              })
+              }), ncol = 2)
               apply(bounds, 1, function(y) {
                 approx(as.numeric(levels(idx)[idx1:idx2]), c(y[1], y[2]),
                        xout = as.numeric(lev), rule=2)$y
@@ -346,9 +351,10 @@ Predict.matrix.dt.smooth <- function(object, data) {
 
 if(getRversion() >= "2.15.1")  utils::globalVariables("t0")
 if(getRversion() >= "2.15.1")  utils::globalVariables("retNA")
-QTFunc <- function(t,x,retNA) {
-  if (!exists("x0")) x0 <- x
-  if (!exists("t0")) t0 <- t
+# x0, t0: data that define the transformation
+QTFunc <- function(t,x,retNA,x0=x,t0=t) {
+  force(x0)
+  force(t0)
   tmp <- tapply(x0, t0, function(y) {(rank(y)-1)/(length(y)-1)}, simplify=F)
   idx <- factor(t0)
   if (!is.character(all.equal(x,x0)) & !is.character(all.equal(t,t0))) {

@@ -67,9 +67,12 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                      simplify = FALSE)
     for (cov in names(newdata)) {
       trms <- which(sapply(varmap, function(x) cov %in% x))
-      J <- ncol(as.matrix(newdata[[cov]]))
+      newX <- newdata[[cov]]
+      J <- ncol(as.matrix(newX))
       if (length(trms) != 0) {
         for (trm in trms) {
+          # processing for the previous term may have changed the curves
+          newdata[[cov]] <- newX
           is.af <- trm %in% object$fgam$where$where.af
           is.lf <- trm %in% object$fgam$where$where.lf
           if (is.af) {
@@ -107,7 +110,7 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                   }
                 }
               }
-              if (PredOutOfRange) {
+              if (PredOutOfRange && !isTRUE(af$Qtransform)) {
                 newdata[[cov]][newdata[[cov]]>af$Xrange[2]]  <- af$Xrange[2]
                 newdata[[cov]][newdata[[cov]]<af$Xrange[1]]  <- af$Xrange[1]
               }
@@ -132,20 +135,14 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
                 if(type=='lpmatrix' & J!=length(af$xind)){
                   stop('Prediction with quantile transformation only implemented for when new data observation times match original data observation times')
                 }
-                for (i in 1:nobs) {
-                  newdata[[cov]][i, ] <- mapply(function(tecdf,
-                                                         x) {
-                    tecdf(x)
-                  }, tecdf = af$ecdflist, x = newdata[[cov]][i,
-                                                             ])
-                }
+                newdata[[cov]] <- af_old_newdata(af, newdata[[cov]])
               }
               if (is.null(L) | is.null(tmat)) {
                 stop(paste('Functional covariate ',cov,' is not observed at the same times as the original data: supply attributes L and tmat of newdata',sep=''))
               }
-              gamdata[[paste(cov, ".omat", sep = "")]] <- newdata[[cov]]
-              gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[paste("L.", cov, sep = "")]] <- L
+              termdata <- list(newdata[[cov]], tmat, L)
+              names(termdata) <- c(paste0(cov, c(".omat", ".tmat")), paste0("L.", cov))
+              gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
           if (is.lf) {
@@ -200,9 +197,9 @@ predict.fgam <- function (object, newdata, type = "response", se.fit = FALSE,
               if (is.null(L) | is.null(tmat)) {
                 stop(paste('Functional covariate ',cov,' is not observed at the same times as the original data: supply attributes L and tmat of newdata',sep=''))
               }
-              gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[paste("L.", cov, sep = "")]] <- L *
-                newdata[[cov]]
+              termdata <- list(tmat, L * newdata[[cov]])
+              names(termdata) <- c(paste0(cov, ".tmat"), paste0("L.", cov))
+              gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
           if (!(is.af || is.lf)) {

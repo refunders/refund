@@ -284,34 +284,7 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
     newtrmstrings[where.refund] <- sapply(fterms, function(x) {
       safeDeparse(x$call)
     })
-    for (i in seq_along(fterms)) {
-      x <- fterms[[i]]
-      for (nm in names(x$data)) {
-        # Terms for the same covariate use the same names for their data, e.g.
-        # "A.tmat" and "L.A" for lf(A) and af(A). They can only share a
-        # variable if they need the same values.
-        if (
-          exists(nm, envir = newfrmlenv, inherits = FALSE) &&
-            !isTRUE(all.equal(
-              c(get(nm, envir = newfrmlenv)),
-              c(x$data[[nm]])
-            ))
-        ) {
-          stop(
-            "Term ",
-            names(fterms)[i],
-            " and an earlier term use different data under the same name '",
-            nm,
-            "'. Terms for the same functional covariate must use the same ",
-            "argvals, and e.g. lf() and af() terms cannot be combined for the ",
-            "same covariate. Use a differently named copy of the covariate ",
-            "in one of the terms.",
-            call. = FALSE
-          )
-        }
-        assign(x = nm, value = x$data[[nm]], envir = newfrmlenv)
-      }
-    }
+    assign_term_data(fterms, newfrmlenv)
     fterms <- lapply(fterms, function(x) x[names(x) != "data"])
   } else fterms <- NULL
 
@@ -354,6 +327,7 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
   res.smooth <- if (as.character(fitter) %in% c("gamm4", "gamm")) {
     res$gam$smooth
   } else res$smooth
+  check_empty_smooths(res.smooth)
   names(res.smooth) <- sapply(res.smooth, function(x) x$label)
 
   if (as.character(fitter) %in% c("gamm4", "gamm")) {
@@ -385,4 +359,52 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
   }
 
   return(res)
+}
+
+# Assign the data of the refund-type terms of pfr() and fgam() to `env`. Terms
+# for the same covariate use the same names for their data, e.g. "A.tmat" and
+# "L.A" for lf(A) and af(A). They can only share a variable if they need the
+# same values.
+assign_term_data <- function(fterms, env) {
+  for (i in seq_along(fterms)) {
+    x <- fterms[[i]]
+    for (nm in names(x$data)) {
+      if (
+        exists(nm, envir = env, inherits = FALSE) &&
+          !isTRUE(all.equal(c(get(nm, envir = env)), c(x$data[[nm]])))
+      ) {
+        stop(
+          "Term ",
+          names(fterms)[i],
+          " and an earlier term use different data under the same name '",
+          nm,
+          "'. Terms for the same functional covariate must use the same ",
+          "argvals, and e.g. lf() and af() terms cannot be combined for the ",
+          "same covariate. Use a differently named copy of the covariate ",
+          "in one of the terms.",
+          call. = FALSE
+        )
+      }
+      assign(x = nm, value = x$data[[nm]], envir = env)
+    }
+  }
+}
+
+# mgcv removes the parts of a smooth that earlier smooths of the same variables
+# can represent as well for the given data, see ?mgcv::gam.side. If nothing is left, summary(),
+# plot() and predict() fail with "subscript out of bounds" for the fitted model.
+check_empty_smooths <- function(smooths) {
+  for (i in seq_along(smooths)) {
+    if (smooths[[i]]$last.para < smooths[[i]]$first.para) {
+      stop(
+        "Smooth term number ",
+        i,
+        ", ",
+        smooths[[i]]$label,
+        ", has no coefficients: earlier terms for the same covariate(s) can ",
+        "represent all of its contributions to the predictor. Remove one of these terms.",
+        call. = FALSE
+      )
+    }
+  }
 }

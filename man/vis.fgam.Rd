@@ -20,7 +20,8 @@ vis.fgam(
 \item{object}{an \code{fgam} object, produced by \code{{fgam}}}
 
 \item{af.term}{character; the name of the functional predictor to be plotted.  Only important
-if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}}
+if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}.
+If there are several \code{af} terms for the same functional predictor, the first one is plotted}
 
 \item{xval}{a number in the range of functional predictor to be plotted.  The surface will be plotted
 with the first argument of the estimated surface fixed at this value. For terms fit with
