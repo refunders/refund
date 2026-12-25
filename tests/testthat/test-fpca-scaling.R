@@ -189,7 +189,10 @@ test_that("fpca.lfda: marginal efunctions have unit mean square (#65)", {
   Y <- (a[id, ] + b[id, ] * Tij) %*% t(scal$phi) + matrix(rnorm(M * J * scal$D, sd = 0.1), M * J)
   f <- fpca.lfda(Y, subject.index = id, visit.index = rep(1:J, M), obsT = Tij,
                  funcArg = scal$tt, numTEvalPoints = 11, mFPCA.knots = 12,
-                 fbps.knots = c(5, 8), LongiModel.method = "fpca.sc")
+                 fbps.knots = c(5, 8))
+  # the default LongiModel.method is the first choice, "fpca.sc"; the default
+  # call used to fail with "the condition has length > 1" in R >= 4.2
+  expect_length(f$sFPCA.npc, f$mFPCA.npc)
   ef <- f$mFPCA.efunctions
   expect_equal(crossprod(ef) / scal$D, diag(ncol(ef)), tolerance = 1e-8)
   # mFPCA.evalues * J are the eigenvalues fpca.face() returns for the same data

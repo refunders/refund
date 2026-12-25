@@ -1,5 +1,10 @@
 # refund (development version)
 
+* `fpca.lfda()` works again with its default `LongiModel.method`: the
+  two-element default was compared with `==` inside `if ()`, which is an
+  error since R 4.2.0. It is now resolved with `match.arg()`, i.e. the default
+  is `"fpca.sc"` as documented.
+
 * The normalization of `efunctions`, `evalues` and `scores` returned by
   `fpca.sc()`, `fpca.face()`, `fpca.ssvd()`, `fpca2s()`, `mfpca.sc()`,
   `mfpca.face()` and `fpca.lfda()` is now documented in a common section

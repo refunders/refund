@@ -264,6 +264,8 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
                       gam.method = 'REML', gam.kT = 10){
   
   
+  LongiModel.method <- match.arg(LongiModel.method)
+
   #######################################
   # Retriving info
   #######################################
