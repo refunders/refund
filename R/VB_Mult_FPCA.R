@@ -26,7 +26,10 @@
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
 #'   \code{beta.LB}), fitted values (\code{Yhat}), random effects
 #'   (\code{ranef}), and the estimated residual FPC decomposition
-#'   (\code{fpca.obj}).
+#'   (\code{fpca.obj}). \code{Yhat}, \code{ranef} and the scores in
+#'   \code{fpca.obj} have one row per curve, in the order of the rows of the
+#'   data, so rows of \code{ranef} are identical for curves of the same
+#'   subject.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
 #' @export
@@ -85,14 +88,16 @@ vb_mult_fpca = function(
   IJ = sum(Ji)
   p = dim(W.des)[2]
 
-  SUBJ = factor(apply(Z.des %*% 1:dim(Z.des)[2], 1, sum))
-
-  ## find first observation
-  firstobs = rep(NA, length(unique(SUBJ)))
-  for (i in 1:length(unique(SUBJ))) {
-    firstobs[i] = which(SUBJ %in% unique(SUBJ)[i])[1]
-  }
-  Wi = W.des[firstobs, ]
+  ## Computations use contiguous blocks of subjects in the order of the columns
+  ## of Z.des. Results are returned in the original order of the rows.
+  SUBJ = subject_index(Z.des)
+  index = order(SUBJ)
+  original = order(index)
+  SUBJ = SUBJ[index]
+  Y = Y[index, , drop = FALSE]
+  X = X[index, , drop = FALSE]
+  W.des = W.des[index, , drop = FALSE]
+  Z.des = Z.des[index, , drop = FALSE]
 
   ## argvals
   if (!is.null(argvals)) {
@@ -126,7 +131,7 @@ vb_mult_fpca = function(
   mu.q.BW = matrix(0, nrow = Kt, ncol = p)
 
   sigma.q.BZ = diag(1, Kt)
-  mu.q.BZ = matrix(0, nrow = Kt, ncol = length(unique(SUBJ)))
+  mu.q.BZ = matrix(0, nrow = Kt, ncol = I)
 
   sigma.q.Bpsi = vector("list", Kp)
   for (k in 1:Kp) {
@@ -190,7 +195,7 @@ vb_mult_fpca = function(
     ## update b-spline parameters for subject random effects
     ###############################################################
 
-    for (subj in 1:length(unique(SUBJ))) {
+    for (subj in 1:I) {
       t.designmat.Z = t(kronecker(Theta, rep(1, Ji[subj])))
       sig.Z = kronecker(
         t(rep(1, Ji[subj])) %*% rep(1, Ji[subj]),
@@ -198,8 +203,8 @@ vb_mult_fpca = function(
       )
 
       mean.cur = as.vector(
-        fixef.cur[which(SUBJ == unique(SUBJ)[subj]), ] +
-          pcaef.cur[which(SUBJ == unique(SUBJ)[subj]), ]
+        fixef.cur[which(SUBJ == subj), ] +
+          pcaef.cur[which(SUBJ == subj), ]
       )
 
       sigma.q.BZ = solve(
@@ -210,7 +215,7 @@ vb_mult_fpca = function(
       mu.q.BZ[, subj] = sigma.q.BZ %*%
         (as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
           t.designmat.Z %*%
-            (as.vector(Y[which(SUBJ == unique(SUBJ)[subj]), ]) - mean.cur))
+            (as.vector(Y[which(SUBJ == subj), ]) - mean.cur))
     }
 
     ranef.cur = as.matrix(Z.des %*% t(mu.q.BZ) %*% t(Theta))
@@ -378,9 +383,9 @@ vb_mult_fpca = function(
   evalues = eigen(V, symmetric = TRUE, only.values = TRUE)$values[1:Kp]
 
   fpca.obj = list(
-    Yhat = pcaef.cur,
-    Y = Y - (fixef.cur + ranef.cur),
-    scores = mu.q.C %*%
+    Yhat = pcaef.cur[original, , drop = FALSE],
+    Y = (Y - (fixef.cur + ranef.cur))[original, , drop = FALSE],
+    scores = mu.q.C[original, , drop = FALSE] %*%
       psi.cur %*%
       efunctions %*%
       solve(t(efunctions) %*% (efunctions)),
@@ -401,8 +406,8 @@ vb_mult_fpca = function(
     beta.cur,
     beta.UB,
     beta.LB,
-    Yhat.subj,
-    ranef.cur,
+    Yhat.subj[original, , drop = FALSE],
+    ranef.cur[original, , drop = FALSE],
     mt_fixed,
     data,
     sigeps.pm,

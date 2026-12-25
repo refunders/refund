@@ -8,7 +8,8 @@
 #' or variational Bayes.
 #'
 #' @param formula a formula indicating the structure of the proposed model.
-#' Random intercepts are designated using \code{\link{re}}().
+#' Random intercepts are designated using \code{\link{re}}(). Rows of the data
+#' can be in any order.
 #' @param data an optional data frame, list or environment containing the
 #' variables in the model. If not found in data, the variables are taken from
 #' environment(formula), typically the environment from which the function is
@@ -21,6 +22,18 @@
 #' @param cov.method method used to estimate the residual covariance structure.
 #' Options are "FPCA" and "Wishart", with default "FPCA"
 #' @param ... additional arguments that are passed to individual fitting functions.
+#'
+#' @details
+#' Results for the curves are returned in the order of the rows of the data. For
+#' models with random intercepts, reordering the subjects does not change the
+#' results. Reordering the curves of the same subject changes the random numbers
+#' that are used for each curve, i.e. the draws of the Gibbs samplers and the
+#' starting values for \code{est.method = "VB"} with \code{cov.method = "FPCA"}.
+#'
+#' With \code{cov.method = "Wishart"}, the fixed effects of models with random
+#' intercepts are the mean of the subject-level curves. Covariates should then be
+#' constant within subjects: only their values in the first row of each subject
+#' are used, with a warning if they vary.
 #'
 #' @references
 #' Goldsmith, J., Kitago, T. (2016).

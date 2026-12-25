@@ -29,7 +29,9 @@
 #' @return A list of class \code{"fosr"} containing posterior mean estimates
 #'   (\code{beta.hat}), credible bounds (\code{beta.UB}, \code{beta.LB}),
 #'   fitted values (\code{Yhat}), random effects (\code{ranef}), and FPC
-#'   basis functions (\code{psi.pm}).
+#'   basis functions (\code{psi.pm}). \code{Yhat} and \code{ranef} have one row
+#'   per curve, in the order of the rows of the data, so rows of \code{ranef}
+#'   are identical for curves of the same subject.
 #' @importFrom splines bs
 #' @importFrom MASS mvrnorm
 #' @export
@@ -93,14 +95,15 @@ gibbs_mult_fpca = function(
   Ji = as.numeric(apply(Z.des, 2, sum))
   IJ = sum(Ji)
 
-  SUBJ = factor(apply(Z.des %*% 1:dim(Z.des)[2], 1, sum))
-
-  ## find first observation
-  firstobs = rep(NA, length(unique(SUBJ)))
-  for (i in 1:length(unique(SUBJ))) {
-    firstobs[i] = which(SUBJ %in% unique(SUBJ)[i])[1]
-  }
-  Wi = W.des[firstobs, ]
+  ## Computations use contiguous blocks of subjects in the order of the columns
+  ## of Z.des. Results are returned in the original order of the rows.
+  SUBJ = subject_index(Z.des)
+  index = order(SUBJ)
+  original = order(index)
+  SUBJ = SUBJ[index]
+  Y = Y[index, , drop = FALSE]
+  W.des = W.des[index, , drop = FALSE]
+  Z.des = Z.des[index, , drop = FALSE]
 
   ## bspline basis and penalty matrix
   Theta = bs(1:D, df = Kt, intercept = TRUE, degree = 3)
@@ -183,20 +186,20 @@ gibbs_mult_fpca = function(
     ## update b-spline parameters for subject random effects
     ###############################################################
 
-    for (subj in 1:length(unique(SUBJ))) {
+    for (subj in 1:I) {
       t.designmat.Z = t(kronecker(Theta, rep(1, Ji[subj])))
       sig.Z = kronecker(Ji[subj], t(Theta) %*% Theta)
 
       mean.cur = as.vector(
-        (fixef.cur[which(SUBJ == unique(SUBJ)[subj]), ] +
-          pcaef.cur[which(SUBJ == unique(SUBJ)[subj]), ])
+        (fixef.cur[which(SUBJ == subj), ] +
+          pcaef.cur[which(SUBJ == subj), ])
       )
 
       sigma = solve((1 / sig2.me) * sig.Z + (1 / lambda.ranef) * P.mat)
       mu = (1 / sig2.me) *
         sigma %*%
           (t.designmat.Z %*%
-            (as.vector(Y[which(SUBJ == unique(SUBJ)[subj]), ]) - mean.cur))
+            (as.vector(Y[which(SUBJ == subj), ]) - mean.cur))
 
       bz[, subj] = mvrnorm(1, mu = mu, Sigma = sigma)
     }
@@ -351,8 +354,8 @@ gibbs_mult_fpca = function(
     beta.pm,
     beta.UB,
     beta.LB,
-    fixef.pm + ranef.pm,
-    ranef.pm,
+    (fixef.pm + ranef.pm)[original, , drop = FALSE],
+    ranef.pm[original, , drop = FALSE],
     mt_fixed,
     data,
     psi.pm

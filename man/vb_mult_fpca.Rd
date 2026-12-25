@@ -38,7 +38,10 @@ A list of class \code{"fosr"} containing estimated coefficient
   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
   \code{beta.LB}), fitted values (\code{Yhat}), random effects
   (\code{ranef}), and the estimated residual FPC decomposition
-  (\code{fpca.obj}).
+  (\code{fpca.obj}). \code{Yhat}, \code{ranef} and the scores in
+  \code{fpca.obj} have one row per curve, in the order of the rows of the
+  data, so rows of \code{ranef} are identical for curves of the same
+  subject.
 }
 \description{
 Fitting function for function-on-scalar regression for multilevel data.

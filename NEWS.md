@@ -3,6 +3,15 @@
 * `bayes_fosr()` and its fitting functions (`ols_cs()`, `gls_cs()`, `vb_*()`,
   `gibbs_*()`) no longer warn "non-list contrasts argument ignored" on every
   call (#143). Results do not change.
+* `bayes_fosr()` with random intercepts `re(id)` (`vb_mult_fpca()`,
+  `vb_mult_wish()`, `gibbs_mult_fpca()`, `gibbs_mult_wish()`) no longer needs
+  rows sorted by the levels of `id` (#142). Curves were assigned to the wrong
+  subjects otherwise, e.g. also for contiguous subjects with character ids that
+  are not in alphabetical order, or the call failed for unequal group sizes.
+  **Numerical results change** for such data; results for data sorted by the
+  levels of `id` are identical. Missing ids are now a clear error, and the
+  Wishart fitters warn if covariates vary within subjects, because they only use
+  the values in the first row of each subject.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements

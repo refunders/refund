@@ -4,6 +4,10 @@
 #' This function estimates model parameters using a Gibbs sampler and estimates
 #' the residual covariance surface using a Wishart prior.
 #'
+#' Covariates should be constant within subjects: the fixed effects are the mean
+#' of the subject-level curves, and only the covariate values in the first row of
+#' each subject are used, with a warning if they vary.
+#'
 #' @param formula a formula indicating the structure of the proposed model.
 #' @param Kt number of spline basis functions used to estimate coefficient functions
 #' @param data an optional data frame, list or environment containing the
@@ -36,7 +40,8 @@
 #' @importFrom splines bs
 #' @return A list of class \code{"fosr"} containing posterior mean estimates
 #'   (\code{beta.hat}), credible bounds (\code{beta.UB}, \code{beta.LB}),
-#'   and fitted values (\code{Yhat}).
+#'   and fitted values (\code{Yhat}, the subject-level curves) with one row per
+#'   curve, in the order of the rows of the data.
 #' @importFrom MASS mvrnorm
 #' @importFrom stats rWishart
 #' @export
@@ -118,14 +123,17 @@ gibbs_mult_wish = function(
   P2 = t(Theta) %*% t(diff2) %*% diff2 %*% Theta
   P.mat = alpha * P0 + (1 - alpha) * P2
 
-  SUBJ = factor(apply(Z.des %*% 1:dim(Z.des)[2], 1, sum))
+  ## Computations use contiguous blocks of subjects in the order of the columns
+  ## of Z.des. Results are returned in the original order of the rows.
+  SUBJ = subject_index(Z.des)
+  index = order(SUBJ)
+  original = order(index)
+  SUBJ = SUBJ[index]
+  Y = Y[index, , drop = FALSE]
+  W.des = W.des[index, , drop = FALSE]
+  Z.des = Z.des[index, , drop = FALSE]
 
-  ## find first observation
-  firstobs = rep(NA, length(unique(SUBJ)))
-  for (i in 1:length(unique(SUBJ))) {
-    firstobs[i] = which(SUBJ %in% unique(SUBJ)[i])[1]
-  }
-  Wi = W.des[firstobs, ]
+  Wi = subject_design(W.des, SUBJ)
 
   ## data organization; these computations only need to be done once
   Y.vec = as.vector(t(Y))
@@ -136,10 +144,10 @@ gibbs_mult_wish = function(
 
   ## initial estimation and hyperparameter choice
   mu.q.BZ = matrix(NA, nrow = Kt, ncol = I)
-  for (subj in 1:length(unique(SUBJ))) {
+  for (subj in 1:I) {
     mu.q.BZ[, subj] = solve(kronecker(Ji[subj], t(Theta) %*% Theta)) %*%
       t(kronecker(rep(1, Ji[subj]), Theta)) %*%
-      (as.vector(t(Y[which(SUBJ == unique(SUBJ)[subj]), ])))
+      (as.vector(t(Y[which(SUBJ == subj), ])))
   }
   vec.BZ = as.vector(mu.q.BZ)
 
@@ -214,7 +222,7 @@ gibbs_mult_wish = function(
     ## update b-spline parameters for subject random effects
     ###############################################################
 
-    for (subj in 1:length(unique(SUBJ))) {
+    for (subj in 1:I) {
       t.designmat.Z = t(kronecker(rep(1, Ji[subj]), Theta))
 
       sigma = solve(
@@ -226,7 +234,7 @@ gibbs_mult_wish = function(
       mu = sigma %*%
         (t.designmat.Z %*%
           kronecker(diag(1, Ji[subj], Ji[subj]), inv.sig) %*%
-          (as.vector(t(Y[which(SUBJ == unique(SUBJ)[subj]), ]))) +
+          (as.vector(t(Y[which(SUBJ == subj), ]))) +
           ((lambda.ranef) * P.mat) %*% bw %*% (Wi[subj, ]))
 
       bz[, subj] = matrix(
@@ -338,7 +346,14 @@ gibbs_mult_wish = function(
     data
   }
 
-  ret = list(beta.pm, beta.UB, beta.LB, Yhat, mt_fixed, data)
+  ret = list(
+    beta.pm,
+    beta.UB,
+    beta.LB,
+    Yhat[original, , drop = FALSE],
+    mt_fixed,
+    data
+  )
   names(ret) = c("beta.hat", "beta.UB", "beta.LB", "Yhat", "terms", "data")
   class(ret) = "fosr"
   ret
