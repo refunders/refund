@@ -11,12 +11,13 @@ vb_mult_wish(
   Kt = 5,
   alpha = 0.1,
   min.iter = 10,
-  max.iter = 50,
+  max.iter = 1000,
   Az = NULL,
   Bz = NULL,
   Aw = NULL,
   Bw = NULL,
-  v = NULL
+  v = NULL,
+  tol = 1e-04
 )
 }
 \arguments{
@@ -36,7 +37,8 @@ zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)}
 
 \item{min.iter}{minimum number of iterations of VB algorithm}
 
-\item{max.iter}{maximum number of iterations of VB algorithm}
+\item{max.iter}{maximum number of iterations of VB algorithm, with a warning
+if it is reached without convergence}
 
 \item{Az}{hyperparameter for inverse gamma controlling variance of spline terms
 for subject-level effects}
@@ -51,12 +53,16 @@ for population-level effects}
 for population-level effects}
 
 \item{v}{hyperparameter for inverse Wishart prior on residual covariance}
+
+\item{tol}{convergence tolerance, see \code{\link{bayes_fosr}}}
 }
 \value{
 A list of class \code{"fosr"} containing estimated coefficient
   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
   \code{beta.LB}), and fitted values (\code{Yhat}, fixed plus random effects)
   with one row per curve, in the order of the rows of the data.
+  \code{iterations} and \code{converged} describe the convergence of the
+  algorithm.
 }
 \description{
 Fitting function for function-on-scalar regression for cross-sectional data.

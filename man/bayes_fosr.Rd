@@ -52,6 +52,19 @@ have \code{NA} rows in \code{Yhat}, \code{ranef} and the FPC scores, so that
 these results have one row for each row of the data. Without random
 intercepts, the rows are missing in the results.
 
+The variational Bayes algorithms (\code{est.method = "VB"}) stop if no element
+of the fitted values (separately for the fixed effects, the random intercepts
+and the FPC part of the residuals), relative to the standard deviation of the
+response, and of the logarithm of the residual variance changes by more than
+\code{tol} (default \code{1e-4}) in one iteration. At least \code{min.iter}
+(default 10) and at most \code{max.iter} (default 1000) iterations are used.
+There is a warning if the algorithm did not converge. These arguments can be
+supplied in \code{...}. The number of \code{iterations} and whether the
+algorithm \code{converged} are returned. Note that variational Bayes with
+\code{cov.method = "FPCA"} underestimates the uncertainty: credible bounds
+can be much narrower than those of the Gibbs sampler, in particular with
+random intercepts.
+
 With random intercepts, \code{Yhat} contains the fixed effects plus the random
 intercept of the subject. It is the same for all curves of a subject if the
 covariates do not vary within subjects.

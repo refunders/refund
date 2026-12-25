@@ -9,6 +9,41 @@
   `predict()` can contain `fd` objects, which are evaluated on the grid of the fit.
   `lf.vd()` and the deprecated `lf_old()` and `af_old()` only accept matrices and
   now say so. Results for matrices do not change.
+* The variational Bayes fitters behind `bayes_fosr(est.method = "VB")` now
+  iterate until convergence (#161), with new arguments `min.iter`, `max.iter` and
+  `tol`, a warning if `max.iter` is reached, and `iterations` and `converged` in
+  the result. `vb_mult_fpca()` and `vb_cs_fpca()` always used 9 iterations,
+  `vb_cs_wish()` always used `min.iter`. **Numerical results of default calls
+  change**. In the examples in `?bayes_fosr`, coefficient functions change by up
+  to 6% of their maximum without random effects. For the `DTI2` example with
+  `re(id)`, the coefficient function of `pasat` changes by 28% (together with the
+  corrections for #163). Changes can be much larger if there are large differences
+  between subjects. After 9 iterations, `vb_mult_fpca()` and `vb_cs_fpca()` also
+  use faster joint updates, because the previous ones can need more than 1000
+  iterations. `min.iter = 9, tol = Inf` gives the previous results of
+  `vb_cs_fpca()`. In the Wishart fitters, `max.iter` is now the actual number of
+  iterations (it was 2 more) with default 1000 (was 50).
+* `vb_mult_fpca()` (default of `bayes_fosr()` with random intercepts `re(id)`)
+  used wrong posterior variances in the updates of the FPCs, their scores, the
+  residual variance and the variance of the random intercepts (#163). The
+  variances of the FPCs were too small (0.11 instead of 0.18 on average in a
+  simulation), and the variation between curves was partly attributed to the
+  subjects. The variance of the random intercepts depended on which subject was
+  the last one. **Numerical results change**.
+* `vb_mult_wish()` (`bayes_fosr(Y ~ x + re(id), cov.method = "Wishart")`) ignored
+  the posterior covariances between the coefficients of different fixed effects
+  in the update of the variance of the random effects (#162). The variance was
+  too large for correlated covariates and for covariates with a mean far from 0
+  (up to a factor of 10 in simulations), and credible intervals were up to 80%
+  too wide. **Numerical results change**, mostly the credible intervals. They now
+  agree with those of `gibbs_mult_wish()`.
+* `vb_cs_wish()` (`bayes_fosr(cov.method = "Wishart")` without random effects)
+  used the number of curves instead of the cross product of the design matrix in
+  the update of the residual covariance (#163). The residual covariance was too
+  large, by orders of magnitude for covariates with values much smaller than 1,
+  which also distorted the estimated coefficients. **Numerical results change**.
+  Changes are small for a single covariate with mean 0 and variance 1. Credible
+  intervals now agree with those of `gibbs_cs_wish()`.
 * `lf()`, `af()`, `lf.vd()` and the deprecated `lf_old()` and `af_old()` used
   Simpson weights for equidistant grids also if `argvals` were not equidistant
   (#145). For `argvals = u^2` with equidistant `u`, `f(t) = t` was integrated to

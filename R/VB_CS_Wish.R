@@ -13,7 +13,8 @@
 #' @param alpha tuning parameter balancing second-derivative penalty and
 #' zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)
 #' @param min.iter minimum number of iterations of VB algorithm
-#' @param max.iter maximum number of iterations of VB algorithm
+#' @param max.iter maximum number of iterations of VB algorithm, with a warning
+#' if it is reached without convergence
 #' @param Aw hyperparameter for inverse gamma controlling variance of spline terms
 #' for population-level effects; if \code{NULL}, defaults to \code{Kt/2}.
 #' @param Bw hyperparameter for inverse gamma controlling variance of spline terms
@@ -24,6 +25,7 @@
 #' Psi defaults to an FPCA decomposition of the residual covariance in which residuals are
 #' estimated based on an OLS fit of the model (note the "nugget effect" on this covariance
 #' is assumed to be constant over the time domain).
+#' @param tol convergence tolerance, see \code{\link{bayes_fosr}}
 #' @param verbose logical defaulting to \code{TRUE} -- should updates on progress be printed?
 #'
 #' @references
@@ -35,6 +37,8 @@
 #' @return A list of class \code{"fosr"} containing estimated coefficient
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
 #'   \code{beta.LB}), and fitted values (\code{Yhat}).
+#'   \code{iterations} and \code{converged} describe the convergence of the
+#'   algorithm.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
 #' @export
@@ -46,10 +50,11 @@ vb_cs_wish = function(
   Kt = 5,
   alpha = .1,
   min.iter = 10,
-  max.iter = 50,
+  max.iter = 1000,
   Aw = NULL,
   Bw = NULL,
-  v = NULL
+  v = NULL,
+  tol = 1e-4
 ) {
   call <- match.call()
   tf <- terms.formula(formula, specials = "re")
@@ -148,16 +153,14 @@ vb_cs_wish = function(
     Bw = b.q.lambda.BW = rep(Bw, p)
   }
 
-  lpxq = c(0, 1)
-  j = 2
+  sd.Y = sd(Y)
+  state = NULL
 
   if (verbose) {
     cat("Beginning Algorithm \n")
   }
 
-  while (
-    (j < (min.iter + 2) | (lpxq[j] - lpxq[j - 1]) > 1.0E-1) & (j < max.iter)
-  ) {
+  for (iter in seq_len(max.iter)) {
     ###############################################################
     ## update b-spline parameters for fixed effects
     ###############################################################
@@ -187,25 +190,7 @@ vb_cs_wish = function(
       t(Y) %*% t(T.BW.W) -
       T.BW.W %*% Y +
       T.BW.W %*% t(T.BW.W) +
-      matrix(
-        apply(
-          sapply(
-            1:p,
-            function(u)
-              I *
-                Theta %*%
-                  sigma.q.BW[
-                    (Kt * (u - 1) + 1):(Kt * u),
-                    (Kt * (u - 1) + 1):(Kt * u)
-                  ] %*%
-                  t(Theta)
-          ),
-          1,
-          sum
-        ),
-        D,
-        D
-      )
+      Theta %*% sum_var_coef(sigma.q.BW, crossprod(W.des)) %*% t(Theta)
 
     inv.sig = solve(mu.q.Psi / mu.q.v)
 
@@ -230,19 +215,27 @@ vb_cs_wish = function(
     }
 
     ###############################################################
-    ## lower bound
+    ## convergence
     ###############################################################
 
-    curlpxq = 10
-    lpxq = c(lpxq, curlpxq)
-    j = j + 1
+    state.old = state
+    state = list(
+      W.des %*% beta.cur / sd.Y,
+      log(diag(mu.q.Psi))
+    )
+    converged = iter >= min.iter && vb_change(state, state.old) <= tol
 
     if (verbose) {
       cat(".")
     }
-  }
 
-  lpxq = lpxq[-(1:2)]
+    if (converged) {
+      break
+    }
+  }
+  if (!converged) {
+    warn_not_converged(iter)
+  }
 
   ## compute CI for fixed effects
   beta.sd = beta.LB = beta.UB = matrix(NA, nrow = p, ncol = D)
@@ -273,8 +266,26 @@ vb_cs_wish = function(
     data
   }
 
-  ret = list(beta.cur, beta.UB, beta.LB, Yhat.fixed, mt_fixed, data)
-  names(ret) = c("beta.hat", "beta.UB", "beta.LB", "Yhat", "terms", "data")
+  ret = list(
+    beta.cur,
+    beta.UB,
+    beta.LB,
+    Yhat.fixed,
+    mt_fixed,
+    data,
+    iter,
+    converged
+  )
+  names(ret) = c(
+    "beta.hat",
+    "beta.UB",
+    "beta.LB",
+    "Yhat",
+    "terms",
+    "data",
+    "iterations",
+    "converged"
+  )
   class(ret) = "fosr"
   ret
 }

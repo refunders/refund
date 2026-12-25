@@ -19,9 +19,13 @@ f_sum4 = function(mu.q.c, sig.q.c, mu.q.bpsi, sig.q.bpsi, theta, obspts.mat){
   
   for(i in 1:I){
     theta_i = t(theta)[,obspts.mat[i,]]
+    # the same for all completely observed curves
+    if(i == 1 || !all(obspts.mat)){
+      trace_i = f_trace(Theta_i = theta_i, Sig_q_Bpsi = sig.q.bpsi, Kp = kp, Kt = kt)
+    }
     temp = 
-      f_trace(Theta_i = theta_i, Sig_q_Bpsi = sig.q.bpsi, Kp = kp, Kt = kt) %*% matrix(mu.q.c[i,], kp, 1) %*% matrix(mu.q.c[i,], 1, kp) +
-      f_trace(Theta_i = theta_i, Sig_q_Bpsi = sig.q.bpsi, Kp = kp, Kt = kt) %*% sig.q.c[[i]] +
+      trace_i %*% matrix(mu.q.c[i,], kp, 1) %*% matrix(mu.q.c[i,], 1, kp) +
+      trace_i %*% sig.q.c[[i]] +
       t(mu.q.bpsi) %*% theta_i %*% t(theta_i) %*% mu.q.bpsi %*% sig.q.c[[i]]
     
     ret.sum = ret.sum + sum(diag(temp))   

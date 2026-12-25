@@ -15,7 +15,10 @@ vb_cs_fpca(
   Bw = NULL,
   Apsi = NULL,
   Bpsi = NULL,
-  argvals = NULL
+  argvals = NULL,
+  min.iter = 10,
+  max.iter = 1000,
+  tol = 1e-04
 )
 }
 \arguments{
@@ -48,12 +51,23 @@ for FPC effects}
 for FPC effects}
 
 \item{argvals}{not currently implemented}
+
+\item{min.iter}{minimum number of iterations of the VB algorithm}
+
+\item{max.iter}{maximum number of iterations of the VB algorithm, with a
+warning if it is reached without convergence}
+
+\item{tol}{convergence tolerance, see \code{\link{bayes_fosr}}.
+\code{min.iter = 9, tol = Inf} gives the 9 iterations that were always used
+in earlier versions}
 }
 \value{
 A list of class \code{"fosr"} containing estimated coefficient
   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
   \code{beta.LB}), fitted values (\code{Yhat}), and the estimated
   residual FPC decomposition (\code{fpca.obj}).
+  \code{iterations} and \code{converged} describe the convergence of the
+  algorithm.
 }
 \description{
 Fitting function for function-on-scalar regression for cross-sectional data.
