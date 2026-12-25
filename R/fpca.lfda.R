@@ -16,9 +16,10 @@
 #' @param subject.index subject id; vector of length N with each element corresponding a row of Y
 #' @param visit.index index for visits (repeated measures); vector of length N with each element corresponding a row of Y
 #' @param obsT actual time of visits at which a function is observed; vector of length N with each element corresponding a row of Y
-#' @param funcArg numeric; function argument
+#' @param funcArg numeric; function argument, an increasing vector of length \code{ncol(Y)}. It does not have to be equidistant.
+#'          Defaults to an equidistant grid on [0, 1]
 #' @param numTEvalPoints total number of evaluation time points for visits; used for pre-binning in sFPCA step; defaults to 41
-#' @param newdata an optional data frame providing predictors (i for subject id / Ltime for visit time) with which prediction is desired; defaults to NULL
+#' @param newdata an optional data frame providing predictors (i for subject id, i.e. the number of the subject in the order of their first appearance in \code{subject.index} / Ltime for visit time) with which prediction is desired; defaults to NULL
 #' 
 #' @param fbps.knots list of two vectors of knots or number of equidistanct knots for all dimensions
 #'                   for a fast bivariate \emph{P}-spline smoothing (fbps) method used to estimate a bivariate, smooth mean function; defaults to c(5,10); see \command{fbps} 
@@ -26,7 +27,7 @@
 #' @param fbps.m integer;order of differencing penalty to use for a fbps method; defaults to 2; see \command{fbps} 
 #' 
 #' @param mFPCA.pve proportion of variance explained for a mFPCA step; used to choose the number of principal components (PCs); defaults to 0.95; see \command{fpca.face} 
-#' @param mFPCA.knots number of knots to use or the vectors of knots in a mFPCA step; used for obtain a smooth estimate of a covariance function; defaults to 35; see \command{fpca.face} 
+#' @param mFPCA.knots number of knots to use or the vectors of knots in a mFPCA step; used for obtain a smooth estimate of a covariance function; vectors of knots are on the scale of \code{funcArg}; defaults to 35; see \command{fpca.face} 
 #' @param mFPCA.p integer; the degree of B-spline functions to use in a mFPCA step; defaults to 3; see \command{fpca.face} 
 #' @param mFPCA.m integer;order of differencing penalty to use in a mFPCA step; defaults to 2; see \command{fpca.face} 
 #' @param mFPCA.npc pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.face}
@@ -41,7 +42,7 @@
 #' @param gam.kT dimension of basis functions to use; see \command{gam} 
 #' 
 #' @return A list with components \item{obsData }{observed data (input)}
-#' \item{i }{subject id} \item{funcArg }{function argument} \item{visitTime }{visit times}
+#' \item{i }{subject id: subjects are numbered in the order of their first appearance in \code{subject.index}} \item{funcArg }{function argument} \item{visitTime }{visit times}
 #' \item{fitted.values }{fitted values (in-sample); of the same dimension as Y} \item{fitted.values.all }{a list of which each component consists of a subject's fitted values at all pairs of evaluation points (s and T)} 
 #' \item{predicted.values }{predicted values for variables provided in newdata}
 #' \item{bivariateSmoothMeanFunc }{estimated bivariate smooth mean function}
@@ -60,7 +61,6 @@
 #' @importFrom mgcv gam s
 #' @importFrom splines spline.des
 #' @importFrom Matrix kronecker as.matrix
-#' @importFrom stats aggregate
 #'  
 #' @examples 
 #'   \dontrun{ 
@@ -285,8 +285,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   TT <- seq(min(Tij), max(Tij), length.out=numTEvalPoints)
   
   n <- length(unique(subject.index))   # number of subject
-  mi <- aggregate(subject.index, by=list(subject.index), length)[,2]
-  subject.index <- unlist(sapply(1:n, function(a) rep(a, mi[a])))
+  subject.index <- match(subject.index, unique(subject.index)) # number subjects 1, ..., n
   
   M <- length(ss)   # number of eval.points
   J <- length(TT)
@@ -308,7 +307,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   #######################################  
   new.y <- y-mu.hat
   
-  fit1 <- fpca.face(Y=new.y, pve=mFPCA.pve, 
+  fit1 <- fpca.face(Y=new.y, argvals=ss, pve=mFPCA.pve, 
                     knots=mFPCA.knots, p = mFPCA.p, m = mFPCA.m, npc = mFPCA.npc)
   phi.hat <- fit1$efunctions*sqrt(M)   # estimate eigenfunctions
   K.hat <- fit1$npc 
@@ -318,7 +317,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   marCovar.hat <- Reduce('+',lapply(seq_len(length(lambda.hat)), function(a) lambda.hat[a]*t(t(phi.hat[,a]))%*%t(phi.hat[,a]) ))
   
   # for scree plot
-  fitfit <- fpca.face(Y=new.y, pve=0.9999)
+  fitfit <- fpca.face(Y=new.y, argvals=ss, pve=0.9999)
   scree.PVE <- cumsum(fitfit$evalues)/ sum(fitfit$evalues)
   
   # binning

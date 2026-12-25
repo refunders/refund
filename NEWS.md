@@ -1,5 +1,14 @@
 # refund (development version)
 
+* `fpca.lfda()` (#150):
+    * `LongiModel.method = "lme"` failed for balanced designs ("object 'subj' not
+      found").
+    * `funcArg` is now also used in the marginal FPCA. **Results change** for
+      values of `funcArg` that are not equidistant.
+    * Visits were assigned to the wrong subjects, or the function failed, if the
+      rows of `Y` were not sorted by subject. Subjects are now numbered in the
+      order of their first appearance in `subject.index`; results for sorted
+      data do not change.
 * `pffr_simulate()` (#155): a numeric effect for `c(x)` is now the slope of `x`,
   as for the varying coefficient `x`; it was the value of the effect, i.e.
   only shifted the intercept. All covariates of `s(x1, x2)` are used, the second
