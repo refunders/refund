@@ -153,11 +153,24 @@ test_that("constant linear truths vanish at x = 0", {
     expect_equal(sum_terms(truth), truth$eta)
     c(truth, list(d = d))
   }
-  truth <- sim(Y ~ c(x), x = 2)
-  expect_equal(max_abs(truth$etaTerms[["c(x)"]]), 0)
+  # numbers are slopes, as for varying coefficients (#155)
+  truth <- sim(Y ~ c(x), x = 3)
+  expect_equal(
+    truth$etaTerms[["c(x)"]][, 1],
+    3 * as.numeric(truth$d$x),
+    check.attributes = FALSE
+  )
+  expect_equal(truth$beta[["c(x)"]], 3)
   expect_equal(
     truth$beta$intercept,
-    intercept_presets$beta(seq(0, 1, length.out = 10)) + 2
+    intercept_presets$beta(seq(0, 1, length.out = 10))
+  )
+  truth <- sim(Y ~ c(x) + x, "c(x)" = 3)
+  expect_equal(truth$beta[["c(x)"]], 3)
+  expect_equal(
+    truth$etaTerms[["c(x)"]][, 1],
+    3 * as.numeric(truth$d$x),
+    check.attributes = FALSE
   )
   # x is centred for the varying coefficient after evaluating c(x)
   truth <- sim(Y ~ c(x) + x, "c(x)" = "linear")
@@ -168,6 +181,63 @@ test_that("constant linear truths vanish at x = 0", {
   )
   # defaults for c()-terms
   expect_equal(sim(Y ~ c(x))$beta[["c(x)"]](1), 2)
+})
+
+test_that("constant effects of factors use the codes of the levels (#155)", {
+  g <- gl(3, 8)
+  for (effect in list("linear", 2)) {
+    d <- pffr_simulate(
+      Y ~ c(g),
+      data = list(g = g),
+      n = 24,
+      nygrid = 10,
+      effects = list(g = effect)
+    )
+    expect_equal(
+      attr(d, "truth")$etaTerms[["c(g)"]][, 1],
+      2 * (as.numeric(g) - 1),
+      check.attributes = FALSE
+    )
+  }
+})
+
+test_that("all covariates of s() terms are simulated (#155)", {
+  f <- function(x1, x2, t) outer(x1 + x2^2, 1 + t)
+  for (formula in list(Y ~ s(x1, x2), Y ~ s(x1, x2, k = K))) {
+    label <- attr(terms(formula), "term.labels")
+    d <- pffr_simulate(
+      formula,
+      n = 20,
+      nygrid = 10,
+      effects = setNames(list(f), label)
+    )
+    expect_named(d, c("x1", "x2", "Y"))
+    effect <- f(as.numeric(d$x1), as.numeric(d$x2), attr(d, "yindex"))
+    expect_equal(attr(d, "truth")$etaTerms[[label]], center_smooth_effect(effect))
+  }
+})
+
+test_that("terms that cannot be simulated give an error (#155)", {
+  for (formula in c(
+    Y ~ x1:x2,
+    Y ~ x1 * x2,
+    Y ~ c(x1:x2),
+    Y ~ log(x1),
+    Y ~ 0 + c(1),
+    Y ~ c(x1, x2),
+    Y ~ s(x1, by = x2),
+    Y ~ x1 + offset(x2)
+  )) {
+    expect_error(pffr_simulate(formula, n = 10), "does not support")
+  }
+})
+
+test_that("historical effects are zero for s >= t without `limits` (#155)", {
+  d <- pffr_simulate(Y ~ ff(X1), n = 10, effects = list(X1 = "historical"))
+  beta <- attr(d, "truth")$beta[["ff(X1)"]]
+  outside <- outer(attr(d, "xindex"), attr(d, "yindex"), `>=`)
+  expect_true(all(beta[outside] == 0))
+  expect_true(any(beta[!outside] != 0))
 })
 
 test_that("ff() truth respects the integration limits", {
@@ -226,6 +296,34 @@ test_that("legacy scenarios return identifiable terms that add up to eta", {
     truth$eta,
     check.attributes = FALSE
   )
+})
+
+test_that("legacy scenarios return coefficients that match the terms (#155)", {
+  withr::local_options(refund.pffr_simulate.scenario.warned = TRUE)
+  set.seed(1)
+  d <- pffr_simulate(scenario = "all", n = 30, nxgrid = 12, nygrid = 15)
+  truth <- attr(d, "truth")
+  beta <- truth$beta
+  expect_setequal(names(beta), names(truth$etaTerms))
+  t <- attr(d, "yindex")
+  x <- lapply(d[c("xlin", "xsmoo", "xte1", "xte2", "xconst")], as.numeric)
+  effects <- list(
+    int = matrix(beta$int, 30, 15, byrow = TRUE),
+    X1 = unclass(d$X1) %*% beta$X1 / 12,
+    xlin = outer(x$xlin, beta$xlin),
+    xsmoo = beta$xsmoo(x$xsmoo, t),
+    xfactor = rbind(0, beta$xfactor)[as.numeric(d$xfactor), ],
+    xte = matrix(beta$xte(x$xte1, x$xte2), 30, 15),
+    xconst = matrix(beta$xconst * x$xconst, 30, 15)
+  )
+  for (term in names(effects)) {
+    expect_equal(
+      effects[[term]],
+      truth$etaTerms[[term]],
+      check.attributes = FALSE,
+      info = term
+    )
+  }
 })
 
 test_that("pffr() recovers every single term of the truth", {

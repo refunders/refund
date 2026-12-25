@@ -325,7 +325,22 @@ predict.pffr <- function(
               }
             }
             if (!(is.ff | is.sff | is.ffpc | is.pcre)) {
-              gamdata[[cov]] <- if (!is.matrix(drop(newdata[[cov]]))) {
+              # a concurrent covariate for a single curve is a matrix with 1 row
+              is_functional <- is.matrix(newdata[[cov]]) &&
+                ncol(newdata[[cov]]) > 1
+              if (is_functional && ncol(newdata[[cov]]) != nyindex) {
+                stop(
+                  "Functional covariate ",
+                  cov,
+                  " in newdata has ",
+                  ncol(newdata[[cov]]),
+                  " columns, but the response was observed at ",
+                  nyindex,
+                  " points.",
+                  call. = FALSE
+                )
+              }
+              gamdata[[cov]] <- if (!is_functional) {
                 #just repeat each entry nyindex-times to correspond to vec(<Response>)
                 drop(newdata[[cov]])[rep(1:nobs, each = nyindex)]
               } else {

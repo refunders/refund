@@ -197,7 +197,10 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   means over the index (or their differences to the reference level if there
   is an intercept), and the curves are deviations from these. A warning is
   given if only some of the curves involved can be centred, e.g. for \code{~
-  0 + c(1) + g}.\cr
+  0 + c(1) + g}. The same is done if the constant part is contained in a
+  smooth \code{c()}-term, as in \code{~ c(s(z1)) + z1}: then
+  \code{c(s(z1))} includes the linear effect of \code{z1} averaged over the
+  index (not for \code{algorithm = "gamm4"}).\cr
   Note that \code{~ 0 + g} is not simply a reparameterization of \code{~
   g}: the functional intercept uses the basis given in \code{bs.int} (20
   basis functions by default), all other coefficient functions the one in
@@ -308,27 +311,6 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   variance function over $t$ for responses $Y(t)$.
 }
 
-\section{Estimation}{
-
-All functions are represented by spline bases with coefficients
-\eqn{\theta}{theta} that minimize the penalized criterion
-\deqn{-2\sum_{i,l} \log p\{Y_i(t_l); \theta\} + \sum_m \lambda_m \theta^\top
-S_m \theta,}{-2 sum_il log p(Y_i(t_l); theta) + sum_m lambda_m theta' S_m
-theta,}
-which treats the values \eqn{Y_i(t_l)} of a curve as conditionally
-independent given the covariates and random effects (unless \code{rho} is
-used). The penalties \eqn{\theta^\top S_m \theta}{theta' S_m theta} measure
-the roughness of the functions, with separate smoothing parameters
-\eqn{\lambda_m}{lambda_m} for each term and, for terms like \eqn{f(z, t)} and
-\eqn{\int X_i(s)\beta(s, t)\,ds}{int X_i(s) beta(s,t) ds}, for each
-direction. The default first order difference penalties over \eqn{t} shrink
-effects towards effects that are constant over \eqn{t}. Estimated effects
-(\code{\link{coef.pffr}}) and, by default, predictions
-(\code{\link{predict.pffr}}) are on the scale of the additive predictor,
-\code{fitted()} is on the scale of the response. See
-\code{vignette("function-on-scalar", package = "refund")}.
-}
-
 \section{Models without sum-to-zero constraints}{
 
   To estimate \eqn{E(Y_i(t)) = g(f(z_i, t))} without splitting the surface
@@ -358,6 +340,27 @@ effects towards effects that are constant over \eqn{t}. Estimated effects
       of \code{bs.int}, so fitted values differ from those of \code{~ s(z)}.
     \item Not available for \code{algorithm = "gamm4"}.
   }
+}
+
+\section{Estimation}{
+
+All functions are represented by spline bases with coefficients
+\eqn{\theta}{theta} that minimize the penalized criterion
+\deqn{-2\sum_{i,l} \log p\{Y_i(t_l); \theta\} + \sum_m \lambda_m \theta^\top
+S_m \theta,}{-2 sum_il log p(Y_i(t_l); theta) + sum_m lambda_m theta' S_m
+theta,}
+which treats the values \eqn{Y_i(t_l)} of a curve as conditionally
+independent given the covariates and random effects (unless \code{rho} is
+used). The penalties \eqn{\theta^\top S_m \theta}{theta' S_m theta} measure
+the roughness of the functions, with separate smoothing parameters
+\eqn{\lambda_m}{lambda_m} for each term and, for terms like \eqn{f(z, t)} and
+\eqn{\int X_i(s)\beta(s, t)\,ds}{int X_i(s) beta(s,t) ds}, for each
+direction. The default first order difference penalties over \eqn{t} shrink
+effects towards effects that are constant over \eqn{t}. Estimated effects
+(\code{\link{coef.pffr}}) and, by default, predictions
+(\code{\link{predict.pffr}}) are on the scale of the additive predictor,
+\code{fitted()} is on the scale of the response. See
+\code{vignette("function-on-scalar", package = "refund")}.
 }
 
 \section{Inference}{

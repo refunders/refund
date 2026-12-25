@@ -115,12 +115,26 @@
 #'
 #' \strong{Missing data.} Missing values in \code{Y} are first imputed curve
 #' by curve with a smoothing spline (using the mean of the curve's observed
-#' values outside the range of its observed points), so every curve needs
-#' enough observed points for \code{\link[stats]{smooth.spline}}. The
-#' imputed values are then replaced by their predictions from the fitted FPCA
-#' model and the model is refitted, until the smoothed data change by at most
-#' 2\% in Frobenius norm or 100 iterations are reached; the smoothing
-#' parameter is kept at its value from the first iteration.
+#' values outside the range of its observed points, and limited to the range of
+#' its observed values), so every curve needs enough observed points for
+#' \code{\link[stats]{smooth.spline}}. The imputed values are then replaced by
+#' their predictions from the fitted FPCA model and the model is refitted, until
+#' the smoothed data change by at most 2\% in Frobenius norm or 100 iterations
+#' are reached; the smoothing parameter is kept at its value from the first
+#' iteration.
+#'
+#' This works well for values missing at random points and for short gaps, but
+#' not for long gaps: the iterations change the initial imputations only slowly
+#' and stop early, so the covariance is partly estimated from arbitrary values.
+#' In simulations with contiguous gaps in half of the curves, the mean squared
+#' error of the fitted curves in the gaps was about 0.4 times the variance of
+#' the curves for gaps of 30\% of the grid, and larger than that variance (i.e.
+#' worse than imputing the mean function) for gaps of 60\%. There is a warning
+#' if more than 10\% of the curves have gaps longer than 40\% of the grid, if
+#' the fitted model has a variance that is more than 25\% larger than that of the
+#' observed data, or if the iterations do not
+#' converge. Use \code{\link{fpca.sc}} or \code{face::face.sparse} (package
+#' \pkg{face}) for such data, which only use the observed values.
 #'
 #' \strong{Variability estimates.} If \code{var = TRUE}, \code{VarMats}
 #' contains the conditional covariance of each fitted curve given its observed
@@ -215,9 +229,10 @@
 #'
 #' results <- fpca.face(Y,center = TRUE, argvals=t,knots=100,pve=0.99)
 #'
-#' # calculate percent variance explained by each PC
+#' # calculate percent variance explained by each PC: results$pve is the
+#' # proportion explained by all returned PCs together
 #'  evalues = results$evalues
-#'  pve_vec = evalues * results$npc/sum(evalues)
+#'  pve_vec = 100 * results$pve * evalues/sum(evalues)
 #'
 #' ###################################################
 #' ####               FACE                ########
@@ -337,6 +352,8 @@ function(Y=NULL,ydata=NULL,Y.pred = NULL,argvals=NULL,pve = 0.99, npc  = NULL,
         temp <- predict(fit,t2,all.knots=TRUE)$y
         if(max(t2)>max(t1)) temp[t2>max(t1)] <- mean(y[seq])#y[seq[length(seq)]]
         if(min(t2)<min(t1)) temp[t2<min(t1)] <- mean(y[seq])#y[seq[1]]
+        ## interpolating splines can take huge values in long gaps
+        temp <- pmin(pmax(temp, min(y[seq])), max(y[seq]))
         Y[i,seq2] <- temp
       }
     }
@@ -427,17 +444,35 @@ function(Y=NULL,ydata=NULL,Y.pred = NULL,argvals=NULL,pve = 0.99, npc  = NULL,
     #########################################
 
     if(imputation) {
-      A.N <- A[,1:N]
+      A.N <- A[,1:N,drop=FALSE]
       d <- Sigma[1:N]
       sigmahat2  <-  max(mean(Y[!Index.miss]^2) -sum(Sigma),0)
       Xi <- t(A.N)%*%Ytilde
-      Xi <- t(as.matrix(B%*%(A0%*%((A.N%*%diag(d/(d+sigmahat2/J)))%*%Xi))))
+      Xi <- t(as.matrix(B%*%(A0%*%((A.N%*%diag(d/(d+sigmahat2/J),N))%*%Xi))))
       Y <- Y*(1-Index.miss) + Xi*Index.miss
       if(sum(is.na(Y))>0)
         print("error")
     }
     #if(iter.miss%%10==0) print(iter.miss)
   } ## end of while loop
+
+  if(imputation) {
+    ## imputed values in long gaps are not reliable, and are used for estimating
+    ## the covariance
+    gaps <- apply(Index.miss, 1, function(miss) max(0, with(rle(miss), lengths[values])))
+    problem <- if(mean(gaps > 0.4*J) > 0.1) {
+      "more than 10% of the functions have gaps longer than 40% of the grid"
+    } else if(sum(Sigma) > 1.25*mean(rowMeans(replace(Y, Index.miss, NA)^2, na.rm=TRUE))) {
+      ## all curves have the same weight in both variances
+      "the variance of the estimated FPCA model exceeds that of the observed data"
+    } else if(iter.miss > Niter.miss) {
+      paste("the imputation did not converge in", Niter.miss, "iterations")
+    }
+    if(!is.null(problem))
+      warning("fpca.face: results are not reliable due to missing values: ", problem,
+              ". fpca.sc() and face::face.sparse() are better suited for such data.",
+              call. = FALSE)
+  }
 
   ### now calculate scores
   has.pred <- !is.null(Y.pred)

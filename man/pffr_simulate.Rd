@@ -27,7 +27,9 @@ pffr_simulate(
 \arguments{
 \item{formula}{A formula specifying the model structure (e.g.,
 \code{Y ~ ff(X1) + xlin}). If provided, the \code{scenario} argument is
-ignored.}
+ignored. Linear terms must be names of covariates: interactions
+(\code{x1:x2}), transformations (\code{log(x)}), \code{c(1)},
+\code{offset()} and \code{by}-variables of smooth terms are not implemented.}
 
 \item{scenario}{\strong{Deprecated.} Character string or vector specifying
 predefined scenarios. Use the \code{formula} argument instead.}
@@ -50,7 +52,10 @@ Defaults to \code{seq(0, 1, length.out = nxgrid)}.}
 
 \item{effects}{Named list mapping term labels to effect specifications.
 Each entry can be a preset name (e.g., "cosine"), a function, or a numeric
-value. See Details.}
+value. See Details. A numeric value is the slope for linear terms
+(\code{x}, \code{c(x)}) and the constant value of the coefficient surface
+for \code{ff()} terms. For smooth terms, it is the constant value of the
+effect, which is zero after centring (see section \sQuote{Identifiability}).}
 
 \item{intercept}{Intercept specification: preset name ("beta", "constant",
 "sine", "zero"), a function of \code{t}, or a numeric value.}
@@ -128,9 +133,7 @@ the form in which \code{\link{pffr}} identifies them for the same
     columns of the \code{\link[stats]{model.matrix}}. With treatment
     contrasts these are differences to the reference level. \code{beta}
     contains them in the rows of a matrix.
-  \item Constant linear effects \code{c(x)} are zero for \code{x = 0}. A
-    numeric effect for \code{c()} terms is the value of the effect, not a
-    slope, and is thus part of the intercept.
+  \item Constant linear effects \code{c(x)} are zero for \code{x = 0}.
   \item Scalar, concurrent and functional covariates with linear effects are
     returned centred. The effects of \code{ff()} terms are not constrained.
   \item The intercept contains everything else that depends only on
@@ -157,6 +160,14 @@ For \code{s()} terms: "beta", "dnorm", "sine", "cosine", "polynomial", "step", "
 For \code{c()} terms: "constant", "gaussian_2d", "linear"
 
 For intercept: "constant", "beta", "sine", "zero", "random"
+
+For smooth terms with several covariates (\code{te(x1, x2)}, \code{s(x1,
+x2)}, ...), the presets for \code{s()} terms are evaluated at the product of
+the covariates. Use a \code{function(x1, x2, t)} for other effects.
+
+All presets for \code{ff()} terms except "historical" are centred over
+\eqn{s} for every \eqn{t}, unless \code{limits} are given. "historical" is
+zero for \eqn{s \geq t}{s >= t}.
 
 For linear terms: "dnorm", "sine", "cosine", "constant", "linear", "random"
 

@@ -384,15 +384,20 @@ transform_par_term <- function(
 #' @param formula_env Environment holding the long-format covariates.
 #' @param frml_env Environment of the pffr formula.
 #' @param rows Rows of the long-format data that are used in the fit.
+#' @param use_smooths Include smooth `c()` terms?
 #' @returns The matrix that mgcv sets up for the parametric part of the model,
-#'   without smooth terms. Has no columns if there is no parametric part.
+#'   followed by the columns of the smooth `c()` terms that span their
+#'   unpenalized functions, e.g. a linear function of `x` for `c(s(x))`: only
+#'   these are confounded with linear effects, penalized functions are
+#'   identified by their penalty. Can have zero columns.
 #' @keywords internal
 pffr_const_design <- function(
   const_terms,
   has_intercept,
   formula_env,
   frml_env,
-  rows
+  rows,
+  use_smooths = TRUE
 ) {
   frm <- build_mgcv_formula(
     response_name = "",
@@ -401,10 +406,13 @@ pffr_const_design <- function(
     has_intercept = has_intercept,
     formula_env = frml_env
   )
-  frm <- stats::terms(mgcv::interpret.gam(frm)$pf)
+  frm <- mgcv::interpret.gam(frm)
+  smooth_specs <- if (use_smooths) frm$smooth.spec
+  frm <- stats::terms(frm$pf)
   vars <- intersect(all.vars(frm), ls(formula_env, all.names = TRUE))
   if (!length(vars)) {
-    return(matrix(1, length(rows), attr(frm, "intercept")))
+    X <- matrix(1, length(rows), attr(frm, "intercept"))
+    return(pffr_add_unpenalized(X, smooth_specs, formula_env, rows))
   }
   mf <- model.frame(
     frm,
@@ -412,7 +420,35 @@ pffr_const_design <- function(
     na.action = stats::na.pass,
     drop.unused.levels = TRUE
   )
-  model.matrix(frm, mf)
+  pffr_add_unpenalized(model.matrix(frm, mf), smooth_specs, formula_env, rows)
+}
+
+# Add columns that span the unpenalized functions in smooth terms to X
+# @param smooth_specs List of smooth specifications as returned by mgcv::s()
+# @param formula_env,rows See pffr_const_design()
+pffr_add_unpenalized <- function(X, smooth_specs, formula_env, rows) {
+  if (!length(smooth_specs)) return(X)
+  vars <- unlist(lapply(smooth_specs, \(sm) c(sm$term, sm$by)))
+  vars <- all.vars(str2lang(paste(vars, collapse = "+")))
+  vars <- intersect(vars, ls(formula_env, all.names = TRUE))
+  data <- as.data.frame(
+    lapply(mget(vars, envir = formula_env), \(x) x[rows])
+  )
+  for (spec in smooth_specs) {
+    # a list with several smooths if there is a factor `by`-variable
+    for (sm in mgcv::smoothCon(spec, data, absorb.cons = TRUE)) {
+      columns <- if (isTRUE(sm$fixed) || !length(sm$S)) {
+        sm$X
+      } else {
+        S <- Reduce(`+`, lapply(sm$S, \(S) S / norm(S)))
+        S <- eigen(S, symmetric = TRUE)
+        free <- S$values < max(S$values) * .Machine$double.eps^0.66
+        sm$X %*% S$vectors[, free, drop = FALSE]
+      }
+      X <- cbind(X, columns)
+    }
+  }
+  X
 }
 
 #' Expand the parametric terms of a pffr formula into varying coefficient terms
@@ -433,7 +469,9 @@ pffr_const_design <- function(
 #' if a design column is a linear combination of the design columns of the
 #' coefficients that are constant over the index of the response (the `c()`
 #' terms and the intercept) and of preceding columns, the coefficient function
-#' is centred over the index. The model space does not change, but all
+#' is centred over the index. Smooth `c()` terms are included with their
+#' unpenalized functions, so that e.g. the coefficient function of `x` is
+#' centred in `~ c(s(x)) + x`. The model space does not change, but all
 #' coefficients are identifiable. For `~ 0 + c(g) + g`, the `c(g)` coefficients
 #' are then the level means and the curves the deviations from them.
 #'
@@ -503,7 +541,9 @@ pffr_build_par_design <- function(
     has_intercept,
     formula_env,
     frml_env,
-    used
+    used,
+    # gamm4() cannot fit centred terms and drops confounded columns by itself
+    use_smooths = as.character(algorithm) != "gamm4"
   )
   X_const <- X_const[,
     setdiff(seq_len(ncol(X_const)), aliased_columns(X_const)),

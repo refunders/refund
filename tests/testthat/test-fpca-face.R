@@ -145,3 +145,62 @@ test_that("fpca.face(var = TRUE) uses each curve's observed points", {
     Y.pred = d$Y)
   expect_equal(p$VarMats[[2]], f$VarMats[[1]])
 })
+
+# contiguous gaps in the first half of the curves
+gap_data <- function(I, J, gap, sigma) {
+  tt <- seq_len(J) / J
+  phi <- sqrt(2) *
+    cbind(sin(2 * pi * tt), cos(2 * pi * tt), sin(4 * pi * tt), cos(4 * pi * tt))
+  X <- matrix(rnorm(I * 4), I) %*% diag(sqrt(0.5^(0:3))) %*% t(phi)
+  Y <- X + rnorm(I * J, sd = sigma)
+  for (i in seq_len(I / 2)) Y[i, sample(0:(J - gap), 1) + seq_len(gap)] <- NA
+  list(X = X, Y = Y)
+}
+
+test_that("initial imputations are limited to the range of the data (#156)", {
+  set.seed(1)
+  Y <- DTI$cca[stats::complete.cases(DTI$cca), ]
+  # 30% missing at random: used to give predictions with 0.46 times the
+  # standard deviation of the data as error
+  miss <- matrix(runif(length(Y)) < 0.3, nrow(Y))
+  Ymiss <- replace(Y, miss, NA)
+  expect_silent(f <- fpca.face(Ymiss, var = TRUE))
+  expect_lt(sqrt(mean((f$Yhat - Y)[miss]^2)), 0.25 * sd(Y[miss]))
+  expect_gt(f$sigma2, 0)
+  # short gaps
+  miss[] <- FALSE
+  for (i in sample(nrow(Y), nrow(Y) / 2)) miss[i, sample(77, 1) + 1:15] <- TRUE
+  expect_silent(f <- fpca.face(replace(Y, miss, NA)))
+  expect_lt(sqrt(mean((f$Yhat - Y)[miss]^2)), 0.6 * sd(Y[miss]))
+})
+
+test_that("fpca.face() warns if missing values make the fit unreliable (#156)", {
+  # used to return sigma2 = 0 and errors of 100 times the variance silently
+  for (seed in 2:4) {
+    set.seed(seed)
+    d <- gap_data(I = 50, J = 100, gap = 60, sigma = 1)
+    expect_warning(f <- fpca.face(d$Y, var = TRUE), "gaps longer than 40%")
+    expect_gt(f$sigma2, 0.4)
+    expect_lt(max(abs(f$Yhat)), 2 * max(abs(d$Y), na.rm = TRUE))
+  }
+
+  # no false alarms: single long gaps, data without noise
+  d <- gap_data(I = 50, J = 100, gap = 20, sigma = 0.5)
+  d$Y[1, 10:70] <- NA
+  expect_no_warning(fpca.face(d$Y))
+  d <- gap_data(I = 40, J = 80, gap = 10, sigma = 0)
+  expect_no_warning(fpca.face(d$Y))
+
+  # noisy data with 60% missing at random
+  d <- gap_data(I = 20, J = 80, gap = 1, sigma = 0.1)
+  d$Y[matrix(runif(1600) < 0.6, 20)] <- NA
+  expect_no_warning(fpca.face(d$Y))
+})
+
+test_that("fpca.face() imputes missing values also for a single component", {
+  set.seed(1)
+  d <- gap_data(I = 40, J = 80, gap = 10, sigma = 0.5)
+  f <- fpca.face(d$Y, npc = 1)
+  expect_equal(dim(f$efunctions), c(80, 1))
+  expect_false(anyNA(f$Y))
+})

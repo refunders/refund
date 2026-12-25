@@ -182,12 +182,26 @@ lambda_k / (lambda_k + sigma^2) * phi_k' (Y_i - mu)}, where
 
 \strong{Missing data.} Missing values in \code{Y} are first imputed curve
 by curve with a smoothing spline (using the mean of the curve's observed
-values outside the range of its observed points), so every curve needs
-enough observed points for \code{\link[stats]{smooth.spline}}. The
-imputed values are then replaced by their predictions from the fitted FPCA
-model and the model is refitted, until the smoothed data change by at most
-2\% in Frobenius norm or 100 iterations are reached; the smoothing
-parameter is kept at its value from the first iteration.
+values outside the range of its observed points, and limited to the range of
+its observed values), so every curve needs enough observed points for
+\code{\link[stats]{smooth.spline}}. The imputed values are then replaced by
+their predictions from the fitted FPCA model and the model is refitted, until
+the smoothed data change by at most 2\% in Frobenius norm or 100 iterations
+are reached; the smoothing parameter is kept at its value from the first
+iteration.
+
+This works well for values missing at random points and for short gaps, but
+not for long gaps: the iterations change the initial imputations only slowly
+and stop early, so the covariance is partly estimated from arbitrary values.
+In simulations with contiguous gaps in half of the curves, the mean squared
+error of the fitted curves in the gaps was about 0.4 times the variance of
+the curves for gaps of 30\% of the grid, and larger than that variance (i.e.
+worse than imputing the mean function) for gaps of 60\%. There is a warning
+if more than 10\% of the curves have gaps longer than 40\% of the grid, if
+the fitted model has a variance that is more than 25\% larger than that of the
+observed data, or if the iterations do not
+converge. Use \code{\link{fpca.sc}} or \code{face::face.sparse} (package
+\pkg{face}) for such data, which only use the observed values.
 
 \strong{Variability estimates.} If \code{var = TRUE}, \code{VarMats}
 contains the conditional covariance of each fitted curve given its observed
@@ -291,9 +305,10 @@ Y <- X + sigma*matrix(rnorm(I*J),I,J)
 
 results <- fpca.face(Y,center = TRUE, argvals=t,knots=100,pve=0.99)
 
-# calculate percent variance explained by each PC
+# calculate percent variance explained by each PC: results$pve is the
+# proportion explained by all returned PCs together
  evalues = results$evalues
- pve_vec = evalues * results$npc/sum(evalues)
+ pve_vec = 100 * results$pve * evalues/sum(evalues)
 
 ###################################################
 ####               FACE                ########

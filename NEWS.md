@@ -133,6 +133,55 @@
   0.4 for a true coefficient of 2). **Numerical results change** for models with
   such covariates, and `Yhat` then differs between the curves of a subject.
   Results are identical if all covariates are constant within subjects.
+* `fosr(method = "GLS", cov.method = "naive")` now warns that its standard errors
+  are too small if there are fewer than five curves per grid point (or basis
+  function, for `fdobj`) (#148). The formula is correct for a known residual
+  covariance, but not for the noisy estimate used here. `?fosr` gives coverage
+  rates from simulations and recommends `method = "OLS"` in such cases. Results
+  do not change.
+* `fpca.face()` for curves with missing values (#156): the smoothing splines used
+  as starting values for the imputation could take huge values within gaps, from
+  which the iterations did not recover (`sigma2 = 0` and useless fits, without a
+  warning). They are now limited to the range of the observed values of the
+  curve. **Results change** if this limit is exceeded: e.g. with 30% of the values
+  of `DTI$cca` missing at random, the prediction error for these values was 0.46
+  standard deviations in one draw and is 0.17; for `DTI$cca` and `DTI$rcst` as they are
+  (0.1% and 3.5% missing), fitted values change by less than 0.01%.
+  There is now a warning for data with long gaps (more than 40% of the grid in
+  more than 10% of the curves), for which the method is not suited. The
+  percentages of explained variance in the example of `?fpca.face` and the
+  description of the spline bases in `?mfpca.sc` were wrong.
+* `fpca.lfda()` (#150):
+    * `LongiModel.method = "lme"` failed for balanced designs ("object 'subj' not
+      found").
+    * `funcArg` is now also used in the marginal FPCA. **Results change** for
+      values of `funcArg` that are not equidistant.
+    * Visits were assigned to the wrong subjects, or the function failed, if the
+      rows of `Y` were not sorted by subject. Subjects are now numbered in the
+      order of their first appearance in `subject.index`; results for sorted
+      data do not change.
+* `pffr_simulate()` (#155): a numeric effect for `c(x)` is now the slope of `x`,
+  as for the varying coefficient `x`; it was the value of the effect, i.e.
+  only shifted the intercept. All covariates of `s(x1, x2)` are used, the second
+  one was ignored. The "historical" preset for `ff()` terms is zero for
+  `s >= t` also without `limits`. The truth of the deprecated scenarios contains
+  the coefficient functions `beta`. Terms that were misinterpreted now give an
+  error: interactions (`x1:x2`), transformations (`log(x)`), `c(1)`, `offset()`
+  and `by`-variables. **Simulated data change** for formulas with one of the
+  first three terms or effects.
+* `pffr()` models with a smooth constant effect and a varying linear effect of
+  the same covariate, like `~ c(s(x)) + x`, were not identifiable: the linear
+  effect of `x` averaged over the index of the response is in both terms (#155).
+  As for `~ c(x) + x`, the varying coefficient is now centred over the index in
+  this case. Fitted values do not change (beyond numerical error), but
+  **estimates and standard errors of both terms change**. Models fitted with
+  `algorithm = "gamm4"` are not changed.
+* `predict()` for `pffr()` fits was wrong for a single new curve if the model
+  contains a concurrent functional covariate: only the first value of the
+  covariate was used, for all values of the index of the response (#149).
+  **Predictions change** for `newdata` with one curve. Functional covariates in
+  `newdata` that do not have one column per point of the response now give an
+  error.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements

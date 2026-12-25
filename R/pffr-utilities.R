@@ -1946,6 +1946,54 @@ scenario_to_formula <- function(scenario, nxgrid, nygrid, limits = NULL) {
 }
 
 
+# Covariates of a s(), te(), ti() or t2() call, without the variables in its
+# named arguments
+sim_term_vars <- function(call) {
+  args <- as.list(call)[-1]
+  if (!is.null(names(args))) args <- args[names(args) == ""]
+  unique(unlist(lapply(args, all.vars)))
+}
+
+# Stop for terms that pffr_simulate() would misinterpret. s() terms with several
+# covariates are simulated like te() terms.
+check_sim_terms <- function(terms, formula) {
+  unsupported <- function(label, hint) {
+    stop("pffr_simulate() does not support ", label, ": ", hint, call. = FALSE)
+  }
+  if (!is.null(attr(terms.formula(formula), "offset"))) {
+    unsupported("offset() terms", "add the offset to the simulated response.")
+  }
+  for (label in names(terms)) {
+    term <- terms[[label]]
+    expr <- str2lang(label)
+    if (is.call(expr) && identical(expr[[1]], quote(c)) && length(expr) != 2) {
+      unsupported(label, "c() must contain a single term.")
+    }
+    if (term$type == "linear" && !is.name(str2lang(term$varname))) {
+      unsupported(
+        label,
+        if (is.numeric(str2lang(term$varname))) {
+          "use the argument `intercept` for constants."
+        } else {
+          paste(
+            "linear terms must be names of covariates. Supply interactions and",
+            "transformations as additional covariates in `data`."
+          )
+        }
+      )
+    }
+    if (term$type %in% c("s", "te", "ti", "t2")) {
+      if (!is.null(term$call$by)) {
+        unsupported(label, "`by`-variables are not implemented.")
+      }
+      if (term$type == "s" && length(sim_term_vars(term$call)) > 1) {
+        terms[[label]]$type <- "te"
+      }
+    }
+  }
+  terms
+}
+
 #' Generate data from formula specification
 #'
 #' Internal function that generates simulated data based on a pffr formula.
@@ -1986,6 +2034,8 @@ pffrSim_formula <- function(
 
   # Parse the formula
   parsed <- parse_pffr_formula(formula)
+
+  parsed$terms <- check_sim_terms(parsed$terms, formula)
 
   # Check if formula requests intercept (respects Y ~ 0 + ... or Y ~ -1 + ...)
   has_intercept <- attr(terms(formula), "intercept") == 1L
@@ -2066,7 +2116,7 @@ pffrSim_formula <- function(
     } else if (term_type == "te" || term_type == "ti" || term_type == "t2") {
       # Tensor product terms
       if (!is.null(term_info$call)) {
-        vars <- all.vars(term_info$call)
+        vars <- sim_term_vars(term_info$call)
       } else {
         vars <- varname
       }
@@ -2215,8 +2265,10 @@ pffrSim_formula <- function(
         beta_st <- beta_st * limit_mask
       }
       # Centering would make beta(s, t) nonzero outside of the limits, where
-      # ff(limits = ) terms are zero.
-      if (is.null(limits)) beta_st <- center_ff_beta(beta_st, xind)
+      # ff(limits = ) terms are zero, and "historical" effects nonzero for s >= t
+      if (is.null(limits) && !identical(effect_spec, "historical")) {
+        beta_st <- center_ff_beta(beta_st, xind)
+      }
 
       etaTerms[[term_label]] <- compute_ff_effect(X_centered, beta_st, xind)
       beta_coefs[[term_label]] <- beta_st
@@ -2250,7 +2302,7 @@ pffrSim_formula <- function(
     } else if (term_type == "te" || term_type == "ti" || term_type == "t2") {
       # Tensor product term - extract variable names from call
       if (!is.null(term_info$call)) {
-        vars <- all.vars(term_info$call)
+        vars <- sim_term_vars(term_info$call)
       } else {
         vars <- varname
       }
@@ -2326,20 +2378,29 @@ pffrSim_formula <- function(
         yind = yind,
         random_generator = random_generator
       )
-      if (is.function(f_x)) {
-        etaTerms[[term_label]] <- compute_const_effect(
-          data[[varname]],
-          f_x = f_x,
-          n_yind = nygrid
-        )
-      } else {
-        etaTerms[[term_label]] <- compute_const_effect(
-          data[[varname]],
-          f_x = f_x,
-          n_yind = nygrid
-        )
-      }
       beta_coefs[[term_label]] <- f_x
+      if (term_type != "s") {
+        # a number is the slope of c(x), as for the varying coefficient of x
+        if (is.numeric(f_x) && length(f_x) == 1) {
+          f_x <- local({
+            slope <- f_x
+            \(x) slope * x
+          })
+        }
+        # presets and slopes use the codes of the levels, as for ~ g
+        if (is.factor(data[[varname]]) && !is.function(effect_spec)) {
+          f_x <- local({
+            f_codes <- f_x
+            \(x) f_codes(as.numeric(x))
+          })
+          beta_coefs[[term_label]] <- f_x
+        }
+      }
+      etaTerms[[term_label]] <- compute_const_effect(
+        data[[varname]],
+        f_x = f_x,
+        n_yind = nygrid
+      )
       specs[[term_label]] <- list(
         kind = if (term_type == "s") "smooth" else "const",
         wrapped = TRUE,

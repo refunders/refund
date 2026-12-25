@@ -18,8 +18,10 @@
 ##' @param visit Visit labels. If omitted, visits are numbered in input order within each subject. Supply labels when visits are out of order or skipped. Columns of \code{eta} follow the levels of \code{factor(visit)}.
 ##' @param twoway logical, indicating whether to carry out twoway ANOVA and calculate visit-specific means. Defaults to \code{FALSE}.
 ##' @param argvals function argument.
-##' @param nbasis number of B-spline basis functions used for estimation of the
-##' mean function and bivariate smoothing of the covariance surface.
+##' @param nbasis number of spline basis functions used for estimation of the
+##' mean functions (thin plate regression splines) and, for each of the two
+##' margins, for bivariate smoothing of the covariance surfaces (tensor product
+##' of cubic regression splines).
 ##' @param pve proportion of variance explained: used to choose the number of
 ##' principal components.
 ##' @param npc prespecified value for the number of principal components (if

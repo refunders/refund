@@ -524,6 +524,78 @@ test_that("varying coefficients are centred if c() terms contain their constant 
   )
 })
 
+test_that("varying coefficients are centred if smooth c() terms contain their constant part (#155)", {
+  skip_on_cran()
+  set.seed(155)
+  n <- 40
+  t <- seq(0, 1, length.out = 25)
+  d <- data.frame(x = rnorm(n), z = rnorm(n), g = gl(2, n / 2))
+  d$Y <- I(
+    outer(d$x, 1 + sin(2 * pi * t)) +
+      d$x^2 +
+      matrix(rnorm(n * 25, sd = 0.3), n)
+  )
+  fit <- function(formula) {
+    pffr(formula, yind = t, data = d, sandwich = FALSE)
+  }
+  centred <- function(m) m$pffr$par_design$centred
+  # rank deficiency of the design, i.e. ignoring the penalties
+  deficiency <- function(m) {
+    X <- predict(m, type = "lpmatrix", reformat = FALSE)
+    ncol(X) - qr(X, tol = 1e-9)$rank
+  }
+
+  m <- fit(Y ~ c(s(x)) + x)
+  expect_true(centred(m))
+  expect_equal(deficiency(m), 0)
+  expect_equal(predict(m, newdata = d), fitted(m), ignore_attr = TRUE)
+  # without centring: same fit (up to the smoothing parameters), but confounded
+  long <- long_format(d$Y, t, list(x = d$x))
+  ref <- mgcv::gam(
+    y ~ s(tt, bs = "ps", k = 20, m = c(2, 1)) +
+      s(x) +
+      s(tt, by = x, bs = "ps", k = 5, m = c(2, 1)),
+    data = long,
+    method = "REML"
+  )
+  expect_equal(deficiency(ref), 1)
+  expect_equal(as.vector(t(fitted(m))), as.vector(fitted(ref)), tolerance = 1e-3)
+  # the linear effect averaged over t is in c(s(x)). It is estimated precisely.
+  cf <- suppressMessages(coef(m, n1 = 25))$smterms
+  beta <- cf[[3]]$coef
+  expect_lt(abs(mean(beta$value)), 1e-8)
+  expect_lt(max(abs(beta$value - sin(2 * pi * t))), 0.2)
+  f <- cf[[2]]$coef
+  expect_equal(
+    unname(coef(lm(value ~ x + I(x^2), f))[2:3]),
+    c(1, 1),
+    tolerance = 0.1
+  )
+  expect_lt(max(beta$se), 0.1)
+
+  # other smooths with an unpenalized linear function
+  for (f in c(
+    Y ~ c(s(x, by = g)) + x,
+    Y ~ c(te(x, z, k = 4)) + x,
+    Y ~ c(s(x, k = 4, fx = TRUE)) + x,
+    Y ~ c(s(x, by = z)) + z
+  )) {
+    m <- fit(f)
+    expect_true(centred(m))
+    expect_equal(deficiency(m), 0)
+  }
+
+  # not confounded: no linear function of x in the smooth, or a penalized one
+  for (f in c(
+    Y ~ c(s(z)) + x,
+    Y ~ c(ti(x, z, k = 4)) + x,
+    Y ~ c(s(x, bs = "ts")) + x,
+    Y ~ 0 + c(s(x)) + x
+  )) {
+    expect_false(centred(fit(f)))
+  }
+})
+
 test_that("factor levels without data are dropped (#72)", {
   skip_on_cran()
   set.seed(7206)

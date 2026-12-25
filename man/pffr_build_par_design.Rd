@@ -58,7 +58,9 @@ If the constant part of a coefficient function is already in the model, i.e.
 if a design column is a linear combination of the design columns of the
 coefficients that are constant over the index of the response (the `c()`
 terms and the intercept) and of preceding columns, the coefficient function
-is centred over the index. The model space does not change, but all
+is centred over the index. Smooth `c()` terms are included with their
+unpenalized functions, so that e.g. the coefficient function of `x` is
+centred in `~ c(s(x)) + x`. The model space does not change, but all
 coefficients are identifiable. For `~ 0 + c(g) + g`, the `c(g)` coefficients
 are then the level means and the curves the deviations from them.
 }
