@@ -9,7 +9,8 @@ create_shortlabels(
   m_smooth,
   yind_name,
   where_specials,
-  family = NULL
+  family = NULL,
+  par_design = NULL
 )
 }
 \arguments{
@@ -22,6 +23,9 @@ create_shortlabels(
 \item{where_specials}{List indicating which terms are which type (par, ff, ffpc, etc.).}
 
 \item{family}{The model family object (used to detect location-scale families).}
+
+\item{par_design}{Design information for the parametric terms, see
+[pffr_build_par_design()].}
 }
 \value{
 Named character vector: names are mgcv smooth labels, values are short labels.

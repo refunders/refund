@@ -512,6 +512,8 @@ build_limits_function <- function(limits) {
 #' @param yind_name Name of the y-index variable.
 #' @param where_specials List indicating which terms are which type (par, ff, ffpc, etc.).
 #' @param family The model family object (used to detect location-scale families).
+#' @param par_design Design information for the parametric terms, see
+#'   [pffr_build_par_design()].
 #' @returns Named character vector: names are mgcv smooth labels, values are short labels.
 #' @keywords internal
 create_shortlabels <- function(
@@ -519,7 +521,8 @@ create_shortlabels <- function(
   m_smooth,
   yind_name,
   where_specials,
-  family = NULL
+  family = NULL,
+  par_design = NULL
 ) {
   # Build result: one short label per smooth in m_smooth
 
@@ -557,16 +560,12 @@ create_shortlabels <- function(
       }
 
       # Generate short label based on term type
-      if (is_par && length(mgcv_labels) > 1) {
-        # Factor varying coefficient: extract factor level from smooth
-        if (!is.null(sm) && !is.null(sm$by.level)) {
-          short <- paste0(sm$by, sm$by.level, "(", yind_name, ")")
-        } else {
-          short <- paste0(term_name, "(", yind_name, ")")
-        }
-      } else if (is_par) {
-        # Scalar varying coefficient
-        short <- paste0(term_name, "(", yind_name, ")")
+      if (is_par) {
+        # Varying coefficient: named like the column of the design matrix of
+        # the parametric terms, e.g. "x", "gb" or "x:gb"
+        column <- par_design$columns[match(mgcv_label, par_design$labels)]
+        if (!length(column) || is.na(column)) column <- term_name
+        short <- paste0(column, "(", yind_name, ")")
       } else if (is_ffpc) {
         # ffpc: extract PC number and variable name
         # mgcv_label looks like "s(yindex.vec):X.PC1"

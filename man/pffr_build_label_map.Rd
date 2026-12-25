@@ -13,7 +13,8 @@ pffr_build_label_map(
   where_specials,
   ffpc_terms,
   formula_env,
-  yindex_vec_name
+  yindex_vec_name,
+  par_design = NULL
 )
 }
 \arguments{
@@ -34,6 +35,9 @@ pffr_build_label_map(
 \item{formula_env}{Formula environment.}
 
 \item{yindex_vec_name}{Y-index vector name.}
+
+\item{par_design}{Design information for the parametric terms, see
+[pffr_build_par_design()].}
 }
 \value{
 The label_map list.

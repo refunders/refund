@@ -1,5 +1,22 @@
 # refund (development version)
 
+* `pffr()` now sets up linear ("parametric") terms like `lm()` does (#72):
+  factors, interactions such as `~ x * g` or `~ g:h` and transformations such as
+  `~ I(x^2)` are expanded with `model.matrix()`, and every column except the
+  intercept gets its own coefficient function over the index of the response.
+  Interactions used to fail ("object 'x:g' not found"), also because special
+  terms were located by position, which is wrong for formulas with
+  interactions. Contrasts of factors are respected, `predict()` codes new data
+  as in the fit, and unidentifiable columns (e.g. empty cells) are dropped with
+  a warning. **This changes the fit of every model with a factor as a linear
+  term.** `~ g` used to be fitted as `s(t) + s(t, by = g)`, in which mgcv
+  centres the curve of each level, so that the model contained no differences
+  in the mean level of the response between the levels of `g` unless `c(g)` was
+  added by hand; it now is the functional intercept (reference level) plus an
+  uncentred difference curve for each other level, labelled as before
+  (`gb(yindex)`, ...; there no longer is a curve for the reference level).
+  Fits of models with only numeric linear terms are unchanged.
+
 * `pffr()` now accepts `ti()` terms of scalar (or concurrent) covariates, e.g.
   `~ ti(z1) + ti(z2) + ti(z1, z2)` (#51). Such terms used to fail because their
   covariates were not expanded to the long format of the response. They become

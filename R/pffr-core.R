@@ -561,6 +561,8 @@ pffr_build_call <- function(
 #' @param ffpc_terms Processed ffpc terms.
 #' @param formula_env Formula environment.
 #' @param yindex_vec_name Y-index vector name.
+#' @param par_design Design information for the parametric terms, see
+#'   [pffr_build_par_design()].
 #' @returns The label_map list.
 #' @keywords internal
 pffr_build_label_map <- function(
@@ -572,7 +574,8 @@ pffr_build_label_map <- function(
   where_specials,
   ffpc_terms,
   formula_env,
-  yindex_vec_name
+  yindex_vec_name,
+  par_design = NULL
 ) {
   term_map <- new_term_strings
   names(term_map) <- names(terms)
@@ -582,21 +585,11 @@ pffr_build_label_map <- function(
   lbls <- sapply(m_smooth, \(x) x$label)
 
   if (length(c(where_specials$par, where_specials$ffpc))) {
-    # Handle parametric terms
-    if (length(where_specials$par)) {
-      for (w in where_specials$par) {
-        if (is.factor(get(names(label_map)[w], envir = formula_env))) {
-          where <- sapply(m_smooth, \(x) x$by) == names(label_map)[w]
-          label_map[[w]] <- sapply(m_smooth[where], \(x) x$label)
-        } else {
-          label_map[[w]] <- paste0(
-            "s(",
-            yindex_vec_name,
-            "):",
-            names(label_map)[w]
-          )
-        }
-      }
+    # Handle parametric terms: one varying coefficient per design column
+    for (k in seq_along(where_specials$par)) {
+      label_map[[where_specials$par[k]]] <- par_design$labels[
+        par_design$term == k
+      ]
     }
 
     # Handle ffpc terms
@@ -2278,13 +2271,6 @@ pffr_prepare <- function(
     )
   }
 
-  if (length(where_specials$par)) {
-    new_term_strings[where_specials$par] <- sapply(
-      terms[where_specials$par],
-      \(x) transform_par_term(x, yindex_vec_name, bs_yindex)
-    )
-  }
-
   if (!is.null(data)) {
     var_env <- list2env(data, envir = new.env(parent = frml_env))
   } else {
@@ -2301,10 +2287,24 @@ pffr_prepare <- function(
     formula_env = formula_env
   )
 
+  par_design <- NULL
+  if (length(where_specials$par)) {
+    par_result <- pffr_build_par_design(
+      par_terms = term_strings[where_specials$par],
+      has_intercept = parsed$has_intercept,
+      formula_env = formula_env,
+      frml_env = frml_env,
+      yind_vec_name = yindex_vec_name,
+      bs_yindex = bs_yindex
+    )
+    new_term_strings[where_specials$par] <- par_result$term_strings
+    par_design <- par_result$design
+  }
+
   new_formula <- build_mgcv_formula(
     response_name = response_name,
     intercept_string = if (add_f_int) int_string else NULL,
-    term_strings = new_term_strings,
+    term_strings = new_term_strings[nzchar(new_term_strings)],
     has_intercept = add_f_int,
     formula_env = formula_env
   )
@@ -2366,6 +2366,7 @@ pffr_prepare <- function(
     ff_terms = ff_terms,
     ffpc_terms = ffpc_terms,
     pcre_terms = pcre_terms,
+    par_design = par_design,
     missing_indices = missing_indices,
     ydata = ydata,
     yindex_vec_name = yindex_vec_name,

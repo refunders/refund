@@ -36,17 +36,41 @@ parse_pffr_model_formula <- function(formula, data = NULL, ydata = NULL) {
   terms <- lapply(term_strings, \(trm) as.call(parse(text = trm))[[1]])
   names(terms) <- term_strings
 
-  # Classify terms by type
+  # Classify terms by type. attr(tf, "specials") indexes the *variables* of
+  # the formula, which are not in the order of the terms once the formula
+  # contains interactions, so special variables are matched to terms by label.
+  variable_names <- rownames(attr(tf, "factors"))
+  special_vars <- unlist(attr(tf, "specials"))
+  if (length(special_vars) && length(term_strings)) {
+    uses_special <- colSums(
+      attr(tf, "factors")[special_vars, , drop = FALSE] > 0
+    ) >
+      0
+    bad <- uses_special & attr(tf, "order") > 1
+    if (any(bad)) {
+      stop(
+        "Interactions involving ",
+        paste0(PFFR_SPECIALS, "()", collapse = ", "),
+        " terms are not supported: ",
+        paste(term_strings[bad], collapse = ", "),
+        ". Use the `by` argument of smooth terms instead.",
+        call. = FALSE
+      )
+    }
+  }
   where_specials <- lapply(
     PFFR_SPECIALS,
-    \(sp) attr(tf, "specials")[[sp]] - 1
+    \(sp) {
+      idx <- attr(tf, "specials")[[sp]]
+      if (is.null(idx)) return(NULL)
+      match(variable_names[idx], term_strings)
+    }
   )
   names(where_specials) <- PFFR_SPECIALS
 
   # Parametric terms are those not in any special category
-  all_special_indices <- unlist(attr(tf, "specials")) - 1
   where_specials$par <- if (length(term_strings)) {
-    which(!seq_along(term_strings) %in% all_special_indices)
+    which(!seq_along(term_strings) %in% unlist(where_specials))
   } else {
     numeric(0)
   }
@@ -293,6 +317,142 @@ get_smooth_k <- function(term, d, bs_yindex) {
 transform_par_term <- function(term, yind_vec_name, bs_yindex) {
   xnew <- as.call(c(quote(s), as.name(yind_vec_name), by = term, bs_yindex))
   safeDeparse(xnew)
+}
+
+#' Expand the parametric terms of a pffr formula into varying coefficient terms
+#'
+#' The parametric terms (scalar or concurrent covariates, factors, their
+#' interactions and transformations) are expanded with
+#' [stats::model.matrix()], using the contrasts R would use for the same
+#' formula in `lm()`. Every column of the resulting design matrix except the
+#' intercept becomes the `by`-variable of its own smooth over the index of the
+#' response, i.e. a varying coefficient \eqn{z_{ij}\beta_j(t)}. With a
+#' functional intercept in the model, a factor with treatment contrasts thus
+#' yields one difference curve per non-reference level.
+#'
+#' @param par_terms Labels of the parametric terms.
+#' @param has_intercept Whether the pffr formula has an intercept.
+#' @param formula_env Environment holding the long-format covariates; the
+#'   `by`-variables are added to it.
+#' @param frml_env Environment of the pffr formula.
+#' @param yind_vec_name Name of y-index vector (character or symbol).
+#' @param bs_yindex Basis spec for y-index (named list).
+#' @returns A list with `term_strings`, one mgcv term string per parametric
+#'   term (`""` if all its columns were aliased), and `design`, the information
+#'   needed to rebuild the `by`-variables for new data, see
+#'   [pffr_par_design_columns()].
+#' @keywords internal
+pffr_build_par_design <- function(
+  par_terms,
+  has_intercept,
+  formula_env,
+  frml_env,
+  yind_vec_name,
+  bs_yindex
+) {
+  frm <- stats::reformulate(par_terms, intercept = has_intercept)
+  environment(frm) <- frml_env
+  vars <- intersect(all.vars(frm), ls(formula_env, all.names = TRUE))
+  mf <- model.frame(
+    frm,
+    data = mget(vars, envir = formula_env),
+    na.action = stats::na.pass
+  )
+  tt <- attr(mf, "terms")
+  X <- model.matrix(tt, mf)
+  term_of_col <- attr(X, "assign")
+
+  # Columns that are linear combinations of preceding ones (empty cells,
+  # unused levels, ...) would give unidentifiable coefficient functions.
+  complete <- stats::complete.cases(X)
+  qr_X <- qr(X[complete, , drop = FALSE])
+  aliased <- if (qr_X$rank < ncol(X)) {
+    qr_X$pivot[-seq_len(qr_X$rank)]
+  } else {
+    integer(0)
+  }
+  aliased <- aliased[term_of_col[aliased] > 0]
+  if (length(aliased)) {
+    warning(
+      "Dropped ",
+      length(aliased),
+      " varying coefficient term(s) that are not identifiable ",
+      "(linearly dependent on other terms): ",
+      paste(colnames(X)[aliased], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  keep <- setdiff(which(term_of_col > 0), aliased)
+
+  columns <- colnames(X)[keep]
+  by_names <- character(length(keep))
+  same_values <- function(nm, col) {
+    if (!exists(nm, envir = formula_env, inherits = FALSE)) return(TRUE)
+    v <- get(nm, envir = formula_env, inherits = FALSE)
+    is.numeric(v) &&
+      is.null(dim(v)) &&
+      length(v) == length(col) &&
+      isTRUE(all.equal(as.numeric(v), col, check.attributes = FALSE))
+  }
+  for (j in seq_along(keep)) {
+    col <- unname(X[, keep[j]])
+    nm <- make.names(columns[j])
+    # never overwrite a different variable of the model (covariates of other
+    # terms, the response, the index) with a `by`-variable
+    while (!same_values(nm, col)) nm <- paste0(nm, ".")
+    assign(nm, col, envir = formula_env)
+    by_names[j] <- nm
+  }
+
+  term_strings <- vapply(
+    seq_along(par_terms),
+    \(k) {
+      nms <- by_names[term_of_col[keep] == k]
+      if (!length(nms)) return("")
+      paste(
+        vapply(
+          nms,
+          \(nm) transform_par_term(as.name(nm), yind_vec_name, bs_yindex),
+          character(1)
+        ),
+        collapse = " + "
+      )
+    },
+    character(1)
+  )
+
+  list(
+    term_strings = term_strings,
+    design = list(
+      terms = tt,
+      xlevels = stats::.getXlevels(tt, mf),
+      contrasts = attr(X, "contrasts"),
+      columns = columns,
+      by_names = by_names,
+      labels = paste0("s(", yind_vec_name, "):", by_names),
+      term = term_of_col[keep]
+    )
+  )
+}
+
+#' Rebuild the `by`-variables of the parametric terms for new data
+#'
+#' @param design The `design` element returned by [pffr_build_par_design()],
+#'   stored in `object$pffr$par_design`.
+#' @param data List or data frame of covariates in long format.
+#' @returns A named list of numeric vectors, one per `by`-variable.
+#' @keywords internal
+pffr_par_design_columns <- function(design, data) {
+  mf <- model.frame(
+    design$terms,
+    data = data,
+    xlev = design$xlevels,
+    na.action = stats::na.pass
+  )
+  X <- model.matrix(design$terms, mf, contrasts.arg = design$contrasts)
+  cols <- lapply(design$columns, \(nm) unname(X[, nm]))
+  names(cols) <- design$by_names
+  cols
 }
 
 #' Build the mgcv data frame from pffr components

@@ -316,6 +316,24 @@ predict.pffr <- function(
           }
         }
       }
+      # by-variables of the varying coefficients of parametric terms
+      # (dummies for factor levels, interactions, ...), coded as in the fit
+      par_design <- object$pffr$par_design
+      if (!is.null(par_design)) {
+        par_vars <- all.vars(par_design$terms)
+        if (all(par_vars %in% names(gamdata))) {
+          gamdata[par_design$by_names] <- pffr_par_design_columns(
+            par_design,
+            gamdata[par_vars]
+          )
+        } else if (is.null(dots$terms)) {
+          stop(
+            "newdata is missing covariate(s): ",
+            paste(setdiff(par_vars, names(gamdata)), collapse = ", "),
+            call. = FALSE
+          )
+        }
+      }
       gamdata <- list2df(gamdata)
       call[["newdata"]] <- gamdata
     }

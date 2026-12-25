@@ -160,9 +160,22 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   t)} and an interaction surface \eqn{f_{12}(z_1, z_2, t)} that contains
   neither of them. Linear terms for scalar covariates or categorical covariates are
   expanded into varying coefficient terms, varying smoothly over the index of
-  the functional response. For factor variables, a separate smooth function
-  with its own smoothing parameter is estimated for each level of the
-  factor.\cr \cr The marginal spline basis used for the index of the the
+  the functional response. These parametric terms are set up as in
+  \code{\link[stats]{lm}}: factors, interactions (\code{~ z1 * g}, \code{~
+  g:h}) and transformations (\code{~ I(z1^2)}) are expanded into the columns
+  of the corresponding \code{\link[stats]{model.matrix}}, and each column
+  (other than the intercept) gets its own coefficient function with its own
+  smoothing parameter. For a factor \code{g} with the default treatment
+  contrasts in a model with a functional intercept, \code{~ g} thus yields
+  the functional intercept for the reference level and one difference curve
+  for each of the other levels; \code{~ 0 + g} yields a separate curve for
+  each level and no functional intercept. Contrasts set for a factor (see
+  \code{\link[stats]{contrasts}}) or via \code{options("contrasts")} are
+  respected. Columns that are linearly dependent on preceding ones (e.g.
+  for empty cells of an interaction) are dropped with a warning.
+  Interactions of parametric terms with smooth or functional terms cannot be
+  written with \code{:} or \code{*}, use the \code{by}-argument of
+  \code{s()} etc. instead.\cr \cr The marginal spline basis used for the index of the the
   functional response is specified via the \emph{global} argument
   \code{bs.yindex}. If necessary, this can be overriden for any specific term
   by supplying a \code{bs.yindex}-argument to that term in the formula, e.g.
