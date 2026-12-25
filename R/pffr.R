@@ -141,6 +141,12 @@
 #'   so that the global functional intercept can be interpreted as the global
 #'   mean function.
 #'
+#'   The constraints are used for \code{s()} terms (with the default
+#'   \code{tensortype}) and \code{ti()} terms. Terms \code{te()} and \code{t2()} given by the user keep \code{mgcv}'s single
+#'   constraint \eqn{\sum_{i,t} \hat f(z_i, x_i, t) = 0}, so that they are only
+#'   identified up to a function of \eqn{t} that can be exchanged with the
+#'   functional intercept. Random effects (\code{bs = "re"}) are not constrained.
+#'
 #'   The \code{family}-argument can be used to specify all of the response
 #'   distributions and link functions described in
 #'   \code{\link[mgcv]{family.mgcv}}. Note that  \code{family = "gaulss"} is
@@ -151,6 +157,35 @@
 #'   given, \code{pffr} will use the parameters from argument \code{bs.int} to
 #'   define a spline basis along the index of the response, i.e., a smooth
 #'   variance function over $t$ for responses $Y(t)$.
+#'
+#' @section Models without sum-to-zero constraints:
+#'   To estimate \eqn{E(Y_i(t)) = g(f(z_i, t))} without splitting the surface
+#'   into a functional intercept and a centred effect, use a
+#'   \code{\link[mgcv]{ti}}-term with \code{mc = FALSE} and remove the
+#'   functional intercept: \code{~ -1 + ti(z, mc = FALSE)}. Apart from the
+#'   constraint, \code{ti(z)} is the same as \code{s(z)}. For several
+#'   covariates, supply one entry of \code{mc} for each covariate margin, e.g.
+#'   \code{~ -1 + ti(z1, z2, mc = c(FALSE, FALSE))} for \eqn{f(z_1, z_2, t)}.
+#'   \itemize{
+#'     \item An unconstrained \eqn{f(z, t)} contains all functions of \eqn{t},
+#'       so only one component of the model can be unconstrained: the functional
+#'       intercept, one \code{ti()}-term with \code{mc = FALSE}, or a factor in
+#'       a model without intercept (\code{~ -1 + g}). All others have to be
+#'       centred, as in \code{~ -1 + ti(z1, mc = FALSE) + s(z2)}. There,
+#'       \eqn{f(z_1, t)} includes the mean function and \eqn{f(z_2, t)} is a
+#'       deviation from it. Otherwise only the sum of the terms can be
+#'       interpreted: \code{mgcv} then removes basis functions of one of them,
+#'       and the split between them is arbitrary. \code{pffr} warns about
+#'       unconstrained \code{ti()}-terms combined with a functional intercept or
+#'       with each other.
+#'     \item Just removing the functional intercept does not remove the
+#'       constraints: \code{~ -1 + s(z)} is a model in which the additive
+#'       predictor has mean zero over the observations at each \eqn{t}.
+#'     \item The mean function is then no longer penalized separately from the
+#'       covariate effect and uses the basis given by \code{bs.yindex} instead
+#'       of \code{bs.int}, so fitted values differ from those of \code{~ s(z)}.
+#'     \item Not available for \code{algorithm = "gamm4"}.
+#'   }
 #'
 #' @param formula a formula with special terms as for \code{\link[mgcv]{gam}},
 #'   with additional special terms \code{\link{ff}(), \link{sff}(),
@@ -398,6 +433,12 @@
 #' m3.sparse <- pffr(Y ~ s(xsmoo), data=data3$data, ydata=data3$ydata, yind=t)
 #' summary(m3.sparse)
 #' plot(m3.sparse,pages=1)
+#'
+#' #############################################################################
+#' # uncentred effect f(xsmoo, t) that includes the mean function:
+#' data4 <- pffr_simulate(Y ~ s(xsmoo), n=50)
+#' m4 <- pffr(Y ~ -1 + ti(xsmoo, mc=FALSE), yind=attr(data4, "yindex"), data=data4)
+#' plot(m4)
 #' }
 pffr <- function(
   formula,

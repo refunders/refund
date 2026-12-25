@@ -198,6 +198,38 @@ transform_smooth_term <- function(
   safeDeparse(xnew)
 }
 
+# Warn if a formula contains ti()-terms without any sum-to-zero constraints
+# (mc = FALSE) whose f(z, t) is confounded with the functional intercept or with
+# another such term. Penalties of random effects ("re") resolve this.
+# @param ti_terms List of ti() term calls
+# @param has_intercept Whether the model has a functional intercept
+pffr_check_unconstrained_smooths <- function(ti_terms, has_intercept) {
+  unconstrained <- vapply(
+    ti_terms,
+    \(trm) {
+      !is.null(trm$mc) &&
+        !any(as.logical(eval(trm$mc))) &&
+        !("re" %in% eval(trm$bs))
+    },
+    logical(1)
+  )
+  if (sum(unconstrained) + has_intercept > 1 && any(unconstrained)) {
+    warning(
+      "Terms without sum-to-zero constraints are not identifiable together ",
+      "with ",
+      if (has_intercept) {
+        "the functional intercept (remove it with `-1`)"
+      } else {
+        "each other (keep the constraints for all but one of them)"
+      },
+      ": ",
+      paste(vapply(ti_terms[unconstrained], safeDeparse, ""), collapse = ", "),
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
 # Determine smooth term type based on original type and algorithm
 # @param term_type Original term type ("s", "te", "ti", "t2")
 # @param tensortype Default tensor type for s() terms

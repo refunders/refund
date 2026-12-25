@@ -2271,6 +2271,11 @@ pffr_prepare <- function(
     )
   }
 
+  pffr_check_unconstrained_smooths(
+    terms[where_specials$ti],
+    has_intercept = parsed$has_intercept
+  )
+
   if (!is.null(data)) {
     var_env <- list2env(data, envir = new.env(parent = frml_env))
   } else {

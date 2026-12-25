@@ -1,5 +1,12 @@
 # refund (development version)
 
+* `?pffr` explains how to fit effects of scalar covariates without
+  sum-to-zero constraints (#80): `~ -1 + ti(z, mc = FALSE)` estimates `f(z, t)`
+  including the mean function. No new argument is needed, and results of
+  existing models do not change. `pffr()` warns if unconstrained `ti()` terms
+  are combined with a functional intercept or with each other, as these are not
+  identifiable.
+
 * The `truth` attribute of data from `pffr_simulate()` now contains the terms as
   `pffr()` identifies them (#71). Effects of `te()`, `ti()`, `t2()` and
   constant smooth terms like `c(s(x))` and `c(te(x1, x2))` are centred over the
