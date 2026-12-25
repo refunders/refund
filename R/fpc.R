@@ -283,13 +283,17 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
     object$S <- lapply(sm$S, function(smat) crossprod(V.A, smat) %*% V.A)
     object$null.space.dim <- npc - qr(object$S[[1]])$rank
   } else {
-    # Without a penalty matrix rather than with smoothing parameter 0: mgcv
-    # fails for sp = 0 if the term has a single coefficient, and tests terms
-    # with a full rank penalty as random effects
-    object$S <- list()
+    # Unpenalised term. mgcv (1.9-4 and later) cannot set up a term with
+    # matrix arguments and no penalty: the rank check in smoothCon() fails for
+    # an empty list of penalties. The term therefore gets a ridge penalty with
+    # a fixed, negligible smoothing parameter. This is what mgcv does itself
+    # for sp = 0, but its code for that fails for terms with one coefficient.
+    # "fixed" makes summary() test the term as an unpenalised one and not as a
+    # random effect.
+    object$S <- list(diag(npc))
     object$fixed <- TRUE
-    object$sp <- NULL
-    object$null.space.dim <- npc
+    object$sp <- .Machine$double.eps
+    object$null.space.dim <- 0
   }
 
   # Other stuff... need to check these
