@@ -1,5 +1,13 @@
 # refund (development version)
 
+* `vis.pfr()` plots the estimated surface itself (#153) and shares its code with
+  `vis.fgam()`. **The plotted values change**: slices no longer include an offset
+  (the sum of the column means of the design matrix), `deriv2 = TRUE` gives the
+  second derivative in the direction of the functional covariate, as the labels
+  say, instead of rounding error in the direction of `t`, perspective plots no
+  longer include the other terms of the model, bands include the uncertainty about
+  the intercept, and terms with `Qtransform = TRUE` are shown on the quantile
+  scale. The plotted values are returned invisibly.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements
