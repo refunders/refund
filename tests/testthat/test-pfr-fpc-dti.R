@@ -106,3 +106,104 @@ test_that("fpc() drops curves with missing values", {
     tolerance = 1e-8
   )
 })
+
+# Basis, design and penalty of an fpc() term with `ncomp` components: the
+# decomposition is applied to X B with the P-spline basis B, see ?fpc.
+fpc_method_by_hand <- function(X, method, ncomp, k = 40) {
+  argvals <- seq(0, 1, length.out = ncol(X))
+  sm <- mgcv::smoothCon(
+    mgcv::s(argvals, bs = "ps", k = k),
+    data = data.frame(argvals = argvals),
+    absorb.cons = FALSE
+  )[[1]]
+  XB <- X %*% sm$X
+  V <- switch(
+    method,
+    svd = svd(XB, nv = ncomp)$v,
+    fpca.sc = fpca.sc(XB, npc = ncomp)$efunctions,
+    fpca.face = fpca.face(XB, npc = ncomp)$efunctions,
+    fpca.ssvd = fpca.ssvd(XB, npc = ncomp)$efunctions
+  )
+  basis <- sm$X %*% V
+  list(
+    basis = basis,
+    Z = X %*% (simpson_weights(ncol(X)) * basis),
+    S = crossprod(V, sm$S[[1]] %*% V)
+  )
+}
+
+test_that("fpc() works for all methods, also with a single component (#147)", {
+  skip_on_cran()
+  data(DTI, package = "refund", envir = environment())
+  dti <- dti_complete()
+  # further scans with a response and an incomplete curve are not used
+  incomplete <- DTI[!complete.cases(DTI$rcst) & !is.na(DTI$pasat), ]
+  expect_gt(nrow(incomplete), 0)
+  dti_na <- rbind(dti, incomplete)
+  grid <- list(seq(0, 1, length.out = 55))
+  for (method in c("svd", "fpca.sc", "fpca.face", "fpca.ssvd")) {
+    for (ncomp in c(1, 3)) {
+      hand <- fpc_method_by_hand(dti$rcst, method, ncomp)
+      Z <- hand$Z
+      for (penalize in c(TRUE, FALSE)) {
+        info <- paste(method, ncomp, penalize)
+        ref <- if (penalize) {
+          mgcv::gam(
+            dti$pasat ~ Z,
+            paraPen = list(Z = list(hand$S)),
+            method = "REML"
+          )
+        } else lm(dti$pasat ~ Z)
+        fit <- pfr(
+          pasat ~ fpc(rcst, method = method, ncomp = ncomp, penalize = penalize),
+          data = dti
+        )
+        expect_equal(ncol(fit$smooth[[1]]$V.A), ncomp, info = info)
+        expect_equal(
+          as.numeric(fitted(fit)),
+          as.numeric(fitted(ref)),
+          tolerance = 1e-5,
+          info = info
+        )
+        beta <- drop(hand$basis %*% coef(ref)[-1])
+        beta_hat <- coef(fit, coords = grid)
+        expect_true(all(is.finite(beta_hat$se)), info = info)
+        expect_equal(
+          as.numeric(beta_hat$value) / max(abs(beta)),
+          beta / max(abs(beta)),
+          tolerance = 1e-4,
+          info = info
+        )
+        expect_equal(
+          as.numeric(predict(fit, newdata = list(rcst = dti$rcst))),
+          as.numeric(fitted(fit)),
+          tolerance = 1e-8,
+          info = info
+        )
+
+        fit_na <- pfr(
+          pasat ~ fpc(rcst, method = method, ncomp = ncomp, penalize = penalize),
+          data = dti_na
+        )
+        expect_equal(fitted(fit_na), fitted(fit), tolerance = 1e-8, info = info)
+      }
+    }
+  }
+})
+
+test_that("unpenalized fpc() terms are tested as in a linear model (#147)", {
+  dti <- dti_complete()
+  for (ncomp in c(1, 3)) {
+    fit <- pfr(
+      pasat ~ fpc(cca, ncomp = ncomp, penalize = FALSE),
+      data = dti
+    )
+    Z <- predict(fit, type = "lpmatrix")[, -1, drop = FALSE]
+    ref <- summary(lm(dti$pasat ~ Z))$fstatistic
+    expect_equal(
+      as.numeric(summary(fit)$s.table[1, c("F", "p-value")]),
+      c(ref[[1]], pf(ref[[1]], ref[[2]], ref[[3]], lower.tail = FALSE)),
+      tolerance = 1e-6
+    )
+  }
+})

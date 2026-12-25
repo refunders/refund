@@ -1,5 +1,15 @@
 # refund (development version)
 
+* `fpc()` terms with a single component failed in `pfr()` (#147): always for
+  `method = "svd"`, and with `penalize = FALSE` (the default) for the other
+  methods. For `method = "fpca.ssvd"` this included calls without `ncomp` for
+  which one component was selected. Unpenalized `fpc()` terms no longer have
+  a penalty with smoothing parameter 0 but none at all. Their coefficients,
+  fitted values and standard errors do not change, but **the p-values in
+  `summary()` do**: they were those of a test for random effects and usually
+  exactly 0, and are now those of the F-test in the linear model. The value of
+  the REML criterion of such models changes as well.
+
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements

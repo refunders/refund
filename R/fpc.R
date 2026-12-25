@@ -201,8 +201,8 @@ fpc <- function(
 #'   \item{npc}{(optional) the number of PC's to retain}
 #'   \item{pve}{(only needed if \code{npc} not supplied) the percent variance
 #'     explained used to determine \code{npc}}
-#'   \item{penalize}{(required) if \code{FALSE}, the smoothing parameter is
-#'     set to 0}
+#'   \item{penalize}{(required) if \code{FALSE}, the coefficients are not
+#'     penalized}
 #'   \item{bs}{the basis class used to pre-smooth \code{X}; default is \code{"ps"}}
 #' }
 #'
@@ -257,7 +257,7 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
         #min(which(cumsum(XB.svd$d) > xt$pve * sum(XB.svd$d))),
         xt$npc
       )
-      list(V.A = XB.svd$v[, 1:npc], pve = pve[1:npc])
+      list(V.A = XB.svd$v[, 1:npc, drop = FALSE], pve = pve[1:npc])
     },
     fpca.sc = {
       fp <- fpca.sc(XB, npc = xt$npc, pve = xt$pve)
@@ -283,11 +283,20 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
 
   # Return Object
   object$X <- sm$X %*% V.A
-  object$S <- lapply(sm$S, function(smat) crossprod(V.A, smat) %*% V.A)
-  if (!xt$penalize) object$sp <- 0
+  if (xt$penalize) {
+    object$S <- lapply(sm$S, function(smat) crossprod(V.A, smat) %*% V.A)
+    object$null.space.dim <- npc - qr(object$S[[1]])$rank
+  } else {
+    # Without a penalty matrix rather than with smoothing parameter 0: mgcv
+    # fails for sp = 0 if the term has a single coefficient, and tests terms
+    # with a full rank penalty as random effects
+    object$S <- list()
+    object$fixed <- TRUE
+    object$sp <- NULL
+    object$null.space.dim <- npc
+  }
 
   # Other stuff... need to check these
-  object$null.space.dim <- npc - qr(object$S[[1]])$rank
   object$rank <- npc - object$null.space.dim
   object$df <- npc #need this for gamm
   object$sm <- sm

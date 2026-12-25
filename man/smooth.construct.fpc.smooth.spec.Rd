@@ -37,8 +37,8 @@ Basis constructor for FPC terms
   \item{npc}{(optional) the number of PC's to retain}
   \item{pve}{(only needed if \code{npc} not supplied) the percent variance
     explained used to determine \code{npc}}
-  \item{penalize}{(required) if \code{FALSE}, the smoothing parameter is
-    set to 0}
+  \item{penalize}{(required) if \code{FALSE}, the coefficients are not
+    penalized}
   \item{bs}{the basis class used to pre-smooth \code{X}; default is \code{"ps"}}
 }
 
