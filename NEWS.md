@@ -11,6 +11,14 @@
   `basistype = "t2"` in `lf.vd()`, `ff()` and `sff()` and for the transformations
   `"noInteraction"`, `"linear"` and `"quadratic"` in `lf.vd()`. It can no longer
   be combined with an `id`.
+* `fpc(penalize = FALSE)` works for the fitters `gamm()`, `gamm4()` and
+  `bam(method = "fREML")` if there are other smooth terms (#165).
+  **Numerical results change slightly** for `method = "REML"` (the default) if
+  there are other smooth terms: their smoothing parameters were estimated as if
+  the coefficients of the `fpc()` term were penalized. In an example with `n =
+  150` and 4 components, the effective degrees of freedom of a smooth effect
+  changed from 6.76 to 6.73. The results are now those of a model that contains
+  the scores as linear effects.
 * `pffr_simulate()` with `scenario` (and `pffrSim()`) drew one indicator too few for
   missing values if `propmissing * n * nygrid` was not a whole number and recycled
   the first one, with a warning. The number of missing values is now rounded to a

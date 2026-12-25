@@ -181,6 +181,9 @@ fpc <- function(
     bs = bs
   )
   term <- lf(X = X, argvals = argvals, bs = "fpc", k = k, xt = xt, ...)
+  if (!penalize && !identical(term$call$bs, "fx")) {
+    term$call <- unpenalized_call(term$call, fx = TRUE)
+  }
   # Before terms were named after their covariate, fpc() could be combined with
   # lf() or af() terms for the same covariate. A separate prefix keeps this
   # possible: those terms can use other data under the name "L.<covariate>".
@@ -283,7 +286,8 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
     object$S <- lapply(sm$S, function(smat) crossprod(V.A, smat) %*% V.A)
     object$null.space.dim <- npc - qr(object$S[[1]])$rank
   } else {
-    # Unpenalised term. mgcv (1.9-4 and later) cannot set up a term with
+    # Unpenalised term, for direct calls of s(bs = "fpc"): fpc() uses
+    # unpenalized_call() instead, which drops this penalty. mgcv (1.9-4 and later) cannot set up a term with
     # matrix arguments and no penalty: the rank check in smoothCon() fails for
     # an empty list of penalties. The term therefore gets a ridge penalty with
     # a fixed, negligible smoothing parameter. This is what mgcv does itself

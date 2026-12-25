@@ -285,6 +285,28 @@ test_that("ff() and sff() terms with fx = TRUE are least squares fits", {
   }
 })
 
+test_that("fpc(penalize = FALSE) works for all fitters", {
+  frml <- y ~ fpc(X, ncomp = 4, k = 10, penalize = FALSE) + s(z)
+  fit <- pfr(frml)
+  D <- predict(fit, type = "lpmatrix")[, 2:5]
+  expect_equal(
+    c(fitted(fit)), c(fitted(mgcv::gam(y ~ D + s(z), method = "REML"))),
+    tolerance = 1e-8
+  )
+  expect_length(fit$smooth[[1]]$S, 0)
+  fits <- list(
+    pfr(frml, fitter = "bam", method = "fREML"),
+    pfr(frml, fitter = "gamm")$gam,
+    if (requireNamespace("gamm4", quietly = TRUE)) {
+      suppressWarnings(pfr(frml, fitter = "gamm4", method = NULL))$gam
+    }
+  )
+  for (other in Filter(Negate(is.null), fits)) {
+    expect_equal(unname(c(fitted(other))), unname(c(fitted(fit))), tolerance = 1e-4)
+    expect_equal(sum(other$edf[2:5]), 4, tolerance = 1e-6)
+  }
+})
+
 test_that("other terms are not affected by the handling of fx = TRUE", {
   no_change <- list(
     quote(te(a, b, fx = c(TRUE, FALSE))),
