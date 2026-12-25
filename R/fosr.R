@@ -43,8 +43,11 @@
 ##' squares, \code{"GLS"} for penalized generalized least squares, \code{"mix"}
 ##' for mixed effect models.
 ##' @param gam.method smoothing parameter selection method, to be passed to
-##' \code{[mgcv]{gam}}: \code{"REML"} for restricted maximum likelihood,
-##' \code{"GCV.Cp"} for generalized cross-validation.
+##' \code{\link[mgcv]{gam}} (or \code{\link[mgcv]{bam}} for more than 10000
+##' observations, see \code{\link{amc}}): \code{"REML"} for restricted maximum
+##' likelihood, \code{"GCV.Cp"} for generalized cross-validation. Not used if
+##' \code{method = "OLS"}, where the smoothing parameter is either given or
+##' chosen by leave-one-function-out cross-validation.
 ##' @param cov.method covariance estimation method: the current options are
 ##' naive or modified Cholesky. See Details.
 ##' @param lambda smoothing parameter value.  If \code{NULL}, the smoothing

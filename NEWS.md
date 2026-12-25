@@ -1,5 +1,21 @@
 # refund (development version)
 
+* `fosr()` now uses `gam.method` to select smoothing parameters. The argument
+  was only stored in `fit$method` and never passed to `mgcv`, so that the
+  documented default `"REML"` in fact used generalized cross-validation (or
+  `"fREML"` for more than 10000 observations, where `bam()` is used).
+  **Numerical results change** for `method = "GLS"` and `method = "mix"`,
+  including `fosr.perm()` with these methods, unless `gam.method = "GCV.Cp"`
+  was specified and there are at most 10000 observations. `gam.method =
+  "GCV.Cp"` gives the previous results for up to 10000 observations.
+  `method = "OLS"` (the default) is not affected: its smoothing parameter is
+  given or chosen by cross-validation. For the `CanadianWeather` example on the
+  help page with `method = "GLS"`, coefficient functions change by at most 3.3
+  degrees (root mean square 1.1), and their mean standard error from 1.00 to
+  0.77; with `method = "mix"`, where GCV had left one coefficient function
+  nearly unpenalized, by at most 10 degrees (root mean square 4.2) and from
+  1.77 to 0.97.
+
 * `fpca.face(var = TRUE)` computes the covariance of the fitted curve from the
   grid points at which the respective curve was observed, like `fpca.sc()`. It
   used the complete grid for every curve, so variances were too small for curves
