@@ -1,5 +1,20 @@
 # refund (development version)
 
+* `peer()` terms with `k` smaller than the number of grid points used a wrong
+  basis for the coefficient function (#152): the right singular vectors `V` of
+  `X %*% solve(L)`, instead of `solve(L) %*% V` as in `peer_old()`. In addition,
+  the integration weights in the design matrix were ignored. With the corrected
+  basis, estimates for `k` at least as large as the number of curves are
+  identical to those for the default `k`, apart from numerical error, and curves
+  with missing values no longer cause an error. **Numerical results change for
+  terms with `k` smaller than the number of grid points**; the default is not
+  affected. For the `DTI` example in `?peer` with `k = 30`, the coefficient
+  function differed from the estimate for the default `k` by 25% (root mean
+  square), and now differs by 0.004%.
+  `?peer` now explains the penalty of `pentype = "D"`: it includes the values at
+  the right end of the domain, so that `L` is invertible, and is the same as in
+  `peer_old()` and `lpeer()`. It has not changed.
+
 * `pve` in `fpc()` and `fpcr()` is now the proportion of variance explained
   (#146). For `fpcr()` and `fpc(method = "svd")` (the default), it was compared
   to sums of singular values instead of squared singular values, in `fpc()`
