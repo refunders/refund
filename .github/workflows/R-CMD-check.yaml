@@ -1,13 +1,13 @@
-# R CMD check with PDF manual on push to master
+# R CMD check with PDF manual on push to master or devel
 # Uses r-lib/actions (not rhub) so we control check args
 
 name: R-CMD-check
 
 on:
   push:
-    branches: [master]
+    branches: [master, devel]
   pull_request:
-    branches: [master]
+    branches: [master, devel]
 
 permissions: read-all
 
