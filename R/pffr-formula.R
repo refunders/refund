@@ -27,6 +27,8 @@ PFFR_SPECIALS <- c("s", "te", "ti", "t2", "ff", "c", "sff", "ffpc", "pcre")
 #'   - `where_specials`: Named list of term indices by type
 #'   - `response_name`: Response variable name
 #'   - `has_intercept`: Logical, whether formula has intercept
+#'   - `offset`: Call to `offset()` with the sum of all offsets in the formula,
+#'     `NULL` if there are none
 #' @keywords internal
 parse_pffr_model_formula <- function(formula, data = NULL, ydata = NULL) {
   tf <- terms.formula(formula, specials = PFFR_SPECIALS)
@@ -75,10 +77,18 @@ parse_pffr_model_formula <- function(formula, data = NULL, ydata = NULL) {
     numeric(0)
   }
 
+  # offset() is not a term of the formula, so it has to be picked up
+  # separately. mgcv (1.9-1) handles only one offset() per formula correctly.
+  offsets <- as.list(attr(tf, "variables"))[1 + attr(tf, "offset")]
+  offset <- if (length(offsets)) {
+    call("offset", Reduce(\(a, b) call("+", a, b), lapply(offsets, `[[`, 2)))
+  }
+
   list(
     tf = tf,
     term_strings = term_strings,
     terms = terms,
+    offset = offset,
     frml_env = environment(formula),
     where_specials = where_specials,
     response_name = attr(tf, "variables")[2][[1]],
@@ -312,11 +322,65 @@ get_smooth_k <- function(term, d, bs_yindex) {
 #' @param term The term (call or symbol).
 #' @param yind_vec_name Name of y-index vector (character).
 #' @param bs_yindex Basis spec for y-index (named list).
+#' @param centre Centre the coefficient function over the index of the response?
+#'   mgcv does not centre `s()` terms with a numeric `by`-variable, but the
+#'   margin of a univariate `ti()` term is always centred.
 #' @returns Transformed term string.
 #' @keywords internal
-transform_par_term <- function(term, yind_vec_name, bs_yindex) {
-  xnew <- as.call(c(quote(s), as.name(yind_vec_name), by = term, bs_yindex))
+transform_par_term <- function(
+  term,
+  yind_vec_name,
+  bs_yindex,
+  centre = FALSE
+) {
+  smooth <- quote(s)
+  if (centre) {
+    smooth <- quote(ti)
+    # one entry per margin
+    listed <- intersect(names(bs_yindex), c("m", "xt"))
+    bs_yindex[listed] <- lapply(bs_yindex[listed], list)
+  }
+  xnew <- as.call(c(smooth, as.name(yind_vec_name), by = term, bs_yindex))
+  if (centre) xnew$np <- FALSE # same parameterization as in s()
   safeDeparse(xnew)
+}
+
+#' Design matrix of the coefficients that are constant over the response index
+#'
+#' @param const_terms Strings of the `c()` terms, without the `c()`.
+#' @param has_intercept Whether the pffr formula has an intercept.
+#' @param formula_env Environment holding the long-format covariates.
+#' @param frml_env Environment of the pffr formula.
+#' @param rows Rows of the long-format data that are used in the fit.
+#' @returns The matrix that mgcv sets up for the parametric part of the model,
+#'   without smooth terms. Has no columns if there is no parametric part.
+#' @keywords internal
+pffr_const_design <- function(
+  const_terms,
+  has_intercept,
+  formula_env,
+  frml_env,
+  rows
+) {
+  frm <- build_mgcv_formula(
+    response_name = "",
+    intercept_string = "1",
+    term_strings = const_terms,
+    has_intercept = has_intercept,
+    formula_env = frml_env
+  )
+  frm <- stats::terms(mgcv::interpret.gam(frm)$pf)
+  vars <- intersect(all.vars(frm), ls(formula_env, all.names = TRUE))
+  if (!length(vars)) {
+    return(matrix(1, length(rows), attr(frm, "intercept")))
+  }
+  mf <- model.frame(
+    frm,
+    data = lapply(mget(vars, envir = formula_env), \(x) x[rows]),
+    na.action = stats::na.pass,
+    drop.unused.levels = TRUE
+  )
+  model.matrix(frm, mf)
 }
 
 #' Expand the parametric terms of a pffr formula into varying coefficient terms
@@ -330,6 +394,17 @@ transform_par_term <- function(term, yind_vec_name, bs_yindex) {
 #' functional intercept in the model, a factor with treatment contrasts thus
 #' yields one difference curve per non-reference level.
 #'
+#' As in `lm()`, factor levels that do not occur in the rows used for the fit
+#' are dropped.
+#'
+#' If the constant part of a coefficient function is already in the model, i.e.
+#' if a design column is a linear combination of the design columns of the
+#' coefficients that are constant over the index of the response (the `c()`
+#' terms and the intercept) and of preceding columns, the coefficient function
+#' is centred over the index. The model space does not change, but all
+#' coefficients are identifiable. For `~ 0 + c(g) + g`, the `c(g)` coefficients
+#' are then the level means and the curves the deviations from them.
+#'
 #' @param par_terms Labels of the parametric terms.
 #' @param has_intercept Whether the pffr formula has an intercept.
 #' @param formula_env Environment holding the long-format covariates; the
@@ -337,6 +412,9 @@ transform_par_term <- function(term, yind_vec_name, bs_yindex) {
 #' @param frml_env Environment of the pffr formula.
 #' @param yind_vec_name Name of y-index vector (character or symbol).
 #' @param bs_yindex Basis spec for y-index (named list).
+#' @param const_terms Strings of the `c()` terms of the formula, without the
+#'   `c()`.
+#' @param algorithm Fitting algorithm name (character or symbol).
 #' @returns A list with `term_strings`, one mgcv term string per parametric
 #'   term (`""` if all its columns were aliased), and `design`, the information
 #'   needed to rebuild the `by`-variables for new data, see
@@ -348,7 +426,9 @@ pffr_build_par_design <- function(
   formula_env,
   frml_env,
   yind_vec_name,
-  bs_yindex
+  bs_yindex,
+  const_terms = character(0),
+  algorithm = "gam"
 ) {
   frm <- stats::reformulate(par_terms, intercept = has_intercept)
   environment(frm) <- frml_env
@@ -359,18 +439,19 @@ pffr_build_par_design <- function(
     na.action = stats::na.pass
   )
   tt <- attr(mf, "terms")
+
+  # Rows with missing values, in the response or in any covariate, are not used
+  # in the fit: levels that occur only there have no data either.
+  used <- which(stats::complete.cases(build_mgcv_data(formula_env)))
+  if (length(used)) mf <- pffr_drop_unused_levels(mf, used)
+
   X <- model.matrix(tt, mf)
   term_of_col <- attr(X, "assign")
 
   # Columns that are linear combinations of preceding ones (empty cells,
   # unused levels, ...) would give unidentifiable coefficient functions.
-  complete <- stats::complete.cases(X)
-  qr_X <- qr(X[complete, , drop = FALSE])
-  aliased <- if (qr_X$rank < ncol(X)) {
-    qr_X$pivot[-seq_len(qr_X$rank)]
-  } else {
-    integer(0)
-  }
+  X_used <- X[used, , drop = FALSE]
+  aliased <- aliased_columns(X_used)
   aliased <- aliased[term_of_col[aliased] > 0]
   if (length(aliased)) {
     warning(
@@ -383,6 +464,54 @@ pffr_build_par_design <- function(
     )
   }
   keep <- setdiff(which(term_of_col > 0), aliased)
+
+  # Coefficient functions whose constant part is in the model already
+  X_const <- pffr_const_design(
+    const_terms,
+    has_intercept,
+    formula_env,
+    frml_env,
+    used
+  )
+  X_const <- X_const[,
+    setdiff(seq_len(ncol(X_const)), aliased_columns(X_const)),
+    drop = FALSE
+  ]
+  X_keep <- X_used[, keep, drop = FALSE]
+  p_const <- ncol(X_const)
+  centred <- seq_along(keep) %in%
+    (aliased_columns(cbind(X_const, X_keep)) - p_const)
+  if (any(centred)) {
+    if (as.character(algorithm) == "gamm4") {
+      stop(
+        "The constant parts of the varying coefficients of ",
+        paste(colnames(X_keep)[centred], collapse = ", "),
+        " are confounded with the c() terms or the intercept, and ",
+        "algorithm = \"gamm4\" cannot fit centred varying coefficients. ",
+        "Remove the c() terms: e.g. `~ g` already includes the effects of ",
+        "`c(g)`.",
+        call. = FALSE
+      )
+    }
+    in_const <- vapply(
+      which(centred),
+      \(j) length(aliased_columns(cbind(X_const, X_keep[, j]))) > 0,
+      logical(1)
+    )
+    if (!all(in_const)) {
+      warning(
+        "The constant parts of the varying coefficients are confounded with ",
+        "the c() terms or the intercept. For identifiability, the coefficient ",
+        "functions of ",
+        paste(colnames(X_keep)[centred], collapse = ", "),
+        " are centred over the index of the response, others are not: fitted ",
+        "values do not depend on this choice, but the constant coefficients ",
+        "and the levels of the coefficient functions do. ",
+        "See the Details of ?pffr.",
+        call. = FALSE
+      )
+    }
+  }
 
   columns <- colnames(X)[keep]
   by_names <- character(length(keep))
@@ -407,12 +536,18 @@ pffr_build_par_design <- function(
   term_strings <- vapply(
     seq_along(par_terms),
     \(k) {
-      nms <- by_names[term_of_col[keep] == k]
-      if (!length(nms)) return("")
+      js <- which(term_of_col[keep] == k)
+      if (!length(js)) return("")
       paste(
         vapply(
-          nms,
-          \(nm) transform_par_term(as.name(nm), yind_vec_name, bs_yindex),
+          js,
+          \(j)
+            transform_par_term(
+              as.name(by_names[j]),
+              yind_vec_name,
+              bs_yindex,
+              centre = centred[j]
+            ),
           character(1)
         ),
         collapse = " + "
@@ -421,18 +556,65 @@ pffr_build_par_design <- function(
     character(1)
   )
 
+  # The dummy of level "2" of a factor `trt` is called like a covariate `trt2`.
+  # The name of a numeric covariate is that of its term, dummies get the term
+  # they belong to as a suffix.
+  term_names <- attr(tt, "term.labels")[term_of_col[keep]]
+  ambiguous <- columns %in% columns[duplicated(columns)] & columns != term_names
+  columns[ambiguous] <- paste0(
+    columns[ambiguous],
+    " [",
+    term_names[ambiguous],
+    "]"
+  )
+
   list(
     term_strings = term_strings,
     design = list(
       terms = tt,
       xlevels = stats::.getXlevels(tt, mf),
       contrasts = attr(X, "contrasts"),
-      columns = columns,
+      columns = make.unique(columns),
+      index = keep,
+      centred = centred,
       by_names = by_names,
-      labels = paste0("s(", yind_vec_name, "):", by_names),
+      labels = paste0(
+        ifelse(centred, "ti(", "s("),
+        yind_vec_name,
+        "):",
+        by_names
+      ),
       term = term_of_col[keep]
     )
   )
+}
+
+# Indices of the columns of X that are linear combinations of preceding ones
+aliased_columns <- function(X) {
+  qr_X <- qr(X)
+  qr_X$pivot[seq_len(ncol(X)) > qr_X$rank]
+}
+
+# Drop the levels of the factors (and character variables) in a model frame
+# that do not occur in `rows`. Values with dropped levels are set to NA.
+pffr_drop_unused_levels <- function(mf, rows) {
+  for (nm in names(mf)) {
+    x <- mf[[nm]]
+    if (!is.factor(x) && !is.character(x)) next
+    lvls <- if (is.factor(x)) levels(x) else sort(unique(x))
+    lvls_used <- lvls[lvls %in% x[rows]]
+    if (length(lvls_used) == length(lvls)) next
+    if (!is.null(attr(x, "contrasts"))) {
+      warning(
+        "Contrasts dropped from factor ",
+        nm,
+        " due to unused levels.",
+        call. = FALSE
+      )
+    }
+    mf[[nm]] <- factor(x, levels = lvls_used)
+  }
+  mf
 }
 
 #' Rebuild the `by`-variables of the parametric terms for new data
@@ -450,7 +632,8 @@ pffr_par_design_columns <- function(design, data) {
     na.action = stats::na.pass
   )
   X <- model.matrix(design$terms, mf, contrasts.arg = design$contrasts)
-  cols <- lapply(design$columns, \(nm) unname(X[, nm]))
+  # by position: column names need not be unique
+  cols <- lapply(design$index, \(j) unname(X[, j]))
   names(cols) <- design$by_names
   cols
 }

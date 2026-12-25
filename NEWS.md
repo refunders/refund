@@ -16,6 +16,27 @@
   and covariance estimation" (`fpca`), "Scalar-on-function regression with
   pfr()" (`scalar-on-function`) and "Function-on-scalar and function-on-function
   regression with pffr()" (`function-on-scalar`).
+* Corrections to the expansion of linear terms with `model.matrix()` in `pffr()`
+  (#72):
+    * `predict()` for new data was wrong if a dummy variable had the same name as
+      a covariate (e.g. level `"2"` of a factor `trt` and a covariate `trt2`). The
+      two coefficient functions are now also labelled differently.
+    * Models with constant and varying effects of the same covariate, e.g.
+      `~ -1 + c(g) + g` (once the recommended way to include factors) or
+      `~ c(x) + x`, were rank deficient, so that the constant effects were not
+      interpretable. The varying effects are now centred over the index of the
+      response in this case. This does not change the fitted values
+      (beyond numerical error), but **estimates and standard errors of the
+      constant and varying effects change**. `c(g)` is not needed: `~ g` includes
+      constant differences.
+    * Factor levels without data are dropped, as in `lm()`. If the first level was
+      unused, the last one silently became the reference level. `predict()` stops
+      for factor levels that were not used in the fit.
+    * `offset()` terms in the formula were silently ignored. They are now used in
+      the fit and in `predict()`. **Numerical results change** for such models.
+    * `?pffr` now says that ordered factors get polynomial contrasts by default,
+      that collinear covariates are dropped with a warning, and that `~ 0 + g` and
+      `~ g` use different spline bases for the level curves.
 
 * `predict()` for `pffr()` fits with `family = gaulss()` returns the predictions
   of both linear predictors (#55), as a list with entries `mean` and `scale` for

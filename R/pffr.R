@@ -60,11 +60,46 @@
 #'   for each of the other levels; \code{~ 0 + g} yields a separate curve for
 #'   each level and no functional intercept. Contrasts set for a factor (see
 #'   \code{\link[stats]{contrasts}}) or via \code{options("contrasts")} are
-#'   respected. Columns that are linearly dependent on preceding ones (e.g.
-#'   for empty cells of an interaction) are dropped with a warning.
+#'   respected. As in \code{lm}, \emph{ordered} factors have polynomial
+#'   contrasts by default: \code{~ o} for an ordered factor \code{o} yields
+#'   coefficient functions for the linear, quadratic, ... trend over its levels
+#'   (\code{o.L}, \code{o.Q}, ...), not difference curves. Use
+#'   \code{factor(o, ordered = FALSE)} or set
+#'   \code{contrasts(o) <- "contr.treatment"} for the latter.
+#'   Columns that are linearly dependent on preceding ones (e.g.
+#'   for empty cells of an interaction, or collinear numeric covariates) are
+#'   dropped with a warning. Factor levels without any data are dropped, and
+#'   \code{predict} stops with an error for factor levels that were not used in
+#'   the fit. If a dummy variable has the same name as a covariate (e.g.
+#'   level \code{"2"} of factor \code{trt} and a covariate \code{trt2}),
+#'   \code{coef} and \code{summary} label the former \code{trt2 [trt]}.\cr
+#'   \code{~ g} includes the time-constant differences between the levels of
+#'   \code{g}: it is not necessary to add \code{c(g)}. If \code{c()}-terms (or
+#'   the constant intercept) do contain the constant part of a varying
+#'   coefficient, as in \code{~ 0 + c(g) + g}, \code{~ c(g) + g} or \code{~
+#'   c(z1) + z1}, that varying coefficient is centred over the index of the
+#'   response so that the model is identifiable. This does not change the
+#'   fitted values, only their decomposition: \code{c(g)} then gives the level
+#'   means over the index (or their differences to the reference level if there
+#'   is an intercept), and the curves are deviations from these. A warning is
+#'   given if only some of the curves involved can be centred, e.g. for \code{~
+#'   0 + c(1) + g}.\cr
+#'   Note that \code{~ 0 + g} is not simply a reparameterization of \code{~
+#'   g}: the functional intercept uses the basis given in \code{bs.int} (20
+#'   basis functions by default), all other coefficient functions the one in
+#'   \code{bs.yindex} (5 by default). In \code{~ 0 + g}, the complete level
+#'   curves are thus represented in the small basis, which can smooth away
+#'   features they have in common. Use \code{~ g}, or increase \code{k} in
+#'   \code{bs.yindex}. The penalties differ as well.\cr
 #'   Interactions of parametric terms with smooth or functional terms cannot be
 #'   written with \code{:} or \code{*}, use the \code{by}-argument of
-#'   \code{s()} etc. instead.\cr \cr The marginal spline basis used for the index of the the
+#'   \code{s()} etc. instead.\cr
+#'   Offsets can be given as \code{offset()}-terms in the formula or in the
+#'   argument \code{offset} (see \code{...}), in both cases with one value per
+#'   functional response or as a matrix with the dimensions of the response. As
+#'   in \code{\link[mgcv]{predict.gam}}, offsets in the formula are included in
+#'   predictions for new data (and have to be supplied in \code{newdata}),
+#'   those in the argument \code{offset} are not.\cr \cr The marginal spline basis used for the index of the the
 #'   functional response is specified via the \emph{global} argument
 #'   \code{bs.yindex}. If necessary, this can be overriden for any specific term
 #'   by supplying a \code{bs.yindex}-argument to that term in the formula, e.g.
@@ -335,6 +370,8 @@
 #' @param ... additional arguments that are valid for \code{\link[mgcv]{gam}},
 #'   \code{\link[mgcv]{bam}}, \code{'\link[gamm4]{gamm4}'} or
 #'   \code{'\link[mgcv]{jagam}'}. \code{subset} is not implemented.
+#'   \code{weights} and \code{offset} are vectors with one entry per functional
+#'   response or matrices with the dimensions of the response.
 #' @return A fitted \code{pffr}-object, which is a
 #'   \code{\link[mgcv]{gam}}-object with some additional information in an
 #'   \code{pffr}-entry. If \code{algorithm} is \code{"gamm"} or \code{"gamm4"},
@@ -613,6 +650,7 @@ pffr <- function(
   )
   ret$cluster <- cluster_value
   ret$par_design <- prep$par_design
+  ret$offset_vars <- prep$offset_vars
   ret$ncv <- ncv$info
   m <- pffr_attach_metadata(m, prep$algorithm, ret)
 

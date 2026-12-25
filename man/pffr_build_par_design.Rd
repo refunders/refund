@@ -10,7 +10,9 @@ pffr_build_par_design(
   formula_env,
   frml_env,
   yind_vec_name,
-  bs_yindex
+  bs_yindex,
+  const_terms = character(0),
+  algorithm = "gam"
 )
 }
 \arguments{
@@ -26,6 +28,11 @@ pffr_build_par_design(
 \item{yind_vec_name}{Name of y-index vector (character or symbol).}
 
 \item{bs_yindex}{Basis spec for y-index (named list).}
+
+\item{const_terms}{Strings of the `c()` terms of the formula, without the
+`c()`.}
+
+\item{algorithm}{Fitting algorithm name (character or symbol).}
 }
 \value{
 A list with `term_strings`, one mgcv term string per parametric
@@ -42,5 +49,17 @@ intercept becomes the `by`-variable of its own smooth over the index of the
 response, i.e. a varying coefficient \eqn{z_{ij}\beta_j(t)}. With a
 functional intercept in the model, a factor with treatment contrasts thus
 yields one difference curve per non-reference level.
+}
+\details{
+As in `lm()`, factor levels that do not occur in the rows used for the fit
+are dropped.
+
+If the constant part of a coefficient function is already in the model, i.e.
+if a design column is a linear combination of the design columns of the
+coefficients that are constant over the index of the response (the `c()`
+terms and the intercept) and of preceding columns, the coefficient function
+is centred over the index. The model space does not change, but all
+coefficients are identifiable. For `~ 0 + c(g) + g`, the `c(g)` coefficients
+are then the level means and the curves the deviations from them.
 }
 \keyword{internal}
