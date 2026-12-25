@@ -48,15 +48,20 @@
 #' \item{eta}{The estimated visit specific shifts from overall mean.}
 #' \item{scores}{A matrix of estimated FPC scores for level1 and level2.}
 #' \item{efunctions}{A matrix of estimated eigenfunctions of the functional
-#' covariance, i.e., the FPC basis functions for levels 1 and 2.}
+#' covariance, i.e., the FPC basis functions for levels 1 and 2. With \eqn{J}
+#' grid points they are scaled so that \code{crossprod(efunctions$level1) / J}
+#' is the identity matrix (unit mean square), whatever the values of
+#' \code{argvals}; see the section on scaling.}
 #' \item{evalues}{Estimated eigenvalues of the covariance operator, i.e., variances
-#' of FPC scores for levels 1 and 2.}
+#' of FPC scores for levels 1 and 2, on the scale implied by \code{efunctions}.}
 #' \item{pve}{The percent variance explained by the returned number of PCs.}
 #' \item{npc}{Number of FPCs: either the supplied \code{npc}, or the minimum
 #' number of basis functions needed to explain proportion \code{pve} of the
 #' variance in the observed curves for levels 1 and 2.}
 #' \item{sigma2}{Estimated measurement error variance.}
+#' \item{argvals}{The grid on which the functions were observed.}
 #'
+#' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 #' @author Ruonan Li \email{rli20@@ncsu.edu}, Erjia Cui \email{ecui@@umn.edu}
 #'
 #' @references Cui, E., Li, R., Crainiceanu, C., and Xiao, L. (2023). Fast multilevel
@@ -464,7 +469,8 @@ mfpca.face <- function(Y, id, visit = NULL, twoway = TRUE, weight = "obs", argva
               efunctions = efunctions,
               evalues = evalues, npc = npc,
               pve = pve,
-              sigma2 = sigma2)
+              sigma2 = sigma2,
+              argvals = argvals)
 
   rm(df, efunctions, eta, evalues, mueta, nVisits, npc, scores, Xhat, Xhat.subject,
      argvals, diag_Gt, I, ID, J, mu, pve, L, sigma2)

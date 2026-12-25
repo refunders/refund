@@ -6,13 +6,18 @@
 ##'
 ##' Note that \code{fpca2s} computes smoothed orthonormal eigenvectors
 #'  of the supplied function evaluations (and associated scores), not (!)
-#'  evaluations of the smoothed orthonormal eigenfunctions. The smoothed
-#'  orthonormal eigenvectors are then rescaled by the length of the domain
-#'  defined by \code{argvals} to have a quadratic integral approximately equal
-#'  to one (instead of crossproduct equal to one), so they approximate the behavior
-#'  of smooth eigenfunctions. If \code{argvals} is not equidistant,
+#'  evaluations of the smoothed orthonormal eigenfunctions. The
+#'  eigenvectors are orthonormal before they are smoothed; the smoothed
+#'  vectors are then divided by the square root of the mean grid spacing
+#'  \code{h = mean(diff(argvals))}, so that \code{h * sum(efunctions[, k]^2)}
+#'  is approximately one (instead of \code{sum(efunctions[, k]^2)}; exactly
+#'  one for \code{smooth = FALSE}) and they approximate evaluations of
+#'  eigenfunctions with unit \eqn{L^2} norm. If \code{argvals} is not
+#'  equidistant (spacings deviating by more than 5\% from their mean),
 #'  \code{fpca2s} will simply return the smoothed eigenvectors without rescaling,
-#'  with a warning.
+#'  with a warning. Scores are the least squares coefficients of the centered
+#'  data on the returned \code{efunctions}, and \code{evalues} are their
+#'  sample variances.
 ##'
 #'@param Y data matrix (rows: observations; columns: grid of eval. points)
 #'@param ydata a data frame \code{ydata} representing
@@ -32,8 +37,10 @@
 #'  of \code{Y} (or a vector of zeroes if \code{!center}),  \code{efunctions},
 #'  the estimated smooth FPCs (note that these are orthonormal vectors, not
 #'  evaluations of orthonormal functions if \code{argvals} is not equidistant),
-#'  \code{evalues}, their associated eigenvalues, and \code{npc}, the number of
-#'  smooth components that were extracted.
+#'  \code{evalues}, their associated eigenvalues (the sample variances of the
+#'  scores), \code{npc}, the number of
+#'  smooth components that were extracted, and \code{argvals}.
+#' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 ##' @author Luo Xiao \email{lxiao@@jhsph.edu}, Fabian Scheipl
 ##' @export
 ##' @importFrom stats smooth.spline

@@ -138,8 +138,10 @@
 #' the mean function, but not as a quadrature grid: the columns of
 #' \code{efunctions} are orthonormal \emph{vectors} (\code{crossprod(efunctions)}
 #' is the identity) and \code{evalues} are eigenvalues of the \eqn{J \times J}
-#' covariance \emph{matrix}, whatever the values in \code{argvals}.
+#' covariance \emph{matrix}, whatever the values in \code{argvals}. Other
+#' FPCA functions use other conventions, see the section on scaling.
 #'
+#' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 #' @return An object of class \code{fpca}, a list with components
 #' \enumerate{
 #' \item \code{Yhat} - If \code{Y.pred} is specified, the smooth version of
@@ -150,8 +152,10 @@
 #' \item \code{scores} - matrix of scores, one row per row of \code{Yhat}
 #' \item \code{mu} - estimated mean function, a vector of zeros if
 #' \code{center = FALSE}
-#' \item \code{efunctions} - matrix of eigenvectors, one per column
-#' \item \code{evalues} - vector of eigenvalues
+#' \item \code{efunctions} - matrix of eigenvectors, one per column, scaled
+#' so that \code{crossprod(efunctions)} is the identity matrix
+#' \item \code{evalues} - vector of eigenvalues of the smoothed covariance
+#' matrix; these are the variances of the scores before shrinkage
 #' \item \code{npc} - number of principal components
 #' \item \code{argvals} - the grid on which the functions were observed
 #' \item \code{pve} - The proportion of variance explained by the returned number of PCs

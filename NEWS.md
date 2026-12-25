@@ -1,5 +1,18 @@
 # refund (development version)
 
+* The normalization of `efunctions`, `evalues` and `scores` returned by
+  `fpca.sc()`, `fpca.face()`, `fpca.ssvd()`, `fpca2s()`, `mfpca.sc()`,
+  `mfpca.face()` and `fpca.lfda()` is now documented in a common section
+  "Scaling of eigenfunctions, eigenvalues and scores" on each help page and
+  pinned by tests (#65). No returned values change: each function is
+  internally consistent (`Yhat` is `mu` plus `scores %*% t(efunctions)`,
+  `evalues` are on the scale of the score variances), but the conventions
+  still differ between functions (L2-orthonormal for `fpca.sc()` and
+  `mfpca.sc()`, unit Riemann norm for `fpca.ssvd()` and `fpca2s()`,
+  orthonormal vectors for `fpca.face()`, unit mean square for `mfpca.face()`
+  and `fpca.lfda()`); the section gives the conversion factors.
+  `fpca.ssvd()`, `mfpca.sc()` and `mfpca.face()` now also return `argvals`.
+
 * `fpca.face(var = TRUE)` returned variances of the fitted curves that were
   too small (#97): the covariance in `VarMats` and `diag.var` was computed as
   `sigma2 * Phi (Phi'Phi + sigma2 * Lambda / J)^-1 Phi'` instead of

@@ -45,12 +45,13 @@
 #' \item{fitted.values }{fitted values (in-sample); of the same dimension as Y} \item{fitted.values.all }{a list of which each component consists of a subject's fitted values at all pairs of evaluation points (s and T)} 
 #' \item{predicted.values }{predicted values for variables provided in newdata}
 #' \item{bivariateSmoothMeanFunc }{estimated bivariate smooth mean function}
-#' \item{mFPCA.efunctions }{estimated eigenfunction in a mFPCA step} \item{mFPCA.evalues }{estimated eigenvalues in a mFPCA step}
+#' \item{mFPCA.efunctions }{estimated eigenfunction in a mFPCA step, scaled to unit mean square: with \eqn{J} points in \code{funcArg}, \code{crossprod(mFPCA.efunctions) / J} is the identity matrix, whatever the values of \code{funcArg} (see the section on scaling)} \item{mFPCA.evalues }{estimated eigenvalues in a mFPCA step, on the scale implied by \code{mFPCA.efunctions}}
 #' \item{mFPCA.npc }{number of principal components selected with pre-specified pve in a mFPCA step} \item{mFPCA.scree.eval }{estimated eigenvalues obtained with pre-specified pve = 0.9999; for scree plot}
 #' \item{sFPCA.xiHat.bySubj }{a list of which each component consists of a subject's predicted score functions evaluated at equidistanced grid in direction of visit time, T} 
 #' \item{sFPCA.npc}{a vector of numbers of principal components selected in a sFPCA step with pre-specified pve; length of mFPCA.npc}
 #' \item{mFPCA.covar }{estimated marginal covariance} \item{sFPCA.longDynCov.k }{a list of estimated covariance of score function; length of mFPCA.npc}
 #' 
+#' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 #' @author So Young Park \email{spark13@@ncsu.edu}, Ana-Maria Staicu
 #' @export
 #' @references Park, S.Y. and Staicu, A.M. (2015). Longitudinal functional data analysis. Stat 4 212-226.
