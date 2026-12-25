@@ -37,12 +37,14 @@ constrained (functional) principal components approaches}
 
 \item{ncomp}{number of principal components. if \code{NULL}, chosen by \code{pve}}
 
-\item{pve}{used to choose the number of principal components if \code{ncomp} is
-\code{NULL}: proportion of variance explained for \code{method = "fpca.sc"}
-and \code{"fpca.face"}. For \code{method = "svd"} it is the proportion of the
-sum of the singular values of \eqn{XB} (not of their squares, and without
-centering), which usually gives more components. It is not used for
-\code{method = "fpca.ssvd"}.}
+\item{pve}{proportion of variance explained, used to choose the number of
+principal components if \code{ncomp} is \code{NULL}: the smallest number of
+components that explain more than this proportion of the variance of
+\eqn{XB} around its mean. For \code{method = "fpca.sc"} and
+\code{"fpca.face"} it refers to the variance of the smoothed curves. For
+\code{method = "fpca.ssvd"}, \code{pve = NULL} selects the number of
+components by the thresholding rule of \code{\link{fpca.ssvd}} instead. See
+Details.}
 
 \item{penalize}{if \code{TRUE}, a roughness penalty is applied to the
 functional estimate. Defaults to \code{TRUE} if \code{method=="svd"}
@@ -95,6 +97,15 @@ fit with a second-order difference penalty. FPCR-C can be selected by
 using a different option for \code{method}, indicating a constrained
 ("functional") PC decomposition, and by default an unpenalized fit of the
 FLM.
+
+For \code{method = "svd"} the columns of \eqn{XB} are not centered before the
+decomposition, so that the first component often resembles the mean curve;
+the other methods center them. The number of components chosen by \code{pve}
+always refers to the variance around the mean: with \eqn{Z} the centered matrix
+\eqn{XB} and \eqn{V_m} an orthonormal basis of the span of the first \eqn{m}
+components, the explained proportion is \eqn{\|Z V_m\|^2 / \|Z\|^2}{||Z V_m||^2
+/ ||Z||^2} for \code{"svd"} and \code{"fpca.ssvd"}. For components of the
+centered matrix, this is the usual ratio of sums of squared singular values.
 
 FPCR-R is also implemented in \code{{fpcr}}; here we implement the
   method for inclusion in a \code{pfr} formula.

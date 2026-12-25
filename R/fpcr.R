@@ -53,10 +53,10 @@
 ##' @param ncomp number of principal components. If \code{NULL}, this is chosen
 ##' by \code{pve}.
 ##' @param pve used to choose the number of principal components if \code{ncomp}
-##' is \code{NULL}: the smallest number for which the singular values add up to
-##' more than this proportion of their sum. This is not the usual proportion of
-##' variance explained, which refers to squared singular values, and usually gives
-##' more components.
+##' is \code{NULL}: the smallest number of components that explain more than this
+##' proportion of the variance, i.e. for which the squared singular values add up
+##' to more than this proportion of their sum. The singular values are those of
+##' the matrix of decorrelated predictors multiplied by the basis matrix.
 ##' @param nbasis number(s) of B-spline basis functions: either a scalar, or a
 ##' vector of values to be compared.  For 2D predictors, tensor product
 ##' B-splines are used, with the given basis dimension(s) in each direction;
@@ -271,7 +271,7 @@ fpcr <- function(y, xfuncs = NULL, fdobj = NULL, ncomp=NULL, pve = 0.99, nbasis 
     		X0.tr <- st$X0[idxTrain,]
     		SB.tr <- st$SB[idxTrain,]
     		svdSB <- svd(SB.tr)
-    		if (is.null(ncomp)) ncomp <- min(which(cumsum(svdSB$d) > pve * sum(svdSB$d)))
+    		if (is.null(ncomp)) ncomp <- npc_from_pve(cumsum(svdSB$d^2) / sum(svdSB$d^2), pve)
     		for (incomp in 1 : length(ncomp)) {
     			V.ncomp <- svdSB$v[,1:ncomp[incomp]]
     			X <- cbind(X0.tr, SB.tr %*% V.ncomp)

@@ -22,6 +22,8 @@ An object of class \code{"fpc.smooth"}. In addtional to the elements
   \item{sm}{the smooth that is fit in order to generate the basis matrix
     over \code{object$term}}
   \item{V.A}{the matrix of principal components}
+  \item{pve}{the cumulative proportion of the variance of \eqn{XB} around its
+    mean that is explained by the principal components}
 }
 \description{
 Basis constructor for FPC terms
@@ -35,10 +37,11 @@ Basis constructor for FPC terms
     options include \code{"svd"} (unconstrained), \code{"fpca.sc"},
     \code{"fpca.face"}, or \code{"fpca.ssvd"}}
   \item{npc}{(optional) the number of PC's to retain}
-  \item{pve}{(only needed if \code{npc} not supplied) the percent variance
-    explained used to determine \code{npc}}
-  \item{penalize}{(required) if \code{FALSE}, the smoothing parameter is
-    set to 0}
+  \item{pve}{(only needed if \code{npc} not supplied) the proportion of
+    variance explained used to determine \code{npc}; see
+    \code{\link{fpc}}}
+  \item{penalize}{(required) if \code{FALSE}, the coefficients are not
+    penalized}
   \item{bs}{the basis class used to pre-smooth \code{X}; default is \code{"ps"}}
 }
 

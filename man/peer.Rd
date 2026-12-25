@@ -94,12 +94,27 @@ beta||^2 = lambda beta' L'L beta.}
 of \eqn{Q} is penalized \eqn{a^2} times as much), and the argument \code{L}
 for \code{"USER"}. For \code{"D"}, \eqn{L} contains the \eqn{m}th order
 differences of \eqn{(\beta(t_1), \dots, \beta(t_J), 0, \dots, 0)}{(beta(t_1),
-..., beta(t_J), 0, ..., 0)}, with \eqn{m} zeros added at the end. This
-\eqn{L} has full rank: unlike for P-splines, strong penalization shrinks
-\eqn{\beta}{beta} to zero, not to a polynomial, and \eqn{\beta(t)}{beta(t)}
-is pulled towards zero at the right end of the domain. If \code{k} is smaller
-than \eqn{J}, \eqn{\beta}{beta} is restricted to the span of the first
-\code{k} right singular vectors of \eqn{XL^{-1}}{X L^-1}.
+..., beta(t_J), 0, ..., 0)}, with \eqn{m} zeros added at the end. For
+\eqn{m = 2}, the last two rows of \eqn{L\beta}{L beta} are
+\eqn{\beta(t_{J-1}) - 2\beta(t_J)}{beta(t_(J-1)) - 2 beta(t_J)} and
+\eqn{\beta(t_J)}{beta(t_J)}. The \eqn{m} additional rows make \eqn{L}
+invertible, as required by the PEER decomposition, which uses
+\eqn{L^{-1}}{L^-1}; \code{\link{peer_old}} and \code{\link{lpeer}} use the
+same matrix for \code{pentype = "D2"}. As a consequence, this is not a pure
+difference penalty: unlike for P-splines, strong penalization shrinks
+\eqn{\beta}{beta} to zero, not to a polynomial of degree \eqn{m - 1}, and
+\eqn{\beta(t)}{beta(t)} is pulled towards zero (value and first \eqn{m - 1}
+differences) at the right, but not at the left end of the domain. Use
+\code{\link{lf}} with \code{bs = "ps"} for a pure difference penalty.
+
+If \code{k} is smaller than \eqn{J}, \eqn{\beta}{beta} is restricted to the
+span of the columns of \eqn{L^{-1}V_k}{L^-1 V_k}, where \eqn{V_k} contains the
+first \code{k} right singular vectors of \eqn{ZL^{-1}}{Z L^-1} and \eqn{Z} is
+the matrix of weighted curves \eqn{l_j X_i(t_j)} used in the fit. If \code{k}
+is at least the rank of \eqn{Z}, e.g. the number of curves, this is no
+restriction: for any \eqn{\lambda}{lambda}, the penalized estimate is the same
+as for \eqn{k = J}. For smaller \code{k} it is an approximation.
+
 \code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)},
 interpolated linearly between grid points.
 }

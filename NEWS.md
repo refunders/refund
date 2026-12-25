@@ -12,12 +12,50 @@
   levels of `id` are identical. Missing ids are now a clear error, and the
   Wishart fitters warn if covariates vary within subjects, because they only use
   the values in the first row of each subject.
+* `peer()` terms with `k` smaller than the number of grid points used a wrong
+  basis for the coefficient function (#152): the right singular vectors `V` of
+  `X %*% solve(L)`, instead of `solve(L) %*% V` as in `peer_old()`. In addition,
+  the integration weights in the design matrix were ignored. With the corrected
+  basis, estimates for `k` at least as large as the number of curves are
+  identical to those for the default `k`, apart from numerical error, and curves
+  with missing values no longer cause an error. **Numerical results change for
+  terms with `k` smaller than the number of grid points**; the default is not
+  affected. For the `DTI` example in `?peer` with `k = 30`, the coefficient
+  function differed from the estimate for the default `k` by 25% (root mean
+  square), and now differs by 0.004%.
+  `?peer` now explains the penalty of `pentype = "D"`: it includes the values at
+  the right end of the domain, so that `L` is invertible, and is the same as in
+  `peer_old()` and `lpeer()`. It has not changed.
+
+* `pve` in `fpc()` and `fpcr()` is now the proportion of variance explained
+  (#146). For `fpcr()` and `fpc(method = "svd")` (the default), it was compared
+  to sums of singular values instead of squared singular values, in `fpc()`
+  also without centering, and it was ignored for `fpc(method = "fpca.ssvd")`.
+  **Fits change for calls without `ncomp`**, usually to fewer components; calls
+  with `ncomp` are not affected. For `pasat ~ fpc(cca)` with the 229 complete
+  scans of the `DTI` data, 14 instead of 25 components are used: fitted values
+  change by 0.37 (root mean square; their standard deviation is 4.4, and the
+  correlation of old and new fitted values is 0.997), the coefficient
+  function by 27% in root mean square but by less than its standard error at each
+  point, and the REML criterion from 878.2 to 877.9. `fpcr()` uses 14 instead of
+  33 components (fitted values change by 0.39, REML criterion 877.7 for both).
+  `fpc(method = "fpca.ssvd")` uses 14 components instead of 1;
+  `pve = NULL` gives the previous choice. Set `ncomp` to reproduce earlier fits.
+
+* `fpc()` terms with a single component failed in `pfr()` (#147): always for
+  `method = "svd"`, and with `penalize = FALSE` (the default) for the other
+  methods. For `method = "fpca.ssvd"` this included calls without `ncomp` for
+  which one component was selected. Unpenalized `fpc()` terms no longer have
+  a penalty with smoothing parameter 0 but none at all. Their coefficients,
+  fitted values and standard errors do not change, but **the p-values in
+  `summary()` do**: they were those of a test for random effects and usually
+  exactly 0, and are now those of the F-test in the linear model. The value of
+  the REML criterion of such models changes as well.
+
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements
-  that did not match the code were corrected: `pve` in `fpcr()` and
-  `fpc(method = "svd")` refers to the sum of the singular values, not to
-  variances; the penalty of `peer(pentype = "DECOMP")` is the square of the
+  that did not match the code were corrected: the penalty of `peer(pentype = "DECOMP")` is the square of the
   documented operator; curves with missing values are dropped by `lf()`,
   `af()` and `peer()` terms; `fpca.sc()` does not use B-splines; `pfr()`
   switches to `bam()` for more than 1e5 observations; the CL2 covariance of

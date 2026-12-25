@@ -18,7 +18,15 @@ fpc_by_hand <- function(X, k = 40, ncomp = NULL, pve = 0.99) {
     absorb.cons = FALSE
   )[[1]]
   d <- svd(X %*% sm$X)
-  if (is.null(ncomp)) ncomp <- min(which(cumsum(d$d) / sum(d$d) > pve))
+  if (is.null(ncomp)) {
+    # variance around the mean that is lost by projection on the first m columns
+    XB <- scale(X %*% sm$X, scale = FALSE)
+    lost <- sapply(seq_len(ncol(d$v)), function(m) {
+      V_m <- d$v[, seq_len(m), drop = FALSE]
+      sum((XB - XB %*% V_m %*% t(V_m))^2) / sum(XB^2)
+    })
+    ncomp <- min(which(1 - lost > pve))
+  }
   V <- d$v[, seq_len(ncomp), drop = FALSE]
   weights <- simpson_weights(ncol(X))
   list(

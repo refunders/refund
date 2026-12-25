@@ -275,16 +275,19 @@ fit_fpc0 <- pfr(pasat ~ fpc(cca, ncomp = 5, penalize = FALSE), data = dti)
 agree(fitted(fit_fpc0), fitted(lm(dti$pasat ~ Z)), tol = 1e-6)
 ```
 
-Two details of `method = "svd"` differ from a principal component analysis of the curves: the columns of $XB$ are not
-centered, so that the first component mostly represents the mean curve, and `pve`, which selects the
-number of components if `ncomp` is not given, refers to the *sum of the singular values* $d_k$, not to the
-sum of their squares. This selects many more components than the usual definition would:
+One detail of `method = "svd"` differs from a principal component analysis of the curves: the columns of $XB$ are not
+centered, so that the first component mostly represents the mean curve. `pve`, which selects the
+number of components if `ncomp` is not given, nevertheless is the proportion of the variance *around the mean* that is explained by
+the first $m$ components: with $Z$ the centered matrix $XB$ and $V_m$ its first $m$ components, $\|Z V_m\|^2 / \|Z\|^2$.
 
 ```{r}
-share <- function(d) min(which(cumsum(d) / sum(d) > 0.99))
+XBc <- scale(X %*% B, scale = FALSE)
+explained <- cumsum(colSums((XBc %*% sv$v)^2)) / sum(XBc^2)
+d_centered <- svd(XBc)$d
 fit_fpc <- pfr(pasat ~ fpc(cca), data = dti)       # pve = 0.99
-c(fpc = ncol(fit_fpc$smooth[[1]]$V.A), singular_values = share(sv$d),
-  squared_singular_values = share(sv$d^2))
+c(fpc = ncol(fit_fpc$smooth[[1]]$V.A),
+  explained = min(which(explained > 0.99)),
+  centered_pca = min(which(cumsum(d_centered^2) / sum(d_centered^2) > 0.99)))
 ```
 
 With a penalty the number of components matters less as long as it is large enough. Without one it determines the
@@ -294,7 +297,7 @@ smoothness of $\hat\beta$, and it is safer to choose `ncomp` explicitly.
 
 `fpcr()` is an older stand-alone implementation of FPCR-R, which also handles images as covariates. It centers the curves (or, with
 scalar covariates `covt`, replaces them by their residuals from a regression on these covariates)
-before computing the components. Its `pve` refers to the singular values as in `fpc()`. It uses the plain sum *without quadrature weights*,
+before computing the components. Its `pve` is the proportion of the variance of these centered curves (in the B-spline basis). It uses the plain sum *without quadrature weights*,
 
 $$
 \hat\eta_i = \hat\alpha + \sum_{j=1}^D X_i(t_j)\hat f(t_j),

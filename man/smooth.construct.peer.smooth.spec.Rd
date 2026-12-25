@@ -12,7 +12,8 @@ term \code{s(x, bs="peer")}; see Details.}
 
 \item{data}{a list containing the data (including any \code{by} variable)
 required by this term, with names corresponding to \code{object$term}
-(and \code{object$by}). Only the first element of this list is used.}
+(and \code{object$by}). The \code{by} variable, the weighted curves, is only
+used if the basis dimension is smaller than the number of grid points.}
 
 \item{knots}{not used, but required by the generic \code{smooth.construct}.}
 }
