@@ -1,0 +1,452 @@
+---
+title: "Functional principal components and covariance estimation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Functional principal components and covariance estimation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 3.5)
+```
+
+This vignette states the model behind functional principal component analysis
+(FPCA), shows which part of the output of `fpca.sc()` corresponds to which
+quantity in the formulas, and checks each correspondence numerically. The other
+FPCA functions in refund are compared to `fpca.sc()` at the end.
+
+The data are fractional anisotropy profiles along the corpus callosum, one curve
+per subject (first visits only), on an equidistant grid of 93 points that we map to
+$[0, 1]$.
+
+```{r}
+library(refund)
+data(DTI)
+Y <- unclass(DTI$cca[DTI$visit == 1, ])
+Y <- Y[complete.cases(Y), ]
+n <- nrow(Y)
+D <- ncol(Y)
+tt <- seq(0, 1, length.out = D)
+c(n = n, D = D)
+```
+
+The checks use a small helper that stops if two results do not agree:
+
+```{r}
+agree <- function(x, y, tol = 1e-8) {
+  stopifnot(isTRUE(all.equal(as.vector(x), as.vector(y), tolerance = tol)))
+  TRUE
+}
+```
+
+## Model
+
+Let $X_i$, $i = 1, \dots, n$, be independent copies of a square integrable random
+function on an interval $\mathcal T$ with mean function $\mu(t)$ and covariance
+function $K(s, t) = \mathrm{Cov}\{X_i(s), X_i(t)\}$. The covariance operator maps a
+function $f$ to $\int_{\mathcal T} K(\cdot, t) f(t)\,dt$. Its eigenfunctions
+$\phi_k$ and eigenvalues $\lambda_1 \ge \lambda_2 \ge \dots \ge 0$ solve
+
+$$
+\int_{\mathcal T} K(s, t) \phi_k(t)\,dt = \lambda_k \phi_k(s), \qquad
+\int_{\mathcal T} \phi_k(t)\phi_l(t)\,dt = \delta_{kl},
+$$
+
+so that $K(s,t) = \sum_k \lambda_k\phi_k(s)\phi_k(t)$. The Karhunen-Loève expansion of
+$X_i$ is
+
+$$
+X_i(t) = \mu(t) + \sum_{k=1}^{\infty} \xi_{ik}\phi_k(t), \qquad
+\xi_{ik} = \int_{\mathcal T} \{X_i(t) - \mu(t)\}\phi_k(t)\,dt,
+$$
+
+with scores that satisfy $E(\xi_{ik}) = 0$, $\mathrm{Var}(\xi_{ik}) = \lambda_k$ and
+$\mathrm{Cov}(\xi_{ik}, \xi_{il}) = 0$ for $k \ne l$. We observe the curves with
+measurement error at finitely many points,
+
+$$
+Y_{ij} = X_i(t_{ij}) + \epsilon_{ij}, \qquad \epsilon_{ij} \text{ i.i.d. with mean }
+0 \text{ and variance } \sigma^2 .
+$$
+
+FPCA estimates $\mu$, $K$, $\sigma^2$, $(\lambda_k, \phi_k)$ for $k \le K_0$, and
+predicts the scores $\xi_{ik}$.
+
+## Estimation with `fpca.sc()`
+
+```{r}
+fit <- fpca.sc(Y, argvals = tt, pve = 0.95, var = TRUE)
+fit$npc
+```
+
+| Quantity | Component of `fit` |
+|---|---|
+| $\hat\mu(t)$ | `mu` |
+| $\hat\phi_k(t)$ | `efunctions[, k]` |
+| $\hat\lambda_k$ | `evalues[k]` |
+| $\hat\xi_{ik}$ | `scores[i, k]` |
+| $\hat\sigma^2$ | `sigma2` |
+| $\hat X_i(t)$ | `Yhat[i, ]` |
+
+### Mean and covariance
+
+The mean is a penalized spline smooth of all observations against $t$ that treats
+them as independent. With $\tilde Y_{ij} = Y_{ij} - \hat\mu(t_{ij})$, the raw covariance
+at $(s, t)$ is the average of $\tilde Y_i(s)\tilde Y_i(t)$ over all curves observed at
+both points. Because
+
+$$
+\mathrm{Cov}(Y_{ij}, Y_{ij'}) = K(t_{ij}, t_{ij'}) + \sigma^2 I(j = j'),
+$$
+
+the diagonal of the raw covariance is biased for $K(t,t)$. It is left out, and
+$\hat K$ is a tensor product spline smooth of the off-diagonal elements, weighted by the
+number of curves that contribute to each and then symmetrized (Staniswalis and
+Lee, 1998; Yao et al., 2005; Di et al., 2009). We can repeat these steps by hand:
+
+```{r}
+Yc <- sweep(Y, 2, fit$mu)
+G <- crossprod(Yc) / n          # raw covariance, divisor n
+G_off <- G
+diag(G_off) <- NA
+grid <- expand.grid(s = tt, t = tt)
+K_hat <- matrix(
+  predict(mgcv::gam(as.vector(G_off) ~ te(s, t, k = 10), data = grid,
+                    weights = rep(n, D^2)),
+          newdata = grid),
+  D, D)
+K_hat <- (K_hat + t(K_hat)) / 2
+```
+
+### Eigenfunctions as solutions of a weighted matrix problem
+
+The integral in the eigenvalue equation is approximated by the trapezoidal rule with
+weights $w_1, \dots, w_D$ (the argument `integration` offers no other rule). With
+$W = \mathrm{diag}(w)$ the discretized problem is $\hat K W \phi = \lambda\phi$,
+which is solved through the symmetric matrix $W^{1/2}\hat K W^{1/2}$, whose eigenvectors
+$u_k$ give $\phi_k = W^{-1/2}u_k$:
+
+```{r}
+h <- diff(tt)
+w <- c(h[1], h[-1] + h[-(D - 1)], h[D - 1]) / 2
+eig <- eigen(sqrt(w) * t(sqrt(w) * K_hat), symmetric = TRUE)
+K0 <- fit$npc
+agree(eig$values[1:K0], fit$evalues, tol = 1e-6)
+# eigenvectors are only defined up to sign
+agree(abs(eig$vectors[, 1:K0] / sqrt(w)), abs(fit$efunctions), tol = 1e-6)
+# orthonormal in L2
+agree(crossprod(fit$efunctions * w, fit$efunctions), diag(K0))
+```
+
+### Number of components
+
+$\hat K$ is not forced to be positive semidefinite unless `makePD = TRUE`; negative
+eigenvalues are set to zero when the proportion of explained variance is computed.
+`fpca.sc()` returns the smallest $K_0$ with
+
+$$
+\frac{\sum_{k \le K_0}\hat\lambda_k}{\sum_{k}\max(\hat\lambda_k, 0)} > \texttt{pve}.
+$$
+
+The denominator is the variance of the *smooth* process
+$\int \hat K(t,t)\,dt$ and does not contain $\sigma^2$. The component `pve` of the result is the
+proportion that was reached. The argument `npc` overrides this rule.
+
+```{r}
+prop <- cumsum(pmax(eig$values, 0)) / sum(pmax(eig$values, 0))
+round(prop[1:8], 3)
+agree(min(which(prop > 0.95)), fit$npc)
+agree(prop[K0], fit$pve, tol = 1e-6)
+```
+
+### Measurement error variance
+
+$\hat\sigma^2$ is the average difference between the raw variances, which contain
+$\sigma^2$, and the variances of the estimated process. The average is a
+(trapezoidal) integral over the middle half $\mathcal T_1$ of the interval, to avoid
+boundary effects, and is truncated at zero:
+
+$$
+\hat\sigma^2 = \max\Bigl(0,\ \frac{1}{|\mathcal T_1|} \int_{\mathcal T_1}
+  \Bigl\{\hat G(t,t) - \sum_{k\le K_0}\hat\lambda_k\hat\phi_k(t)^2\Bigr\}dt\Bigr).
+$$
+
+```{r}
+mid <- which(tt >= 0.25 & tt <= 0.75)
+w_mid <- c(0.5, rep(1, length(mid) - 2), 0.5)
+K_trunc_diag <- drop(fit$efunctions^2 %*% fit$evalues)
+sigma2 <- weighted.mean((diag(G) - K_trunc_diag)[mid], w_mid)
+agree(sigma2, fit$sigma2)
+```
+
+The sum is truncated at $K_0$. The variance of the components that were dropped is
+therefore part of $\hat\sigma^2$, which increases if `pve` is lowered:
+
+```{r}
+sapply(c(0.8, 0.95, 0.99), function(p) fpca.sc(Y, argvals = tt, pve = p)$sigma2)
+```
+
+### Scores
+
+If curve $i$ is observed at $m_i$ points, let $Y_i$ and $\mu_i$ be the vectors of
+observations and means at these points, $\Phi_i$ the $m_i\times K_0$ matrix of
+eigenfunctions, and $\Lambda = \mathrm{diag}(\lambda_1,\dots,\lambda_{K_0})$. The
+truncated model $Y_i = \mu_i + \Phi_i\xi_i + \epsilon_i$ is a linear mixed model with
+random effects $\xi_i \sim (0, \Lambda)$. The scores are predicted by the best linear
+unbiased predictor (BLUP)
+
+$$
+\hat\xi_i = \Lambda\Phi_i^\top(\Phi_i\Lambda\Phi_i^\top + \sigma^2 I)^{-1}(Y_i - \mu_i)
+          = (\Phi_i^\top\Phi_i + \sigma^2\Lambda^{-1})^{-1}\Phi_i^\top(Y_i - \mu_i),
+$$
+
+evaluated at the estimates. For jointly Gaussian $\xi_i$ and $\epsilon_i$ this is the
+conditional expectation $E(\xi_i \mid Y_i)$, i.e. the scores of Yao et al. (2005).
+The formula contains no quadrature: it does not
+approximate $\int (X_i - \mu)\phi_k$ and so does not require a dense grid. The
+fitted curves are $\hat X_i(t) = \hat\mu(t) + \sum_{k\le K_0}\hat\xi_{ik}\hat\phi_k(t)$.
+
+```{r}
+Phi <- fit$efunctions
+Lambda <- diag(fit$evalues)
+V <- Phi %*% Lambda %*% t(Phi) + fit$sigma2 * diag(D)
+blup <- t(Lambda %*% t(Phi) %*% solve(V, t(Yc)))
+agree(blup, fit$scores)
+agree(fit$Yhat, rep(1, n) %o% as.vector(fit$mu) + fit$scores %*% t(Phi))
+```
+
+With `var = TRUE`, the conditional variance of $\hat X_i$ is returned in `VarMats`, its
+diagonal in `diag.var`. It is
+$\sigma^2\Phi(\Phi_i^\top\Phi_i + \sigma^2\Lambda^{-1})^{-1}\Phi^\top$, with $\Phi$
+evaluated on the whole grid, and treats the estimates of
+$\mu$, $\phi_k$, $\lambda_k$ and $\sigma^2$ as known. Goldsmith et al. (2013) discuss how
+to account for the uncertainty in the FPCA itself.
+
+```{r}
+cond_var <- fit$sigma2 * Phi %*%
+  solve(crossprod(Phi) + fit$sigma2 * solve(Lambda), t(Phi))
+agree(cond_var, fit$VarMats[[1]])
+```
+
+```{r, fig.alt = "Left: data and mean function. Right: the first three eigenfunctions."}
+op <- par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+matplot(tt, t(Y), type = "l", lty = 1, col = "grey80", xlab = "t",
+        ylab = "FA", main = "Data and mean")
+lines(tt, fit$mu, lwd = 2)
+matplot(tt, Phi[, 1:3], type = "l", lty = 1:3, col = 1, xlab = "t", ylab = "",
+        main = "First three eigenfunctions")
+par(op)
+```
+
+## Sparse data
+
+Suppose each curve is observed only at a few points of its own. No curve can then be
+smoothed on its own, but the raw covariance pools the products from all curves, and
+the BLUPs use the estimated $\mu$ and $K$ to borrow strength between curves. We keep 8 randomly
+selected points per curve and pass them as a data frame `ydata` with the columns
+`.id`, `.index` and `.value`:
+
+```{r}
+set.seed(1813)
+keep <- t(replicate(n, seq_len(D) %in% sample(D, 8)))
+at <- which(keep, arr.ind = TRUE)
+ydata <- data.frame(.id = at[, "row"], .index = tt[at[, "col"]], .value = Y[at])
+fit_sparse <- fpca.sc(ydata = ydata, npc = 3)
+```
+
+The same formula, restricted to the observed points of each curve, gives the scores:
+
+```{r}
+Phi_s <- fit_sparse$efunctions
+score_i <- function(i) {
+  o <- keep[i, ]
+  P <- Phi_s[o, ]
+  V_i <- P %*% diag(fit_sparse$evalues) %*% t(P) + fit_sparse$sigma2 * diag(sum(o))
+  diag(fit_sparse$evalues) %*% t(P) %*% solve(V_i, Y[i, o] - fit_sparse$mu[o])
+}
+agree(t(sapply(seq_len(n), score_i)), fit_sparse$scores)
+```
+
+Fewer observations mean more shrinkage towards the mean curve, i.e. towards $\xi_{ik} = 0$. By the
+variance decomposition for BLUPs,
+$\mathrm{Var}(\hat\xi_{ik}) = \lambda_k - E\{\mathrm{Var}(\xi_{ik}\mid Y_i)\} \le \lambda_k$, so
+the empirical variances of the predicted scores tend to underestimate the
+eigenvalues. For the dense data there is hardly any shrinkage and both agree up to
+estimation error, for the sparse data the variances are too small:
+
+```{r}
+rbind(dense  = apply(fit$scores, 2, var)[1:3] / fit$evalues[1:3],
+      sparse = apply(fit_sparse$scores, 2, var) / fit_sparse$evalues)
+```
+
+```{r, fig.alt = "Observed points and fitted curves for two subjects."}
+op <- par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+for (i in c(1, 60)) {
+  plot(tt, Y[i, ], type = "l", col = "grey60", xlab = "t", ylab = "FA",
+       ylim = range(Y[c(1, 60), ]), main = paste("Curve", i))
+  points(tt[keep[i, ]], Y[i, keep[i, ]], pch = 19)
+  lines(tt, fit_sparse$Yhat[i, ], lwd = 2)
+  lines(tt, fit$mu, lty = 3)
+}
+par(op)
+```
+
+Grey: all data for the curve; points: the 8 observations that were used; solid:
+prediction from the sparse fit; dotted: mean function of the dense fit.
+
+## Scaling of eigenfunctions, eigenvalues and scores {#scaling}
+
+The product $\hat\xi_{ik}\hat\phi_k(t)$ is determined by the model, but its two factors
+are determined only up to a constant: $c\,\phi_k$ and $\xi_{ik}/c$ give the same curves.
+The FPCA functions in refund make different choices, listed in `?fpca.sc` in the
+section "Scaling of eigenfunctions, eigenvalues and scores". For an equidistant grid
+of $J$ points with spacing $h$:
+
+| Function | Normalization of `efunctions` |
+|---|---|
+| `fpca.sc()`, `mfpca.sc()` | $\sum_j w_j\hat\phi_k(t_j)^2 = 1$, trapezoidal weights $w_j$ |
+| `fpca.ssvd()`, `fpca2s()` | $h\sum_j \hat\phi_k(t_j)^2 = 1$ (approximately for smoothed `fpca2s()`) |
+| `fpca.face()` | $\sum_j \hat\phi_k(t_j)^2 = 1$ |
+| `mfpca.face()`, `fpca.lfda()` | $J^{-1}\sum_j \hat\phi_k(t_j)^2 = 1$ |
+
+If `crossprod(efunctions)` is $a$ times the identity ($a = 1$ for `fpca.face()`), then
+
+$$
+\frac{\hat\phi_k}{\sqrt{ah}}, \qquad \sqrt{ah}\;\hat\xi_{ik}, \qquad ah\,\hat\lambda_k
+$$
+
+are on the scale of `fpca.sc()`, up to the difference between a Riemann sum and the
+trapezoidal rule. We apply this to `fpca.face()`, which treats the curves as vectors and
+returns eigenvectors and eigenvalues of the smoothed covariance *matrix*:
+
+```{r}
+face <- fpca.face(Y, argvals = tt, npc = 3, var = TRUE)
+agree(crossprod(face$efunctions), diag(3))
+
+h <- 1 / (D - 1)
+phi_L2 <- face$efunctions / sqrt(h)
+scores_L2 <- face$scores * sqrt(h)
+evalues_L2 <- face$evalues * h
+
+agree(h * crossprod(phi_L2), diag(3))
+# the reconstruction does not depend on the scaling
+mu_mat <- rep(1, n) %o% as.vector(face$mu)
+agree(face$Yhat, mu_mat + face$scores %*% t(face$efunctions))
+agree(face$Yhat, mu_mat + scores_L2 %*% t(phi_L2))
+```
+
+After the conversion, the estimates of both functions are comparable. They are not
+identical because the covariance is smoothed differently. The third eigenfunctions differ
+visibly: the third and fourth eigenvalues are close to each other, and then
+only the space spanned by both eigenfunctions is well determined, not the individual functions.
+
+```{r}
+rbind(fpca.sc = fit$evalues[1:3], fpca.face = evalues_L2,
+      fpca.face_unscaled = face$evalues)
+# inner products of the eigenfunctions of both fits (+/-1: identical functions)
+round(diag(crossprod(phi_L2 * w, fit$efunctions[, 1:3])), 3)
+# squared trapezoidal norms of the converted eigenfunctions are not exactly 1
+round(colSums(w * phi_L2^2), 4)
+```
+
+Consequences:
+
+* Interpret or compare eigenvalues and scores only after checking the scaling. Ratios
+  such as $\lambda_k / \sum_l\lambda_l$ do not depend on it.
+* The units of $t$ matter for `fpca.sc()`: on a domain that is $c$ times as long,
+  the eigenvalues are $c$ times as large.
+* On a non-equidistant grid vectors that are orthogonal in $\mathbb R^J$ are not orthogonal in
+  $L^2$, and there is no such conversion. Use `fpca.sc()` if $L^2$ eigenfunctions are needed.
+
+```{r}
+fit_10 <- fpca.sc(Y, argvals = 10 * tt, npc = 3)
+agree(fit_10$evalues, 10 * fit$evalues[1:3], tol = 1e-4)
+```
+
+## Other estimators
+
+`fpca.face()` (Xiao et al., 2013, 2016) replaces the sample covariance matrix $\hat G$ of the centered
+data by $S\hat G S$, where $S$ is the smoother matrix of a penalized B-spline smooth. The
+smoothing parameter minimizes a pooled GCV criterion. All computations are done with spline
+coefficients, so the method scales to long grids, but it requires a common grid. The scores
+are BLUPs as above; since $\Phi^\top\Phi = I$ the formula reduces to
+$\hat\xi_{ik} = \frac{\hat\lambda_k}{\hat\lambda_k + \hat\sigma^2}\,
+\hat\phi_k^\top(Y_i - \hat\mu)$:
+
+```{r}
+raw_scores <- sweep(Y, 2, face$mu) %*% face$efunctions
+shrink <- face$evalues / (face$evalues + face$sigma2)
+agree(face$scores, sweep(raw_scores, 2, shrink, "*"))
+```
+
+`fpca.ssvd()` and `fpca2s()` do not estimate a covariance function. They use the
+singular value decomposition of the centered data matrix, whose right singular
+vectors are the eigenvectors of the sample covariance matrix. `fpca.ssvd()` finds smooth
+singular vectors with an iterative penalized algorithm (Huang et al., 2008), `fpca2s()`
+smooths the singular vectors after the decomposition. Neither includes a model for the measurement
+error: their scores are not shrunken and their `evalues` are the sample variances of the
+scores. Both need complete data and are meant for equidistant grids.
+
+```{r, message = FALSE}
+ssvd <- fpca.ssvd(Y, argvals = tt, npc = 3)
+twostep <- fpca2s(Y, argvals = tt, npc = 3)
+```
+
+```{r}
+agree(h * colSums(ssvd$efunctions^2), rep(1, 3))
+agree(ssvd$evalues, apply(ssvd$scores, 2, var))
+rbind(ssvd = ssvd$evalues, twostep = twostep$evalues)
+```
+
+## Several curves per subject
+
+For curves $Y_{ij}$ from visits $j = 1, \dots, J_i$ of subject $i$, the multilevel model of
+Di et al. (2009) is
+
+$$
+Y_{ij}(t) = \mu(t) + \eta_j(t) + X_i(t) + U_{ij}(t) + \epsilon_{ij}(t), \qquad
+X_i(t) = \sum_k\xi_{ik}\phi^{(1)}_k(t), \quad
+U_{ij}(t) = \sum_l\zeta_{ijl}\phi^{(2)}_l(t),
+$$
+
+where the subject effects $X_i$ and the visit-specific deviations $U_{ij}$ are uncorrelated with covariance
+functions $K_B$ and $K_W$. The visit effects $\eta_j$ are included if `twoway = TRUE`. Curves of the
+same subject at different visits have cross-covariance $K_B$, while $K_B + K_W$ is the
+covariance within a curve (without measurement error). `mfpca.sc()` smooths the empirical versions of
+both, takes the difference to obtain $\hat K_W$, computes the eigendecompositions of $\hat K_B$ and
+$\hat K_W$, and predicts both sets of scores by their BLUPs. To keep the example fast, we use
+two visits per subject and every fourth grid point.
+
+```{r}
+use <- DTI$case == 1 & DTI$visit <= 2 & complete.cases(DTI$cca)
+coarse <- seq(1, D, by = 4)
+Y2 <- unclass(DTI$cca[use, coarse])
+subject <- factor(DTI$ID[use])
+ml <- mfpca.sc(Y2, id = subject, argvals = tt[coarse], npc = 3)
+fitted_ml <- rep(1, nrow(Y2)) %o% as.vector(ml$mu) +
+  ml$scores$level1[as.integer(subject), ] %*% t(ml$efunctions$level1) +
+  ml$scores$level2 %*% t(ml$efunctions$level2)
+agree(ml$Yhat, fitted_ml)
+# proportion of the variance of the retained components that is between subjects
+sum(ml$evalues$level1) / sum(unlist(ml$evalues))
+```
+
+## References
+
+* Di, C., Crainiceanu, C., Caffo, B., and Punjabi, N. (2009). Multilevel functional
+  principal component analysis. *Annals of Applied Statistics*, 3, 458-488.
+* Goldsmith, J., Greven, S., and Crainiceanu, C. (2013). Corrected confidence bands for
+  functional data using principal components. *Biometrics*, 69(1), 41-51.
+* Huang, J. Z., Shen, H., and Buja, A. (2008). Functional principal components analysis
+  via penalized rank one approximation. *Electronic Journal of Statistics*, 2, 678-695.
+* Staniswalis, J. G., and Lee, J. J. (1998). Nonparametric regression analysis of
+  longitudinal data. *Journal of the American Statistical Association*, 93, 1403-1418.
+* Xiao, L., Li, Y., and Ruppert, D. (2013). Fast bivariate P-splines: the sandwich
+  smoother. *Journal of the Royal Statistical Society: Series B*, 75(3), 577-599.
+* Xiao, L., Ruppert, D., Zipunnikov, V., and Crainiceanu, C. (2016). Fast covariance
+  estimation for high-dimensional functional data. *Statistics and Computing*, 26,
+  409-421.
+* Yao, F., Mueller, H.-G., and Wang, J.-L. (2005). Functional data analysis for sparse
+  longitudinal data. *Journal of the American Statistical Association*, 100, 577-590.
