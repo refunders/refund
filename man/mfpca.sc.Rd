@@ -52,13 +52,13 @@ values. This can be very slow. If set to \code{2} (the default), a two-step
 method that obtains a naive covariance estimate which is then smoothed. \code{2} is currently supported.}
 
 \item{integration}{quadrature method for numerical integration; only
-\code{"trapezoidal"} is currently supported.}
+\code{"trapezoidal"} is currently supported, any other value is an error.}
 }
 \value{
 An object of class \code{mfpca} containing:
 \item{Yhat}{FPC approximation (projection onto leading components)
 of \code{Y}, estimated curves for all subjects and visits}
-\item{Yhat.subject}{estimated subject specific curves for all subjects} 
+\item{Yhat.subject}{estimated subject specific curves for all subjects}
 \item{Y.df}{observed curves, IDs and visit codes in input order.}
 \item{scores}{Level 1 scores follow the levels of \code{factor(id)}. Level 2 scores and both fitted matrices follow the input rows.} \item{mu}{estimated mean
 function (or a vector of zeroes if \code{center==FALSE}).} \item{efunctions
@@ -80,8 +80,8 @@ This function computes a multilevel FPC decomposition for a set of observed curv
 which may be sparsely observed and/or measured with error. A mixed model
 framework is used to estimate level 1 and level 2  scores.
 
-MFPCA was proposed in Di et al. (2009), with variations for 
-MFPCA with sparse data in Di et al. (2014). 
+MFPCA was proposed in Di et al. (2009), with variations for
+MFPCA with sparse data in Di et al. (2014).
 \code{mfpca.sc} uses penalized splines to smooth the covariance functions, as
 Described in Di et al. (2009) and Goldsmith et al. (2013).
 }

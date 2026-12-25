@@ -132,15 +132,6 @@ mfpca.face <- function(Y, id, visit = NULL, twoway = TRUE, weight = "obs", argva
     return(List)
   }
 
-  quadWeights.mfpca <- function(argvals, method = "trapezoidal"){
-    ret <- switch(method,
-                  trapezoidal = {D <- length(argvals)
-                  1/2*c(argvals[2] - argvals[1], argvals[3:D] -argvals[1:(D-2)], argvals[D] - argvals[D-1])},
-                  midpoint = c(0,diff(argvals)),
-                  stop("function quadWeights: choose either trapezoidal or midpoint quadrature rule"))
-    return(ret)
-  }
-
   ##################################################################################
   ## Organize the input
   ##################################################################################
@@ -336,7 +327,7 @@ mfpca.face <- function(Y, id, visit = NULL, twoway = TRUE, weight = "obs", argva
   T1.min <- min(which(argvals >= argvals[1] + 0.25 * T.len))
   T1.max <- max(which(argvals <= argvals[L] - 0.25 * T.len))
   DIAG <- (diag_Gt - cov.hat[[1]] - cov.hat[[2]])[T1.min:T1.max]
-  w2 <- quadWeights.mfpca(argvals[T1.min:T1.max], method = "trapezoidal")
+  w2 <- quadWeights(argvals[T1.min:T1.max], method = "trapezoidal")
   sigma2 <- max(weighted.mean(DIAG, w = w2, na.rm = TRUE), 0) ## estimated measurement error variance
   rm(cov.hat, T.len, T1.min, T1.max, DIAG, w2)
 

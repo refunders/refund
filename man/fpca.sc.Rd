@@ -74,7 +74,11 @@ values. This can be very slow. If set to \code{2} (the default), a two-step
 method that obtains a naive covariance estimate which is then smoothed.}
 
 \item{integration}{quadrature method for numerical integration; only
-\code{'trapezoidal'} is currently supported.}
+\code{'trapezoidal'} is currently supported, any other value is an error.
+The weights are computed by the internal helper \code{quadWeights()},
+which also provides the trapezoidal weights of \code{\link{ff}},
+\code{\link{lf}} and \code{\link{af}}; the default rule of those terms
+(Simpson) is not available here.}
 }
 \value{
 An object of class \code{fpca} containing:

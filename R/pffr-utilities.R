@@ -354,12 +354,20 @@ simpson_pattern <- function(nxgrid) {
 #' deprecated; do not use it for new analyses.
 #'
 #' `integration = "trapezoidal"` is exact for constants (its weights sum to
-#' `b - a`) and is the recommended rule for non-equidistant grids.
+#' `b - a`) and is the recommended rule for non-equidistant grids. It is
+#' computed by [quadWeights()], the same helper that [fpca.sc()] and
+#' [mfpca.sc()] use, so regression terms and FPCA share one implementation of
+#' this rule.
 #' `integration = "riemann"` (used whenever `limits` is specified) attaches a
 #' rectangle to every grid point including the left endpoint, so its weights
 #' sum to `b - a` plus one mean grid spacing; this is inherent to a first-order
 #' rule that gives all `nxgrid` points positive weight and is left unchanged
 #' because the truncated-domain (`limits`) behaviour depends on it.
+#' The mean spacing is taken over all rows of `xind`. Two related rules in
+#' the package differ from this one and are deliberately kept separate:
+#' `quadWeights(method = "midpoint")` has first weight zero, and
+#' [lf.vd()] computes its Riemann and trapezoidal weights separately for each
+#' curve's own domain and then rescales them to sum to one.
 #'
 #' @param xind Matrix of x-index values (n x nxgrid). Each row contains the
 #'   evaluation points for one observation.
@@ -395,14 +403,13 @@ compute_integration_weights <- function(xind, integration = "simpson") {
         )
     },
     trapezoidal = {
-      # Trapezoidal rule
-      diffs <- t(apply(xind, 1, diff))
-      0.5 *
-        cbind(
-          diffs[, 1],
-          t(apply(diffs, 1, filter, filter = c(1, 1)))[, -(nxgrid - 1)],
-          diffs[, nxgrid - 1]
-        )
+      # Trapezoidal rule, row by row; see quadWeights()
+      matrix(
+        apply(xind, 1, quadWeights, method = "trapezoidal"),
+        nrow = n,
+        ncol = nxgrid,
+        byrow = TRUE
+      )
     },
     riemann = {
       # Simple Riemann sums

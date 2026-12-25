@@ -36,7 +36,7 @@
 ##' values. This can be very slow. If set to \code{2} (the default), a two-step
 ##' method that obtains a naive covariance estimate which is then smoothed. \code{2} is currently supported.
 ##' @param integration quadrature method for numerical integration; only
-##' \code{"trapezoidal"} is currently supported.
+##' \code{"trapezoidal"} is currently supported, any other value is an error.
 ##'
 ##' @return An object of class \code{mfpca} containing:
 ##' \item{Yhat}{FPC approximation (projection onto leading components)
@@ -102,6 +102,9 @@ mfpca.sc <- function(
   integration = "trapezoidal"
 ) {
   stopifnot((!is.null(Y) && !is.null(id)))
+  if (!identical(integration, "trapezoidal")) {
+    stop("mfpca.sc: only integration = \"trapezoidal\" is supported.")
+  }
 
   subject <- factor(id)
   if (length(subject) != nrow(Y) || anyNA(subject)) {

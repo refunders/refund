@@ -1,5 +1,20 @@
 # refund (development version)
 
+* The trapezoidal rule is now implemented once, in the internal helper
+  `quadWeights()`, for `fpca.sc()`, `mfpca.sc()`, `mfpca.face()`, the
+  cross-validation criterion of `fosr()`, and `integration = "trapezoidal"` in
+  `ff()`, `sff()`, `lf()`, `af()` and `lf.vd()` (#33). FPCA results are
+  unchanged; the trapezoidal weights of the regression terms change only by
+  floating point rounding (relative differences below 1e-14). Trapezoidal
+  weights for a single curve (a one-row `xind` in the internal
+  `compute_integration_weights()`) and for grids of two points are now
+  correct; `fpca.sc()` and `mfpca.sc()` stop with an error for
+  `integration = "midpoint"` instead of returning `NaN` eigenfunctions. The
+  rules that genuinely differ between FPCA and regression terms (Simpson and
+  `"riemann"` only for regression terms, Riemann-type scaling in `fpca.ssvd()`
+  and `fpca2s()`) are unchanged and documented in `?quadWeights` and
+  `?compute_integration_weights`.
+
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables
   of the same name (#101; based on a proposal by Mark Colley, #135). Variables

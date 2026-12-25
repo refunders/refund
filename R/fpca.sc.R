@@ -57,7 +57,11 @@
 ##' values. This can be very slow. If set to \code{2} (the default), a two-step
 ##' method that obtains a naive covariance estimate which is then smoothed.
 ##' @param integration quadrature method for numerical integration; only
-##' \code{'trapezoidal'} is currently supported.
+##' \code{'trapezoidal'} is currently supported, any other value is an error.
+##' The weights are computed by the internal helper \code{quadWeights()},
+##' which also provides the trapezoidal weights of \code{\link{ff}},
+##' \code{\link{lf}} and \code{\link{af}}; the default rule of those terms
+##' (Simpson) is not available here.
 ##' @return An object of class \code{fpca} containing:
 ##' \item{Yhat}{FPC approximation (projection onto leading components)
 ##' of \code{Y.pred} if specified, or else of \code{Y}.}
@@ -175,6 +179,9 @@ fpca.sc <- function(
   integration = "trapezoidal"
 ) {
   stopifnot((!is.null(Y) && is.null(ydata)) || (is.null(Y) && !is.null(ydata)))
+  if (!identical(integration, "trapezoidal")) {
+    stop("fpca.sc: only integration = \"trapezoidal\" is supported.")
+  }
 
   # if data.frame version of ydata is provided
   sparseOrNongrid <- !is.null(ydata)
