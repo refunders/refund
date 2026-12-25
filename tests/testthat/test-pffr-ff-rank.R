@@ -145,3 +145,91 @@ test_that("a dominant mean curve does not deflate the centred rank", {
   expect_false(any(grepl("Very low effective rank", warns)))
   expect_match(warns, "Effective rank of <X> is 5", all = FALSE)
 })
+
+#--------------------------------------
+# isotropic bases, basistype = "s" (#93)
+#--------------------------------------
+
+test_that("ff() does not apply marginal basis checks to isotropic bases", {
+  set.seed(20260808)
+  s <- seq(0, 1, length.out = 40)
+  X <- low_rank_curves(40, s, rank = 8, sd_decay = 1)
+
+  # k = 30 bivariate basis functions are not k_s = 30 basis functions along s
+  expect_no_warning({
+    default <- ff(X, xind = s, basistype = "s")
+    tp <- ff(
+      X,
+      xind = s,
+      basistype = "s",
+      splinepars = list(bs = "tp", k = 30)
+    )
+  })
+  expect_identical(as.character(tp$call[[1]]), "s")
+  expect_identical(tp$call$bs, "tp")
+  expect_null(tp$call$xt)
+
+  # the warning about X itself does not depend on the basis
+  X3 <- low_rank_curves(40, s, rank = 3, sd_decay = 1)
+  expect_warning(
+    ff(X3, xind = s, basistype = "s", splinepars = list(bs = "tp", k = 10)),
+    "Very low effective rank"
+  )
+})
+
+test_that("pffr with isotropic ff() term matches a direct mgcv fit", {
+  skip_on_cran()
+  set.seed(20260809)
+  n <- 30
+  s <- seq(0, 1, length.out = 25)
+  yind <- seq(0, 1, length.out = 15)
+  X <- low_rank_curves(n, s, rank = 10, sd_decay = 1)
+  beta <- outer(s, yind, function(s, t) sin(pi * s) * t + s)
+  L <- refund:::compute_integration_weights(
+    matrix(s, n, length(s), byrow = TRUE),
+    "simpson"
+  )
+  Y <- (L * X) %*% beta + matrix(rnorm(n * 15, sd = 0.05), n)
+  dat <- data.frame(Y = I(Y), X = I(X))
+
+  expect_no_warning(
+    m <- pffr(
+      Y ~
+        ff(
+          X,
+          xind = s,
+          basistype = "s",
+          splinepars = list(bs = "tp", k = 15)
+        ),
+      yind = yind,
+      data = dat,
+      bs.int = list(bs = "ps", k = 8, m = c(2, 1)),
+      sandwich = FALSE
+    )
+  )
+
+  # long format, stacked by column (pffr stacks by row)
+  i <- rep(seq_len(n), times = 15)
+  long <- list(y = c(Y), t = rep(yind, each = n))
+  long$S <- matrix(s, n * 15, length(s), byrow = TRUE)
+  long$T <- matrix(long$t, n * 15, length(s))
+  long$LX <- (L * X)[i, ]
+  b <- mgcv::gam(
+    y ~
+      s(t, bs = "ps", k = 8, m = c(2, 1)) +
+        s(S, T, by = LX, bs = "tp", k = 15),
+    data = long,
+    method = "REML"
+  )
+  expect_equal(c(fitted(m)), as.vector(fitted(b)), tolerance = 1e-4)
+  expect_equal(m$sp, b$sp, tolerance = 1e-2, check.attributes = FALSE)
+  expect_equal(c(predict(m, newdata = dat[4:6, ])), c(fitted(m)[4:6, ]))
+
+  # coefficient surface: estimate of the direct fit, close to the truth
+  cf <- suppressMessages(coef(m, n2 = 10))$smterms[["ff(X)"]]$coef
+  nd <- list(t = rep(0, 100), S = cf[, 1], T = cf[, 2], LX = rep(1, 100))
+  ref <- predict(b, newdata = nd, type = "terms")[, 2]
+  expect_equal(cf$value, unname(ref), tolerance = 1e-3, check.attributes = FALSE)
+  truth <- sin(pi * cf[, 1]) * cf[, 2] + cf[, 1]
+  expect_lt(sqrt(mean((cf$value - truth)^2)), 0.1)
+})

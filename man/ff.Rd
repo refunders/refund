@@ -83,7 +83,7 @@ weights. Can't deal with any missing \eqn{X(s)}, unequal lengths of
 \eqn{X_i(s)} should work. \eqn{X_i(s)} is assumed to be numeric (duh...).
 }
 \details{
-If \code{check.ident==TRUE} and \code{basistype!="s"}  (the default), the
+If \code{check.ident==TRUE} and \code{basistype!="s"} (the default), the
 routine checks conditions for non-identifiability of the effect.  This occurs
 if a) the marginal basis for the functional covariate is rank-deficient
 (typically because the functional covariate has lower rank than the spline
@@ -132,6 +132,25 @@ case. If none of these is possible, the fit is still usable, but conclusions
 about \eqn{\beta(t,s)} -- including the width and coverage of its confidence
 bands -- should be drawn with that caveat in mind. The check can be switched
 off with \code{check.ident = FALSE}.
+}
+
+\section{Isotropic bases}{
+
+
+For \code{basistype = "s"}, e.g. thin plate splines (\code{bs = "tp"}),
+\eqn{\beta(t,s)} is expanded in bivariate basis functions without separate
+marginal bases and penalties for \eqn{s} and \eqn{t}. \code{k} then is the
+total number of basis functions and says nothing about the number of basis
+functions along \eqn{s}. The comparison of the effective rank with
+\eqn{k_s} and the check for (and constraint against) kernel overlap are both
+defined in terms of the marginal basis and penalty for \eqn{s} and are
+therefore \emph{not} performed; only the warning about an effective rank of
+at most 4 is given. This does not mean that such terms are always
+identifiable: the default thin plate penalty does not penalize functions that
+are linear in \eqn{s} and \eqn{t}, so that, e.g., if all \eqn{X_i(s)}
+integrate to 0, components of \eqn{\beta(t,s)} that are constant in \eqn{s}
+and linear in \eqn{t} are neither identified by the data nor by the penalty.
+Use a tensor product basis if this may be the case.
 }
 
 \references{

@@ -81,7 +81,8 @@ pffr_predict_ci <- function(
   }
   if (isTRUE((object$family$nlp %||% 1L) > 1L)) {
     stop(
-      "pffr_predict_ci() supports single linear-predictor families only.",
+      "pffr_predict_ci() supports single linear-predictor families only. ",
+      "Use predict(<fit>, se.fit = TRUE), which returns critical values too.",
       call. = FALSE
     )
   }

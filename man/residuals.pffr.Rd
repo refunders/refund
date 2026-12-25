@@ -22,8 +22,8 @@ data), or, if \code{FALSE}, simply as a long vector as returned by
 
 \item{which}{For \code{fitted.pffr} with \code{family = "gaulss"} only:
 which fitted values to return. One of \code{"mean"} (default, returns
-predicted means), \code{"scale"} (returns predicted log-standard
-deviations), or \code{"both"} (returns list with both components).}
+predicted means), \code{"scale"} (returns predicted inverse standard
+deviations \eqn{1/\sigma}), or \code{"both"} (returns list with both components).}
 }
 \value{
 A matrix or \code{ydata}-like \code{data.frame} or a vector of
@@ -34,14 +34,15 @@ A matrix or \code{ydata}-like \code{data.frame} or a vector of
 \description{
 See \code{\link{predict.pffr}} for alternative options to extract estimated
 values from a \code{pffr} object.
-"Fitted values" here refers to the estimated additive predictor values,
-these will not be on the scale of the response for models with link functions.
+Fitted values are on the scale of the response, like
+\code{predict(object, type = "response")}. For the estimated additive
+predictor of models with link functions, use \code{predict(object)}.
 }
 \details{
-For \code{family = "gaulss"} (Gaussian location-scale models), the fitted
-values matrix has two columns: means and log-standard deviations. Use the
-\code{which} argument in \code{fitted.pffr} to control which values are
-returned.
+For \code{family = "gaulss"} (Gaussian location-scale models), there are two
+sets of fitted values: means and, as in \code{\link[mgcv]{gaulss}},
+\emph{inverse} standard deviations \eqn{1/\sigma}. Use the \code{which}
+argument in \code{fitted.pffr} to control which values are returned.
 }
 \author{
 Fabian Scheipl

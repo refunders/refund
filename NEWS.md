@@ -1,5 +1,33 @@
 # refund (development version)
 
+* `predict()` for `pffr()` fits with `family = gaulss()` returns the predictions
+  of both linear predictors (#55), as a list with entries `mean` and `scale` for
+  `type = "link"` and `"response"` (and one such list each for `fit`, `se.fit`,
+  `crit` and `df` if `se.fit = TRUE`). It used to return a single matrix with
+  the predictions for the mean and silently lost those for the scale, with a
+  warning about data lengths. As in mgcv, `scale` is the inverse standard
+  deviation on the response scale; the documentation of `fitted()` for such
+  fits wrongly called it the log standard deviation. `coef()` labels the terms
+  and constant coefficients of the scale predictor correctly, the latter as in
+  `summary()` (`log(SD): (Intercept)` instead of `(Intercept).1`). **Numerical
+  results change** for `gaulss()` fits only: critical values and df from
+  `predict(se.fit = TRUE)` for fits with `sandwich = TRUE` combined the
+  contrasts for both predictors, and standard errors of centred terms from
+  `coef()` with `seWithMean = TRUE` (the default) included the uncertainty of
+  the other linear predictor. Other families with several linear predictors,
+  e.g. `gammals()`, never worked and now give an informative error.
+
+* The documentation of the `plot()` and `coef()` methods for `pffr()` fits now
+  says on which grid coefficient functions are evaluated if `yind` is not
+  equidistant, and that the standard errors returned by `plot()` are already
+  multiplied by 2 (#91).
+
+* `ff()` terms with isotropic bases (`basistype = "s"`, e.g. thin plate splines)
+  no longer trigger warnings about the number of basis functions along `s`
+  (#93): `k` is the total number of bivariate basis functions for such terms and
+  can't be compared to the effective rank of the functional covariate. The
+  identifiability checks for marginal bases are skipped, see `?ff`.
+
 * `plot()` works again for `pfr()` fits with `re()` terms. In 0.1-40 it failed
   with "'min' not meaningful for factors" because the plot method for random
   effect smooths had been removed; refund now has its own copy.

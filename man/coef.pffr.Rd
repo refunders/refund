@@ -59,7 +59,10 @@ scalar covariates are unconstrained by-variable smooths and are unaffected.}
 \item{n2}{see below}
 
 \item{n3}{\code{n1, n2, n3} give the number of gridpoints for 1-/2-/3-dimensional smooth terms
-used in the marginal equidistant grids over the range of the covariates at which the estimated effects are evaluated.}
+used in the marginal equidistant grids over the range of the covariates at which the estimated effects are evaluated.
+These grids do not depend on the spacing of the evaluation points \code{yind} of the response: if \code{yind} is much
+denser in some regions than in others, increase \code{n1} to see details there, and plot the estimates against the
+returned \code{x}, not against \code{yind}.}
 
 \item{ci}{Type of confidence intervals to return in addition to standard
 errors. One of \code{"none"} (default), \code{"pointwise"}, or
