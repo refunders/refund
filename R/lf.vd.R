@@ -27,7 +27,8 @@
 #' @param integration Numerical integration method. The default \code{"simpson"}
 #'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
 #'   on the last three intervals for even grid sizes of at least four.
-#'   Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+#'   For curves with a grid on their observed domain that is not equally spaced,
+#'   the trapezoidal rule is used instead, with a message.
 #'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
 #'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
 #'   Computed weights sum to one on each observed domain.
@@ -191,6 +192,17 @@ lf.vd <- function(
   argvals <- vd.data$argvals
   vd <- vd.data$vd
   L <- vd.data$L
+  if (!L.user) {
+    # the rule itself is chosen for each curve in lf.vd_data()
+    irregular_grid_rule(
+      integration,
+      vd.data$irregular,
+      deparse(substitute(X)),
+      which = paste0(
+        " for ", sum(vd.data$irregular), " of ", nrow(X), " curves"
+      )
+    )
+  }
   LX <- vd.data$LX
 
   # Term names for basis construction
@@ -295,9 +307,19 @@ lf.vd_data <- function(X, argvals, vd = NULL, L = NULL, integration) {
   }
 
   # Process Functional Predictor
+  irregular <- NULL
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == J)
   } else {
+    # Simpson's rule needs an equidistant grid on the observed domain. This only
+    # depends on the curve, so that new curves are treated as in the fit.
+    irregular <- vapply(
+      seq_len(n),
+      function(i) is_irregular_grid(argvals[i, seq_len(J.i[i]), drop = FALSE]),
+      NA
+    )
+    integration <- rep(integration, n)
+    integration[irregular & integration == "simpson"] <- "trapezoidal"
     L <- getL(argvals, integration = integration, n.int = J.i)
   }
   LX <- L * X
@@ -310,18 +332,20 @@ lf.vd_data <- function(X, argvals, vd = NULL, L = NULL, integration) {
   vd[is.na(LX)] <- vd[!is.na(LX)][1]
   LX[is.na(LX)] <- 0
 
-  list(argvals = argvals, vd = vd, L = L, LX = LX)
+  list(argvals = argvals, vd = vd, L = L, LX = LX, irregular = irregular)
 }
 
 
 #' @importFrom stats filter
 #' @keywords internal
-# Get the weight matrix for a linear functional term
+# Get the weight matrix for a linear functional term; `integration` is one rule
+# for all curves or one for each curve
 getL <- function(tind, integration, n.int = NULL) {
   nt <- ncol(tind)
   if (is.null(n.int)) {
     n.int = rep(nt, nrow(tind))
   }
+  integration <- rep_len(integration, nrow(tind))
   L <- t(sapply(1:nrow(tind), function(i) {
     # L <- t(sapply(1:2, function(i) {
     nt.i <- n.int[i]
@@ -330,11 +354,11 @@ getL <- function(tind, integration, n.int = NULL) {
     } else {
       tind.i <- tind[i, 1:nt.i]
       L.i <- switch(
-        integration,
+        integration[i],
         simpson = ,
         simpson_legacy = as.vector(compute_integration_weights(
           t(tind.i),
-          integration
+          integration[i]
         )),
         trapezoidal = quadWeights(tind.i, method = "trapezoidal"),
         riemann = {

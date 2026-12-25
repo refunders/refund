@@ -63,7 +63,7 @@ By default (`integration = "simpson"`) these are the composite Simpson weights f
 grid with an odd number of points and spacing $h$,
 $l = \frac{h}{3}(1, 4, 2, 4, \dots, 2, 4, 1)$. (For an even number of points the last three intervals
 use the 3/8 rule.) Simpson weights are not correct for grids that are
-not equidistant, and `lf()` does not check this. Use `integration = "trapezoidal"` for such grids.
+not equidistant. In this case, `lf()` uses the weights of the trapezoidal rule and prints a message.
 
 ```{r}
 h <- 1 / (D - 1)

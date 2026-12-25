@@ -1,5 +1,17 @@
 # refund (development version)
 
+* `lf()`, `af()`, `lf.vd()` and the deprecated `lf_old()` and `af_old()` used
+  Simpson weights for equidistant grids also if `argvals` were not equidistant
+  (#145). For `argvals = u^2` with equidistant `u`, `f(t) = t` was integrated to
+  1/3 instead of 1/2. As in `ff()`, the default rule is now replaced by the
+  trapezoidal rule for such grids, with a message. **Numerical results change**
+  for non-equidistant `argvals` without user-defined `L`, but not for equidistant ones.
+  `lf.vd()` chooses the rule separately for the observed domain of each curve.
+  `integration = "simpson_legacy"` still gives the old weights, with a warning.
+  `ff()` and `sff()` now use the same check. It no longer mistakes some
+  equidistant grids (81 or 401 points on `[0, 1]`) for irregular ones, and finds
+  small irregularities of grids with more than about 100 points: `pffr()` results
+  change slightly in these cases.
 * `af()` surfaces are now identified (#144). Adding a function of `t` to
   `F(x, t)` does not change the model, and the default second order penalty did
   not determine linear functions of `t`: default fits were rank deficient, with
