@@ -38,14 +38,33 @@
 #'
 #'   Internally, univariate smooth terms without a \code{c()}-wrapper are
 #'   expanded into bivariate smooth terms in the original covariate and the
-#'   index of the functional response. Bivariate smooth terms (\code{s(), te()}
-#'   or \code{t2()}) without a \code{c()}-wrapper are expanded into trivariate
-#'   smooth terms in the original covariates and the index of the functional
-#'   response. Linear terms for scalar covariates or categorical covariates are
+#'   index of the functional response. Bivariate smooth terms (\code{s(), te(),
+#'   ti()} or \code{t2()}) without a \code{c()}-wrapper are expanded into
+#'   trivariate smooth terms in the original covariates and the index of the
+#'   functional response. A \code{\link[mgcv]{ti}}-term keeps its sum-to-zero
+#'   constraints on the covariate margins (argument \code{mc}, one entry per
+#'   covariate margin) and is left unconstrained over the index of the
+#'   response, so that e.g. \code{~ ti(z1) + ti(z2) + ti(z1, z2)} decomposes
+#'   \eqn{f(z_1, z_2, t)} into main effects \eqn{f_1(z_1, t)}, \eqn{f_2(z_2,
+#'   t)} and an interaction surface \eqn{f_{12}(z_1, z_2, t)} that contains
+#'   neither of them. Linear terms for scalar covariates or categorical covariates are
 #'   expanded into varying coefficient terms, varying smoothly over the index of
-#'   the functional response. For factor variables, a separate smooth function
-#'   with its own smoothing parameter is estimated for each level of the
-#'   factor.\cr \cr The marginal spline basis used for the index of the the
+#'   the functional response. These parametric terms are set up as in
+#'   \code{\link[stats]{lm}}: factors, interactions (\code{~ z1 * g}, \code{~
+#'   g:h}) and transformations (\code{~ I(z1^2)}) are expanded into the columns
+#'   of the corresponding \code{\link[stats]{model.matrix}}, and each column
+#'   (other than the intercept) gets its own coefficient function with its own
+#'   smoothing parameter. For a factor \code{g} with the default treatment
+#'   contrasts in a model with a functional intercept, \code{~ g} thus yields
+#'   the functional intercept for the reference level and one difference curve
+#'   for each of the other levels; \code{~ 0 + g} yields a separate curve for
+#'   each level and no functional intercept. Contrasts set for a factor (see
+#'   \code{\link[stats]{contrasts}}) or via \code{options("contrasts")} are
+#'   respected. Columns that are linearly dependent on preceding ones (e.g.
+#'   for empty cells of an interaction) are dropped with a warning.
+#'   Interactions of parametric terms with smooth or functional terms cannot be
+#'   written with \code{:} or \code{*}, use the \code{by}-argument of
+#'   \code{s()} etc. instead.\cr \cr The marginal spline basis used for the index of the the
 #'   functional response is specified via the \emph{global} argument
 #'   \code{bs.yindex}. If necessary, this can be overriden for any specific term
 #'   by supplying a \code{bs.yindex}-argument to that term in the formula, e.g.
@@ -531,7 +550,8 @@ pffr <- function(
     where_specials = prep$where_specials,
     ffpc_terms = prep$ffpc_terms,
     formula_env = prep$formula_env,
-    yindex_vec_name = prep$yindex_vec_name
+    yindex_vec_name = prep$yindex_vec_name,
+    par_design = prep$par_design
   )
   label_map <- label_map_result$label_map
   term_map <- label_map_result$term_map
@@ -548,7 +568,8 @@ pffr <- function(
     m_smooth = m_smooth,
     yind_name = prep$yind_name,
     where_specials = prep$where_specials,
-    family = m$family
+    family = m$family,
+    par_design = prep$par_design
   )
 
   ret <- pffr_build_metadata(
@@ -572,6 +593,7 @@ pffr <- function(
     sandwich = if (use_sandwich) "cl2" else "none"
   )
   ret$cluster <- cluster_value
+  ret$par_design <- prep$par_design
   ret$ncv <- ncv$info
   m <- pffr_attach_metadata(m, prep$algorithm, ret)
 
