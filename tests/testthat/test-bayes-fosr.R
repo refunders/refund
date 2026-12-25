@@ -380,3 +380,21 @@ test_that("vb_mult_wish() is correct for correlated covariates (#162)", {
   ratio <- rowMeans(vb$beta.UB - vb$beta.LB) / rowMeans(width)
   expect_true(all(ratio > 0.8 & ratio < 1.2))
 })
+
+test_that("vb_mult_fpca() does not underestimate the variance of FPCs (#163)", {
+  set.seed(3)
+  id <- rep(1:30, rep(2:4, 10))
+  n <- length(id)
+  s <- seq(0, 1, length.out = 12)
+  x <- rnorm(n)
+  scores <- 0.6 * as.vector(scale(rnorm(n)))
+  dat <- data.frame(id = id, x = x)
+  dat$Y <- x %o% s +
+    rnorm(30, sd = 0.5)[id] +
+    scores %o% (sqrt(2) * cos(pi * s)) +
+    matrix(rnorm(n * 12, sd = 0.3), n)
+  fit <- vb_mult_fpca(Y ~ x + re(id), data = dat, verbose = FALSE, Kp = 1)
+  # true value 0.36
+  expect_gt(fit$fpca.obj$evalues, 0.22)
+  expect_lt(abs(fit$sigeps.pm - 0.09), 0.01)
+})

@@ -1,5 +1,12 @@
 # refund (development version)
 
+* `vb_mult_fpca()` (default of `bayes_fosr()` with random intercepts `re(id)`)
+  used wrong posterior variances in the updates of the FPCs, their scores, the
+  residual variance and the variance of the random intercepts (#163). The
+  variances of the FPCs were too small (0.11 instead of 0.18 on average in a
+  simulation), and the variation between curves was partly attributed to the
+  subjects. The variance of the random intercepts depended on which subject was
+  the last one. **Numerical results change**.
 * `vb_mult_wish()` (`bayes_fosr(Y ~ x + re(id), cov.method = "Wishart")`) ignored
   the posterior covariances between the coefficients of different fixed effects
   in the update of the variance of the random effects (#162). The variance was

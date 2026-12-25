@@ -90,7 +90,7 @@ vb_mult_fpca = function(
   }
   mu.q.BW = matrix(0, nrow = Kt, ncol = p)
 
-  sigma.q.BZ = diag(1, Kt)
+  sigma.q.BZ = vector("list", I)
   mu.q.BZ = matrix(0, nrow = Kt, ncol = I)
 
   sigma.q.Bpsi = vector("list", Kp)
@@ -167,12 +167,12 @@ vb_mult_fpca = function(
           pcaef.cur[which(SUBJ == subj), ]
       )
 
-      sigma.q.BZ = solve(
+      sigma.q.BZ[[subj]] = solve(
         as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
           sig.Z +
           ((A + I * Kt / 2) / b.q.lambda.BZ) * P.mat
       )
-      mu.q.BZ[, subj] = sigma.q.BZ %*%
+      mu.q.BZ[, subj] = sigma.q.BZ[[subj]] %*%
         (as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
           t.designmat.Z %*%
             (as.vector(Y[which(SUBJ == subj), ]) - mean.cur))
@@ -189,7 +189,10 @@ vb_mult_fpca = function(
 
     sigma.q.Bpsi = solve(
       as.numeric((A + IJ * D / 2) / (b.q.sigma.me)) *
-        kronecker(t(mu.q.C) %*% mu.q.C + diag(IJ, Kp, Kp), t(Theta) %*% Theta) +
+        kronecker(
+          t(mu.q.C) %*% mu.q.C + Reduce(`+`, sigma.q.C),
+          t(Theta) %*% Theta
+        ) +
         kronecker(diag((A + Kt / 2) / b.q.lambda.Bpsi, Kp, Kp), P.mat)
     )
     mu.q.Bpsi = matrix(
@@ -208,21 +211,15 @@ vb_mult_fpca = function(
 
     for (subj in 1:IJ) {
       sigma.q.C[[subj]] = solve(
-        ((A + IJ * D / 2) / (b.q.sigma.me)) *
-          ppT +
-          diag(sapply(
-            1:Kp,
-            function(u)
-              sum(diag(
-                sigma.q.Bpsi[
-                  (Kt * (u - 1) + 1):(Kt * u),
-                  (Kt * (u - 1) + 1):(Kt * u)
-                ] %*%
-                  t(Theta) %*%
-                  Theta
+        diag(1, Kp, Kp) +
+          ((A + IJ * D / 2) / (b.q.sigma.me)) *
+            (ppT +
+              f_trace(
+                Theta_i = t(Theta),
+                Sig_q_Bpsi = sigma.q.Bpsi,
+                Kp = Kp,
+                Kt = Kt
               ))
-          ), Kp, Kp) + ##### note -- double check this
-          diag(1, Kp, Kp)
       )
 
       mu.q.C[subj, ] = ((A + IJ * D / 2) / (b.q.sigma.me)) *
@@ -239,7 +236,21 @@ vb_mult_fpca = function(
 
     ## measurement error variance
     b.q.sigma.me = as.numeric(
-      B + .5 * crossprod(as.vector(Y - (fixef.cur + ranef.cur + pcaef.cur)))
+      B +
+        .5 *
+          (crossprod(as.vector(Y - (fixef.cur + ranef.cur + pcaef.cur))) +
+            sum(diag(sig.X %*% sigma.q.BW)) +
+            sum(sapply(1:I, function(u) {
+              Ji[u] * sum(diag(t(Theta) %*% Theta %*% sigma.q.BZ[[u]]))
+            })) +
+            f_sum4(
+              mu.q.c = mu.q.C,
+              sig.q.c = sigma.q.C,
+              mu.q.bpsi = mu.q.Bpsi,
+              sig.q.bpsi = sigma.q.Bpsi,
+              theta = Theta,
+              obspts.mat = !is.na(Y)
+            ))
     )
 
     ## lambda for fixed effects
@@ -266,7 +277,7 @@ vb_mult_fpca = function(
           (t(vec.BZ) %*%
             kronecker(diag(1, length(Ji)), P.mat) %*%
             vec.BZ +
-            I * sum(diag(P.mat %*% sigma.q.BZ)))
+            sum(sapply(sigma.q.BZ, function(u) sum(diag(P.mat %*% u)))))
     )
 
     ## lambda for FPCA basis functions
