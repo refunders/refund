@@ -284,16 +284,34 @@ test_that("fpc() can be combined with other terms for the same covariate", {
   )
 })
 
-test_that("predict() refuses terms with conflicting data for one covariate", {
+test_that("pfr() refuses terms with conflicting data for one covariate", {
   set.seed(2109)
   sim <- sim_pfr_data()
-  fit <- pfr(
-    y ~ lf(A, k = 5) + af(A, k = c(5, 5)),
-    data = sim$data
+  # lf() stores the weighted curves as L.A, af() the weights: one used to
+  # overwrite the other without a message
+  expect_error(
+    pfr(y ~ lf(A, k = 5) + af(A, k = c(5, 5)), data = sim$data),
+    "different data under the same name 'L.A'"
   )
   expect_error(
-    predict(fit, newdata = list(A = sim$data$A)),
-    "different data under the same name L.A"
+    pfr(y ~ af(A, k = c(5, 5)) + lf(A, k = 5), data = sim$data),
+    "different data under the same name 'L.A'"
+  )
+  # terms for one covariate share its grid: different argvals cannot be mixed
+  expect_error(
+    pfr(
+      y ~ lf(A, k = 5, argvals = 2 * sim$argvals) + fpc(A, k = 10),
+      data = sim$data
+    ),
+    "different data under the same name 'A.tmat'"
+  )
+  # a differently named copy works
+  sim$data$A2 <- sim$data$A
+  fit <- pfr(y ~ lf(A, k = 5) + af(A2, k = c(5, 5)), data = sim$data)
+  expect_equal(
+    as.numeric(predict(fit, newdata = as.list(sim$data[c("A", "A2")]))),
+    as.numeric(fitted(fit)),
+    tolerance = 1e-6
   )
 })
 

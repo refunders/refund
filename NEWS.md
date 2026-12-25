@@ -1,5 +1,13 @@
 # refund (development version)
 
+* `pfr()` now stops with an error if two terms need different data under the
+  same internal name, e.g. `lf(A) + af(A)` or `lf(A, argvals = w) + fpc(A)`.
+  Before, the data of one term silently replaced those of the other and the
+  fit was wrong. `fpc()` terms no longer fail for curves with missing values:
+  such curves are left out of the principal components and of the fit, as
+  documented. Tests now compare models with several `fpc()` terms to models
+  set up by hand (#62).
+
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables
   of the same name (#101; based on a proposal by Mark Colley, #135). Variables
