@@ -68,23 +68,14 @@ vb_cs_fpca = function(
     responsename <- attr(tf, "variables")[2][[1]]
     REs = list(NA, NA)
     REs[[1]] = names(eval(parse(text = attr(tf[where.re], "term.labels")))$data)
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
 
     # set up dataframe if data = NULL
     formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
     newtrmstrings <- attr(tf[-where.re], "term.labels")
 
     formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
     mf <- model.frame(formula2, data = data)
 
-    # creates the Z matrix. get rid of $zt if you want a list with more stuff.
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
   } else {
     mf_fixed <- model.frame(tf, data = data)
   }

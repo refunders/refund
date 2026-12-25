@@ -35,8 +35,8 @@ the FPC decomposition.}
 defaults to a equidistant grid from 0 to 1.}
 
 \item{random.int}{If \code{TRUE}, the mean is estimated by
-\code{\link[gamm4]{gamm4}} with random intercepts. If \code{FALSE} (the
-default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
+\code{\link[gamm4]{gamm4}} with random intercepts, which
+needs package \code{gamm4}. If \code{FALSE} (the default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
 data as independent.}
 
 \item{nbasis}{number of spline basis functions used for estimation of the

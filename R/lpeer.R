@@ -218,7 +218,6 @@
 ##'
 ##' @export
 ##' @importFrom nlme pdIdent pdBlocked VarCorr
-##' @importFrom magic adiag
 lpeer<- function(Y, subj, t, funcs, argvals=NULL, covariates=NULL, comm.pen=TRUE,  
                  pentype='Ridge', L.user=NULL, f_t=NULL, Q=NULL, phia=10^3,
                  se=FALSE, ...)
@@ -343,7 +342,7 @@ lpeer<- function(Y, subj, t, funcs, argvals=NULL, covariates=NULL, comm.pen=TRUE
     {
       if(ncol(L)!=ncol(W)) stop('For common penalty, number of columns of func and L.user need to be equal.\nThe lpeer() will not proceed further.\n')
       L1<- L
-      for(i in 1:d) L1<- magic::adiag(L1, L)
+      for(i in 1:d) L1<- block_diag(L1, L)
       L<- L1
     }
 
@@ -399,7 +398,7 @@ lpeer<- function(Y, subj, t, funcs, argvals=NULL, covariates=NULL, comm.pen=TRUE
   ni<- tapply(id, id, length)
   for(i in 1:N){
     if (i==1) Z<- matrix(1, nrow=ni[i])
-    if (i>1) Z<- magic::adiag(Z, matrix(1, nrow=ni[i]))
+    if (i>1) Z<- block_diag(Z, matrix(1, nrow=ni[i]))
   }
 
   #Input for random argument of lme function
@@ -511,7 +510,7 @@ lpeer<- function(Y, subj, t, funcs, argvals=NULL, covariates=NULL, comm.pen=TRUE
           }
     tsigma<- as.numeric(unique(tVarCorr[(i*r+1):((i+1)*r)]))
     if(i==0) LL.inv<- tsigma^2*solve(t(tL_PEER)%*%tL_PEER)
-    if(i>0) LL.inv<- magic::adiag(LL.inv, tsigma^2*solve(t(tL_PEER)%*%tL_PEER))
+    if(i>0) LL.inv<- block_diag(LL.inv, tsigma^2*solve(t(tL_PEER)%*%tL_PEER))
 
     rm(tsigma); rm(tL_PEER)
   }

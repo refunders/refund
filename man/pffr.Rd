@@ -42,7 +42,8 @@ that are not observed on a regular grid. See Details.}
 Defaults to \code{\link[mgcv]{gam}} if the matrix of functional responses
 has less than \code{2e5} data points and to \code{\link[mgcv]{bam}} if not.
 \code{'\link[mgcv]{gamm}'}, \code{'\link[gamm4]{gamm4}'} and
-\code{'\link[mgcv]{jagam}'} are valid options as well. See Details for
+\code{'\link[mgcv]{jagam}'} are valid options as well
+(the second needs package \code{gamm4}). See Details for
 \code{'\link[gamm4]{gamm4}'} and \code{'\link[mgcv]{jagam}'}.}
 
 \item{method}{Defaults to \code{"REML"}-estimation, including of unknown

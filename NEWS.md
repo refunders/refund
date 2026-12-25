@@ -37,6 +37,16 @@
     * `?pffr` now says that ordered factors get polynomial contrasts by default,
       that collinear covariates are dropped with a warning, and that `~ 0 + g` and
       `~ g` use different spline bases for the level curves.
+* Fewer packages are needed to install refund (#14). `gamm4`, `ggplot2`,
+  `grpreg`, `lattice`, `lme4`, `pbs` and `RLRsim` moved from Imports to Suggests
+  and `magic` is no longer used. The following now stop with an informative
+  message if the package they need is not installed: `pffr(algorithm = "gamm4")`,
+  `pfr()` and `fgam()` with `fitter = "gamm4"`, `fpca.sc(random.int = TRUE)`
+  (all `gamm4`), `fpca.lfda(LongiModel.method = "lme")` (`lme4`), `fosr.vs()` with
+  a group selection method (`grpreg`), `plot()` for `fosr.vs()` fits (`ggplot2`),
+  `gls_cs()` and `ols_cs()` with `basis = "pbs"` (`pbs`), `rlrt.pfr()`
+  (`RLRsim`), and `vis.fgam()` and `vis.pfr()` with `plot.type = "contour"`
+  (`lattice`). Results do not change.
 
 * `predict()` for `pffr()` fits with `family = gaulss()` returns the predictions
   of both linear predictors (#55), as a list with entries `mean` and `scale` for

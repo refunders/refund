@@ -65,19 +65,11 @@ vb_cs_wish = function(
     REs[[1]] = names(
       eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
     )
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
     ###
     formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
     newtrmstrings <- attr(tf[-where.re], "term.labels")
     formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
     mf <- model.frame(formula2, data = data)
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
   } else {
     mf_fixed <- model.frame(tf, data = data)
   }

@@ -14,7 +14,7 @@
 #' environment(formula), typically the environment from which the function is
 #' called.
 #' @param basis basis type; options are "bs" for b-splines and "pbs" for periodic
-#' b-splines
+#' b-splines (needs package \code{pbs})
 #' @param verbose logical defaulting to \code{TRUE} -- should updates on progress be printed?
 #' @param sigma optional covariance matrix used in GLS; if \code{NULL}, OLS will be
 #' used to estimated fixed effects, and the covariance matrix will be estimated from
@@ -35,7 +35,6 @@
 #'   object (\code{model.gls}), and estimated residual covariance
 #'   (\code{sigma}).
 #' @importFrom splines bs
-#' @importFrom pbs pbs
 #' @export
 #'
 gls_cs = function(
@@ -48,6 +47,7 @@ gls_cs = function(
   CI.type = "pointwise"
 ) {
   call <- match.call()
+  if (basis == "pbs") check_suggested("pbs", "basis = \"pbs\"")
   tf <- terms.formula(formula, specials = "re")
   trmstrings <- attr(tf, "term.labels")
   specials <- attr(tf, "specials")
@@ -61,19 +61,11 @@ gls_cs = function(
     REs[[1]] = names(
       eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
     )
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
     ###
     formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
     newtrmstrings <- attr(tf[-where.re], "term.labels")
     formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
     mf <- model.frame(formula2, data = data)
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
   } else {
     mf_fixed <- model.frame(tf, data = data)
   }
@@ -94,7 +86,7 @@ gls_cs = function(
   if (basis == "bs") {
     Theta = bs(1:D, df = Kt, intercept = TRUE, degree = 3)
   } else if (basis == "pbs") {
-    Theta = pbs(1:D, df = Kt, intercept = TRUE, degree = 3)
+    Theta = pbs::pbs(1:D, df = Kt, intercept = TRUE, degree = 3)
   }
 
   X.des = X

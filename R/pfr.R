@@ -20,7 +20,8 @@
 #' @param fitter the name of the function used to estimate the model. Defaults
 #'   to \code{\link[mgcv]{gam}} for up to 1e5 observations and to
 #'   \code{\link[mgcv]{bam}} for more. "gamm" (see \code{{gamm}})
-#'   and "gamm4" (see \code{{gamm4}}) are valid options as well.
+#'   and "gamm4" (see \code{{gamm4}}, needs package \code{gamm4}) are valid
+#'   options as well.
 #' @param method The smoothing parameter estimation method. Default is
 #'   \code{"REML"}. For options, see \code{{gam}}.
 #' @param ... additional arguments that are valid for \code{{gam}} or
@@ -98,8 +99,6 @@
 #' @seealso \code{{af}}, \code{{lf}}, \code{{lf.vd}},
 #'   \code{{fpc}}, \code{{peer}}, \code{{re}}.
 #' @importFrom mgcv gam gam.fit3 bam s te t2
-#' @importFrom gamm4 gamm4
-#' @importFrom lme4 lmer
 #' @importFrom stats terms.formula
 #' @importFrom methods is
 #' @export
@@ -178,13 +177,17 @@ pfr <- function(formula = NULL, fitter = NA, method = "REML", ...) {
     return(fit)
   }
 
+  if (identical(as.character(fitter), "gamm4")) {
+    check_suggested("gamm4", "fitter = \"gamm4\"")
+    gamm4 <- gamm4::gamm4 # looked up by name below
+  }
   dots <- eval_fitter_args(
     as.list(match.call(expand.dots = FALSE)$...),
     parent.frame()
   )
   if (length(dots)) {
     validDots <- if (!is.na(fitter) && fitter == "gamm4") {
-      c(names(formals(gamm4)), names(formals(lmer)))
+      c(names(formals(gamm4)), names(formals(lme4::lmer)))
     } else {
       c(names(formals(gam)), names(formals(gam.fit3)))
     }

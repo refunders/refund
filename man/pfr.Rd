@@ -16,7 +16,8 @@ or \code{{re}()}; also \code{mgcv}'s \code{{s}()},
 \item{fitter}{the name of the function used to estimate the model. Defaults
 to \code{\link[mgcv]{gam}} for up to 1e5 observations and to
 \code{\link[mgcv]{bam}} for more. "gamm" (see \code{{gamm}})
-and "gamm4" (see \code{{gamm4}}) are valid options as well.}
+and "gamm4" (see \code{{gamm4}}, needs package \code{gamm4}) are valid
+options as well.}
 
 \item{method}{The smoothing parameter estimation method. Default is
 \code{"REML"}. For options, see \code{{gam}}.}

@@ -13,7 +13,7 @@ fgam(formula, fitter = NA, tensortype = c("te", "t2"), ...)
 \item{fitter}{the name of the function used to estimate the model. Defaults to \code{[mgcv]{gam}}
 if the matrix of functional responses has less than 2e5 data points and to
 \code{[mgcv]{bam}} if not. "gamm" (see \code{[mgcv]{gamm}}) and "gamm4"
-(see \code{[gamm4]{gamm4}}) are valid options as well.}
+(see \code{[gamm4]{gamm4}}, needs package \code{gamm4}) are valid options as well.}
 
 \item{tensortype}{defaults to \code{[mgcv]{te}}, other valid option is \code{[mgcv]{t2}}}
 

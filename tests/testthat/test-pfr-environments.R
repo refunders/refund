@@ -208,7 +208,10 @@ test_that("gamm() and gamm4() find grouping variables in `data`", {
   assign("id", rev(dat$id)[c(5:80, 1:4)], envir = globalenv())
   formula <- y ~ s(z, k = 5) + g
   by_gamm <- mgcv::gamm(formula, random = list(id = ~1), data = dat)
-  by_gamm4 <- gamm4::gamm4(formula, random = ~ (1 | id), data = dat)
+  has_gamm4 <- requireNamespace("gamm4", quietly = TRUE)
+  if (has_gamm4) {
+    by_gamm4 <- gamm4::gamm4(formula, random = ~ (1 | id), data = dat)
+  }
   for (fit_fun in fit_functions()) {
     # pfr() and fgam() don't know the arguments of gamm()
     fit <- suppressWarnings(fit_fun(
@@ -219,6 +222,7 @@ test_that("gamm() and gamm4() find grouping variables in `data`", {
       method = "ML"
     ))
     expect_same_fit(fit$gam, by_gamm$gam, "gamm")
+    if (!has_gamm4) next
     # pfr() always passes `method`, which gamm4() ignores with a warning
     fit <- suppressWarnings(
       fit_fun(formula, "gamm4", data = dat, random = ~ (1 | id))

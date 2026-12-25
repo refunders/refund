@@ -57,7 +57,6 @@
 #' @seealso \code{{vis.gam}}, \code{{plot.gam}}, \code{{fgam}}, \code{{persp}},
 #' \code{{levelplot}}
 #' @importFrom mgcv vis.gam predict.gam
-#' @importFrom lattice levelplot
 #' @importFrom graphics persp
 #' @export
 #' @examples
@@ -85,7 +84,9 @@
 #'
 #' ## perspective and contour plot of the fitted surface
 #' vis.fgam(fit)
-#' vis.fgam(fit, plot.type = 'contour')
+#' if (requireNamespace("lattice", quietly = TRUE)) {
+#'   vis.fgam(fit, plot.type = 'contour')
+#' }
 #'
 #' ## similar to Figure 5 from McLean et al.
 #' ## Bands seem too conservative in some cases
@@ -170,6 +171,7 @@ vis.fgam=function(object, af.term, xval = NULL, tval = NULL, deriv2 = FALSE, the
       invisible(list(x=xvals,t=tvals,fit=z))
 
     }else if(plot.type=='contour'){
+      check_suggested("lattice", "plot.type = \"contour\"")
       # not making use of vis.gam because want colour key/legend
       newX <- newdata[[1]]
       newot <- newdata[[2]]

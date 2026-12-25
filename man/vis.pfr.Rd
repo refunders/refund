@@ -79,7 +79,9 @@ fit <- pfr(pasat ~ af(cca, basistype="te", k=c(8,8), m=list(c(2,3),c(2,3)), bs="
            method="GCV.Cp", gamma=1.2, data=DTI)
 
 ## contour plot of the fitted surface
-vis.pfr(fit, plot.type='contour')
+if (requireNamespace("lattice", quietly = TRUE)) {
+  vis.pfr(fit, plot.type='contour')
+}
 
 ## similar to Figure 5 from McLean et al.
 ## Bands seem too conservative in some cases

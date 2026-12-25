@@ -7,7 +7,7 @@
 #' @param data a data frame that contains the variables in the model.
 #' @param nbasis number of cubic B-spline basis functions used for each coefficient function. Must be at least 4;
 #' smaller values are set to 4 with a warning.
-#' @param method group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation. Defaults to "\code{ls}".
+#' @param method group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation. Defaults to "\code{ls}". The group selection methods need package \code{grpreg}.
 #' @param epsilon the convergence criterion.
 #' @param max.iter_num maximum number of iterations.
 #'
@@ -24,7 +24,6 @@
 #'
 #' @author Yakuan Chen \email{yc2641@@cumc.columbia.edu}
 #' @seealso \code{{grpreg}}
-#' @importFrom grpreg grpreg cv.grpreg
 #' @importFrom splines bs
 #' @importFrom stats terms.formula
 #' @export
@@ -71,6 +70,7 @@
 fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP", "grSCAD"), epsilon=1e-5, max.iter_num = 100){
 	cl = match.call()
 	method = match.arg(method)
+	if (method != "ls") check_suggested("grpreg", paste0("method = \"", method, "\""))
 	if (!is.numeric(nbasis) || length(nbasis) != 1 || is.na(nbasis))
 		stop("'nbasis' must be a single number.")
 	mf = match.call(expand.dots = FALSE)
@@ -125,7 +125,7 @@ fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP",
 	    ls <- lm(Y.vecnew~Z_new)
 	    f <- as.vector(coef(ls))[-1]
 	  } else {
-	    cvlam <- cv.grpreg(Z_new, Y.vecnew, group=switch(colnames(W.des)[1], "(Intercept)" = c(rep(1:K,each=nbasis))-1, c(rep(1:K,each=nbasis))), penalty = method, max.iter=5000)
+	    cvlam <- grpreg::cv.grpreg(Z_new, Y.vecnew, group=switch(colnames(W.des)[1], "(Intercept)" = c(rep(1:K,each=nbasis))-1, c(rep(1:K,each=nbasis))), penalty = method, max.iter=5000)
 	    f <- as.vector(coef(cvlam))[-1]
 	  }
 	  a <- matrix(Y.vec-Z%*%f,nrow=N,ncol=D,byrow=T)
