@@ -43,8 +43,11 @@ the functional predictors. Allowed only for 1D functional predictors.}
 \item{ncomp}{number of principal components. If \code{NULL}, this is chosen
 by \code{pve}.}
 
-\item{pve}{proportion of variance explained: used to choose the number of
-principal components.}
+\item{pve}{used to choose the number of principal components if \code{ncomp}
+is \code{NULL}: the smallest number for which the singular values add up to
+more than this proportion of their sum. This is not the usual proportion of
+variance explained, which refers to squared singular values, and usually gives
+more components.}
 
 \item{nbasis}{number(s) of B-spline basis functions: either a scalar, or a
 vector of values to be compared.  For 2D predictors, tensor product
@@ -154,6 +157,29 @@ fitting the model (when there are no scalar predictors other than the
 intercept, this just means the columns of the functional predictor matrix
 are de-meaned); see section 3.2 of Reiss (2006) for details.
 }
+\section{Model}{
+
+For 1D predictors \eqn{x_i(t)} observed at \eqn{t_1, \dots, t_d}, the model is
+\deqn{g\{E(y_i)\} = \alpha + z_i^\top \delta + \sum_{j=1}^d x_i(t_j) f(t_j),
+\qquad f(t) = b(t)^\top V \gamma,}{g(E(y_i)) = alpha + z_i' delta + sum_j
+x_i(t_j) f(t_j), f(t) = b(t)' V gamma,}
+with scalar covariates \eqn{z_i} (\code{covt}), B-spline basis functions
+\eqn{b(t)}, and the leading \code{ncomp} right singular vectors \eqn{V} of the
+matrix of decorrelated predictors multiplied by the basis matrix. The
+coefficients \eqn{\gamma}{gamma} are penalized by \eqn{\lambda \gamma^\top
+V^\top P V \gamma}{lambda gamma' V' P V gamma} with \eqn{P} given by
+\code{penmat}; by default this is \eqn{\lambda \int f''(t)^2\,dt}{lambda int
+f''(t)^2 dt}. \eqn{\alpha}{alpha} and \eqn{\delta}{delta} are not penalized.
+
+The functional term is a plain sum without quadrature weights. The returned
+\code{fhat} therefore depends on the number of grid points: on an equidistant
+grid with spacing \eqn{h}, \code{fhat / h} is comparable to the coefficient
+function \eqn{\beta(t)}{beta(t)} in \eqn{\int x_i(t)\beta(t)\,dt}{int x_i(t)
+beta(t) dt} that is estimated by \code{\link{pfr}}. \code{fhat} and
+\code{undecor.coef} are on the scale of the linear predictor,
+\code{fitted.values} on the scale of the response.
+}
+
 \examples{
 
 require(fda)

@@ -14,8 +14,8 @@ or \code{{re}()}; also \code{mgcv}'s \code{{s}()},
 \code{{te}()}, or \code{{t2}()}.}
 
 \item{fitter}{the name of the function used to estimate the model. Defaults
-to \code{{gam}} if the matrix of functional responses has less than 2e5
-data points and to \code{{bam}} if not. "gamm" (see \code{{gamm}})
+to \code{\link[mgcv]{gam}} for up to 1e5 observations and to
+\code{\link[mgcv]{bam}} for more. "gamm" (see \code{{gamm}})
 and "gamm4" (see \code{{gamm4}}) are valid options as well.}
 
 \item{method}{The smoothing parameter estimation method. Default is
@@ -45,6 +45,39 @@ Variable-Domain Functional Regression (Gellar et al., 2014).
 This function is a wrapper for mgcv's \code{{gam}} and its siblings
 to fit models with a scalar (but not necessarily continuous) response.
 }
+\section{Model}{
+
+For a scalar response \eqn{y_i} with link function \eqn{g}, the model is
+\deqn{g\{E(y_i)\} = \alpha + \sum_k f_k(z_{ik}) + \sum_l \int X_{il}(t)
+\beta_l(t)\,dt + \dots}{g(E(y_i)) = alpha + sum_k f_k(z_ik) + sum_l int
+X_il(t) beta_l(t) dt + ...}
+with linear or smooth effects \eqn{f_k} of scalar covariates and
+functional terms:
+\itemize{
+\item \code{lf(X)}, \code{fpc(X)}, \code{peer(X)}: \eqn{\int X_i(t)
+\beta(t)\,dt}{int X_i(t) beta(t) dt}, with different bases and penalties for
+\eqn{\beta}{beta},
+\item \code{af(X)}: \eqn{\int F\{X_i(t), t\}\,dt}{int F(X_i(t), t) dt},
+\item \code{lf.vd(X)}: \eqn{T_i^{-1} \int_0^{T_i} X_i(t) \beta(t, T_i)
+\,dt}{(1/T_i) int_0^T_i X_i(t) beta(t, T_i) dt},
+\item \code{re(g)}: random intercepts for the levels of \code{g}.
+}
+Integrals are replaced by weighted sums over the grid points (see argument
+\code{integration} of the terms). The unknown functions are represented by
+basis expansions with coefficients \eqn{\theta}{theta} that minimize
+\deqn{D(\theta)/\phi + \sum_m \lambda_m \theta^\top S_m \theta,}{D(theta) /
+phi + sum_m lambda_m theta' S_m theta,}
+where \eqn{D} is the deviance (the residual sum of squares for Gaussian
+responses), \eqn{\phi}{phi} the scale parameter, and the penalties
+\eqn{\theta^\top S_m \theta}{theta' S_m theta} measure the roughness of the
+functions. The smoothing parameters \eqn{\lambda_m}{lambda_m} are estimated
+by \code{method}. Estimated coefficient functions, see
+\code{\link{coef.pfr}}, and by default also predictions, see
+\code{\link{predict.pfr}}, are on the scale of the linear predictor;
+\code{fitted()} returns values on the scale of the response. See
+\code{vignette("scalar-on-function", package = "refund")}.
+}
+
 \section{Warning}{
 
   Binomial responses should be specified as a numeric vector rather than as a

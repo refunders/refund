@@ -1,5 +1,16 @@
 # refund (development version)
 
+* The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
+  `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
+  is penalized, and on which scale estimates are returned (#13). Statements
+  that did not match the code were corrected: `pve` in `fpcr()` and
+  `fpc(method = "svd")` refers to the sum of the singular values, not to
+  variances; the penalty of `peer(pentype = "DECOMP")` is the square of the
+  documented operator; curves with missing values are dropped by `lf()`,
+  `af()` and `peer()` terms; `fpca.sc()` does not use B-splines; `pfr()`
+  switches to `bam()` for more than 1e5 observations; the CL2 covariance of
+  `pffr()` contains the factor `G / (G - 1)`. No code changes.
+
 * Three new vignettes (#18) state the models behind the main functions in
   formulas and check them against the output: "Functional principal components
   and covariance estimation" (`fpca`), "Scalar-on-function regression with

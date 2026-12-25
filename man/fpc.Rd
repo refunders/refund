@@ -18,7 +18,7 @@ fpc(
 }
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-where \code{N} is the number of columns and \code{J} is the number of
+where \code{N} is the number of rows and \code{J} is the number of
 evaluation points. Curves with missing values (\code{NA}) are not used:
 they are left out of the principal components decomposition and of the
 model fit. Alternatively, can be an object of class
@@ -37,8 +37,12 @@ constrained (functional) principal components approaches}
 
 \item{ncomp}{number of principal components. if \code{NULL}, chosen by \code{pve}}
 
-\item{pve}{proportion of variance explained; used to choose the number of
-principal components}
+\item{pve}{used to choose the number of principal components if \code{ncomp} is
+\code{NULL}: proportion of variance explained for \code{method = "fpca.sc"}
+and \code{"fpca.face"}. For \code{method = "svd"} it is the proportion of the
+sum of the singular values of \eqn{XB} (not of their squares, and without
+centering), which usually gives more components. It is not used for
+\code{method = "fpca.ssvd"}.}
 
 \item{penalize}{if \code{TRUE}, a roughness penalty is applied to the
 functional estimate. Defaults to \code{TRUE} if \code{method=="svd"}
@@ -95,6 +99,23 @@ FLM.
 FPCR-R is also implemented in \code{{fpcr}}; here we implement the
   method for inclusion in a \code{pfr} formula.
 }
+\section{Model}{
+
+The term contributes \eqn{\int X_i(t)\beta(t)\,dt \approx \sum_j l_j X_i(t_j)
+\beta(t_j)}{int X_i(t) beta(t) dt ~ sum_j l_j X_i(t_j) beta(t_j)} to the
+linear predictor, as in \code{\link{lf}}, with the coefficient function
+restricted to
+\deqn{\beta(t) = \sum_{k=1}^m \gamma_k\, b(t)^\top v_k,}{beta(t) = sum_k
+gamma_k b(t)' v_k,}
+where \eqn{b(t)} is the vector of basis functions and \eqn{v_1, \dots, v_m}
+are the leading principal components of the matrix \eqn{XB} with \eqn{B =
+(b(t_1), \dots, b(t_J))^\top}{B = (b(t_1), ..., b(t_J))'}. If \code{penalize
+= TRUE}, the penalty is \eqn{\lambda \gamma^\top V^\top S V \gamma}{lambda
+gamma' V' S V gamma}, with \eqn{V = (v_1, \dots, v_m)} and the penalty matrix
+\eqn{S} of the basis; otherwise \eqn{\gamma}{gamma} is unpenalized.
+\code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)}.
+}
+
 \section{NOTE}{
 
 Unlike \code{{fpcr}}, \code{fpc} within a \code{pfr} formula does

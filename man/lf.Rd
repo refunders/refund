@@ -17,9 +17,10 @@ lf(
 }
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-where \code{N} is the number of columns and \code{J} is the number of
-evaluation points. May include missing/sparse functions, which are
-indicated by \code{NA} values. Alternatively, can be an object of class
+where \code{N} is the number of rows and \code{J} is the number of
+evaluation points. Curves with missing values (\code{NA}) are dropped from
+the fit unless they are completed first, e.g. by \code{presmooth =
+"fpca.sc"}. Alternatively, can be an object of class
 \code{"fd"}; see \code{[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
@@ -77,6 +78,23 @@ function and \eqn{X_i(t)} is a functional predictor on the closed interval
 default is thin-plate regression splines, as this is the default option
 for \code{[mgcv]{s}}.
 }
+\section{Model}{
+
+The term contributes
+\deqn{\int_T X_i(t)\beta(t)\,dt \approx \sum_{j=1}^J l_{ij} X_i(t_{ij})
+\beta(t_{ij})}{int_T X_i(t) beta(t) dt ~ sum_j l_ij X_i(t_ij) beta(t_ij)}
+to the linear predictor, with quadrature weights \eqn{l_{ij}}{l_ij} given by
+\code{integration} or \code{L}. It is set up as the linear functional term
+\code{s(T, by = LX)} of \pkg{mgcv}, where the matrices \code{T} and \code{LX}
+contain \eqn{t_{ij}}{t_ij} and \eqn{l_{ij} X_i(t_{ij})}{l_ij X_i(t_ij)}. With
+the default basis, the penalty is \eqn{\lambda \int \beta''(t)^2\,dt}{lambda
+int beta''(t)^2 dt}, so that strong penalization leads to a linear
+\eqn{\beta(t)}{beta(t)}, not to \eqn{\beta(t) = 0}{beta(t) = 0}. There is no
+sum-to-zero constraint on \eqn{\beta}{beta}. \code{\link{coef.pfr}} returns
+\eqn{\hat\beta(t)}{the estimated beta(t)} itself (without the weights), i.e.
+the change of the linear predictor per unit of \eqn{X} and unit of \eqn{t}.
+}
+
 \examples{
 data(DTI)
 DTI1 <- DTI[DTI$visit==1 & complete.cases(DTI),]

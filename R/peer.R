@@ -5,9 +5,9 @@
 #' structured penalties (Randolph et al., 2012).
 #'
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-#'   where \code{N} is the number of columns and \code{J} is the number of
-#'   evaluation points. May include missing/sparse functions, which are
-#'   indicated by \code{NA} values. Alternatively, can be an object of class
+#'   where \code{N} is the number of rows and \code{J} is the number of
+#'   evaluation points. Curves with missing values (\code{NA}) are dropped from
+#'   the fit. Alternatively, can be an object of class
 #'   \code{"fd"}; see \code{[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
@@ -40,9 +40,9 @@
 #'   \item \code{pentype=="RIDGE"} for a ridge penalty, the default
 #'   \item \code{pentype=="D"} for a difference penalty. The order of the
 #'     difference penalty may be specified by supplying an \code{m} argument
-#'     (default is 2).
-#'   \item \code{pentype=="DECOMP"} for a decomposition-based penalty,
-#'     \eqn{bP_Q + a(I-P_Q)}, where \eqn{P_Q = Q^t(QQ^t)^{-1}Q}. The \eqn{Q}
+#'     (default is 2). See the section on the model for the boundary.
+#'   \item \code{pentype=="DECOMP"} for a decomposition-based penalty with
+#'     \eqn{L = P_Q + a(I-P_Q)}, where \eqn{P_Q = Q^t(QQ^t)^{-1}Q}. The \eqn{Q}
 #'     matrix must be specified by \code{Q}, and the scalar \eqn{a} by
 #'     \code{phia}. The number of columns of \code{Q} must be equal to the
 #'     length of the data. Each row represents a basis function where the
@@ -55,6 +55,27 @@
 #' \code{{peer_old}}.
 #'
 #'
+#' @section Model:
+#' The term contributes \eqn{\int X_i(t)\beta(t)\,dt \approx \sum_j l_j X_i(t_j)
+#' \beta(t_j)}{int X_i(t) beta(t) dt ~ sum_j l_j X_i(t_j) beta(t_j)} to the
+#' linear predictor, as in \code{\link{lf}}. By default there is one coefficient
+#' for each grid point, \eqn{\beta = (\beta(t_1), \dots, \beta(t_J))^\top}{beta =
+#' (beta(t_1), ..., beta(t_J))'}, with penalty
+#' \deqn{\lambda \|L\beta\|^2 = \lambda \beta^\top L^\top L \beta.}{lambda ||L
+#' beta||^2 = lambda beta' L'L beta.}
+#' \eqn{L} is the identity matrix for \code{"RIDGE"}, \eqn{P_Q + a(I - P_Q)} for
+#' \code{"DECOMP"} (the component of \eqn{\beta}{beta} outside of the row space
+#' of \eqn{Q} is penalized \eqn{a^2} times as much), and the argument \code{L}
+#' for \code{"USER"}. For \code{"D"}, \eqn{L} contains the \eqn{m}th order
+#' differences of \eqn{(\beta(t_1), \dots, \beta(t_J), 0, \dots, 0)}{(beta(t_1),
+#' ..., beta(t_J), 0, ..., 0)}, with \eqn{m} zeros added at the end. This
+#' \eqn{L} has full rank: unlike for P-splines, strong penalization shrinks
+#' \eqn{\beta}{beta} to zero, not to a polynomial, and \eqn{\beta(t)}{beta(t)}
+#' is pulled towards zero at the right end of the domain. If \code{k} is smaller
+#' than \eqn{J}, \eqn{\beta}{beta} is restricted to the span of the first
+#' \code{k} right singular vectors of \eqn{XL^{-1}}{X L^-1}.
+#' \code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)},
+#' interpolated linearly between grid points.
 #' @author Jonathan Gellar \email{JGellar@@mathematica-mpr.com} and
 #'         Madan Gopal Kundu \email{mgkundu@@iupui.edu}
 #'

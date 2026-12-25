@@ -7,10 +7,33 @@
 #' for a list of bivariate basis and penalty options; the default is a tensor
 #' product basis with marginal cubic regression splines for estimating \eqn{F(x,t)}.
 #'
+#' @section Model:
+#' The term contributes
+#' \deqn{\int_T F\{X_i(t), t\}\,dt \approx \sum_{j=1}^J l_{ij} F\{X_i(t_{ij}),
+#' t_{ij}\}}{int_T F(X_i(t), t) dt ~ sum_j l_ij F(X_i(t_ij), t_ij)}
+#' to the linear predictor, with quadrature weights \eqn{l_{ij}}{l_ij} given by
+#' \code{integration} or \code{L}. The functional linear model
+#' (\code{\link{lf}}) is the special case \eqn{F(x, t) = x\beta(t)}{F(x, t) = x
+#' beta(t)}. For the default tensor product basis there is one roughness penalty
+#' in the direction of \eqn{t} (first margin, i.e. the first entries of
+#' \code{k}, \code{bs} and \code{m}) and one in the direction of \eqn{x} (second
+#' margin).
+#'
+#' Adding a function \eqn{g(t)} with \eqn{\int g(t)\,dt = 0}{int g(t) dt = 0} to
+#' \eqn{F} does not change the model, and adding a constant only changes the
+#' intercept. If the weights are the same for all curves, the constant is fixed
+#' by the constraint \eqn{\sum_{i,j} \hat F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij
+#' F(X_i(t_ij), t_ij) = 0}, but \eqn{g} is determined only by the penalty in the
+#' direction of \eqn{t}. The default second order penalties leave linear
+#' functions \eqn{g} undetermined. This does not affect fitted values, but gives
+#' a rank deficient fit and extremely large standard errors for \eqn{F}. If
+#' \eqn{F} is to be interpreted, use a first order penalty for \eqn{t}, e.g.
+#' \code{af(X, bs = "ps", m = list(c(2, 1), c(2, 2)))}.
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-#'   where \code{N} is the number of columns and \code{J} is the number of
-#'   evaluation points. May include missing/sparse functions, which are
-#'   indicated by \code{NA} values. Alternatively, can be an object of class
+#'   where \code{N} is the number of rows and \code{J} is the number of
+#'   evaluation points. Curves with missing values (\code{NA}) are dropped from
+#'   the fit unless they are completed first, e.g. by \code{presmooth =
+#'   "fpca.sc"}. Alternatively, can be an object of class
 #'   \code{"fd"}; see \code{[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as

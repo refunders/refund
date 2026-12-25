@@ -3,6 +3,29 @@
 ##' Fit linear regression with functional responses and scalar predictors, with
 ##' efficient selection of optimal smoothing parameters.
 ##'
+##' The model is
+##' \deqn{Y_i(t) = \sum_{j=1}^q x_{ij}\beta_j(t) + E_i(t),}{Y_i(t) = sum_j x_ij
+##' beta_j(t) + E_i(t),}
+##' where \eqn{x_{ij}}{x_ij} are the entries of the model matrix \code{X}. The
+##' coefficient functions \eqn{\beta_j(t)}{beta_j(t)} are represented in a B-spline
+##' basis (or the basis of \code{fdobj}). For responses on a grid \eqn{t_1, \dots,
+##' t_d}, \code{method = "OLS"} minimizes
+##' \deqn{\sum_{i=1}^n \sum_{l=1}^d \{Y_i(t_l) - \sum_j x_{ij}\beta_j(t_l)\}^2 +
+##' \lambda \sum_j \int \beta_j^{(m)}(t)^2\,dt}{sum_i sum_l (Y_i(t_l) - sum_j
+##' x_ij beta_j(t_l))^2 + lambda sum_j int (D^m beta_j(t))^2 dt}
+##' with \eqn{m} given by \code{pen.order}. \code{method = "GLS"} replaces the sum
+##' of squares by \eqn{\sum_i e_i^\top \hat\Sigma^{-1} e_i}{sum_i e_i' Sigma^-1
+##' e_i}, where \eqn{e_i} is the vector of differences for curve \eqn{i} and
+##' \eqn{\hat\Sigma}{Sigma} an estimate of the residual covariance matrix, and by
+##' default uses a separate \eqn{\lambda_j}{lambda_j} for each coefficient
+##' function. \code{method = "mix"} instead adds random effects \eqn{\sum_k u_{ik}
+##' \sqrt{\nu_k}\phi_k(t)}{sum_k u_ik sqrt(nu_k) phi_k(t)} to the model, based on
+##' the leading eigenvalues \eqn{\nu_k}{nu_k} and eigenfunctions
+##' \eqn{\phi_k(t)}{phi_k(t)} of the covariance of the residuals of an initial
+##' penalized OLS fit. The estimated \eqn{\beta_j(t)}{beta_j(t)} are returned in \code{est.func}, on
+##' the scale of the response per unit of \eqn{x_{ij}}{x_ij}. For \code{method =
+##' "OLS"}, the standard errors in \code{se.func} use the empirical covariance
+##' matrix of the residual curves, i.e. they allow for dependence within curves.
 ##' The GLS method requires estimating the residual covariance matrix, which
 ##' has dimension \eqn{d\times d} when the responses are given by \code{Y}, or
 ##' \eqn{nbasis\times nbasis} when they are given by \code{fdobj}. When

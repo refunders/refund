@@ -130,7 +130,7 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   covariates that are constant over \eqn{t} (e.g. \eqn{f(z_{3i})}, specified
   as \code{~c(s(z3))}, or \eqn{\beta_3 z_{3i}}, specified as \code{~c(z3)}),
   \item function-on-function regression terms (e.g. \eqn{\int
-  X_i(s)\beta(s,t)ds}, specified as \code{~ff(X, yindex=t, xindex=s)}, see
+  X_i(s)\beta(s,t)ds}, specified as \code{~ff(X, xind=s)}, see
   \code{\link{ff}}). Terms given by \code{\link{sff}} and \code{\link{ffpc}}
   provide nonlinear and FPC-based effects of functional covariates,
   respectively. \item concurrent effects of functional covariates \code{X}
@@ -264,6 +264,27 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   variance function over $t$ for responses $Y(t)$.
 }
 
+\section{Estimation}{
+
+All functions are represented by spline bases with coefficients
+\eqn{\theta}{theta} that minimize the penalized criterion
+\deqn{-2\sum_{i,l} \log p\{Y_i(t_l); \theta\} + \sum_m \lambda_m \theta^\top
+S_m \theta,}{-2 sum_il log p(Y_i(t_l); theta) + sum_m lambda_m theta' S_m
+theta,}
+which treats the values \eqn{Y_i(t_l)} of a curve as conditionally
+independent given the covariates and random effects (unless \code{rho} is
+used). The penalties \eqn{\theta^\top S_m \theta}{theta' S_m theta} measure
+the roughness of the functions, with separate smoothing parameters
+\eqn{\lambda_m}{lambda_m} for each term and, for terms like \eqn{f(z, t)} and
+\eqn{\int X_i(s)\beta(s, t)\,ds}{int X_i(s) beta(s,t) ds}, for each
+direction. The default first order difference penalties over \eqn{t} shrink
+effects towards effects that are constant over \eqn{t}. Estimated effects
+(\code{\link{coef.pffr}}) and, by default, predictions
+(\code{\link{predict.pffr}}) are on the scale of the additive predictor,
+\code{fitted()} is on the scale of the response. See
+\code{vignette("function-on-scalar", package = "refund")}.
+}
+
 \section{Inference}{
 
 By default (\code{sandwich = TRUE}) standard errors and intervals use the
@@ -271,7 +292,8 @@ curve-clustered CL2 sandwich: per-curve (or per-\code{cluster}) score sums
 of the working-independence fit, each adjusted by the full block of the
 penalized hat matrix \eqn{H},
 \eqn{A_g = \{(I - H)^2\}_{gg}^{-1/2}}{A_g = ((I - H)^2)_gg^(-1/2)}
-(Bell and McCaffrey), in the Bayesian form that adds \eqn{V_p - V_e} to the
+(Bell and McCaffrey), multiplied by \eqn{G/(G-1)} for \eqn{G} curves or
+clusters, in the Bayesian form that adds \eqn{V_p - V_e} to the
 sandwich. Pointwise intervals from \code{\link{coef.pffr}},
 \code{\link{predict.pffr}} and \code{\link{pffr_predict_ci}} use
 Satterthwaite critical values, i.e. \eqn{t_\nu}{t_nu} quantiles with a

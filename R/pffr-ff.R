@@ -27,6 +27,23 @@
 #' of the total variance in \eqn{X_i(s)}) is at most 4. If \eqn{X_i(s)} is of very low rank,
 #' \code{\link{ffpc}}-term may be preferable.
 #'
+#' @section Model:
+#' With quadrature weights \eqn{l_k} given by \code{integration} or \code{L}, the
+#' term contributes
+#' \deqn{\int X_i(s)\beta(t,s)\,ds \approx \sum_k l_k X_i(s_k)\beta(t,s_k)}{int
+#' X_i(s) beta(t,s) ds ~ sum_k l_k X_i(s_k) beta(t,s_k)}
+#' to the additive predictor of \eqn{Y_i(t)}. \eqn{\beta(t,s)}{beta(t,s)} is a
+#' tensor product spline with penalty \eqn{\lambda_s J_s(\beta) + \lambda_t
+#' J_t(\beta)}{lambda_s J_s(beta) + lambda_t J_t(beta)}. By default, \eqn{J_s}
+#' and \eqn{J_t} are sums of squared first differences of neighbouring spline
+#' coefficients in the directions of \eqn{s} and \eqn{t}, so that strong
+#' penalization leads to a constant surface, not to \eqn{\beta(t,s) =
+#' 0}{beta(t,s) = 0}. The term is not centered: \eqn{\sum_i \int
+#' X_i(s)\hat\beta(t,s)\,ds = 0}{sum_i int X_i(s) beta(t,s) ds = 0} for all
+#' \eqn{t} holds if \eqn{\sum_i X_i(s) = 0}{sum_i X_i(s) = 0} for all \eqn{s},
+#' but not in general. \code{\link{coef.pffr}} returns
+#' \eqn{\hat\beta(t,s)}{the estimated beta(t,s)} (without the weights) on the
+#' scale of the additive predictor.
 #' @section Effective rank and weak identifiability:
 #'
 #' \code{check.ident} also compares the effective rank of Cov\eqn{(X(s))}

@@ -39,8 +39,10 @@ defaults to a equidistant grid from 0 to 1.}
 default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
 data as independent.}
 
-\item{nbasis}{number of B-spline basis functions used for estimation of the
-mean function and bivariate smoothing of the covariance surface.}
+\item{nbasis}{number of spline basis functions used for estimation of the
+mean function (thin plate regression splines) and, for each of the two
+margins, for bivariate smoothing of the covariance surface (tensor product
+of cubic regression splines).}
 
 \item{pve}{proportion of variance explained: used to choose the number of
 principal components.}
@@ -127,6 +129,47 @@ columns \code{'.id'} (which curve the point belongs to, say \eqn{i}),
 \code{'.index'} (function argument such as time point \eqn{t}), and
 \code{'.value'} (observed function value \eqn{Y_i(t)}).}
 }
+\section{Model}{
+
+The observations are modelled as
+\deqn{Y_{ij} = \mu(t_{ij}) + \sum_{k=1}^{K} \xi_{ik}\phi_k(t_{ij}) +
+\epsilon_{ij},}{Y_ij = mu(t_ij) + sum_k xi_ik phi_k(t_ij) + e_ij,}
+with uncorrelated scores \eqn{\xi_{ik}}{xi_ik} with mean 0 and variance
+\eqn{\lambda_k}{lambda_k} and independent errors with variance
+\eqn{\sigma^2}{sigma^2}. \eqn{\lambda_k}{lambda_k} and
+\eqn{\phi_k}{phi_k} are the eigenvalues and \eqn{L^2}-orthonormal
+eigenfunctions of the covariance operator of the smooth curves, i.e.
+\eqn{\int G(s,t)\phi_k(t)\,dt = \lambda_k\phi_k(s)}{int G(s,t) phi_k(t) dt =
+lambda_k phi_k(s)} for their covariance function \eqn{G(s,t)}. The
+estimation steps are:
+\enumerate{
+\item \eqn{\mu(t)}{mu(t)} is estimated by a penalized spline smooth of all
+observations.
+\item \eqn{G(s,t)} is estimated by a penalized tensor product spline smooth of
+the raw covariances of the centered observations. The diagonal, which contains
+\eqn{\sigma^2}{sigma^2}, is left out.
+\item The eigenvalue problem is solved with the integral replaced by the
+trapezoidal rule. \eqn{K} is the smallest number of components whose
+eigenvalues add up to more than \code{pve} times the sum of all positive
+eigenvalues.
+\item \eqn{\sigma^2}{sigma^2} is estimated by the average difference between
+the raw variances and \eqn{\sum_{k \le K}\lambda_k\phi_k(t)^2}{sum_k lambda_k
+phi_k(t)^2} over the middle half of the domain, or by zero if this is
+negative. The variance of the components that are left out is part of this
+estimate.
+\item With \eqn{\Phi_i}{Phi_i} the matrix of eigenfunctions at the observed
+points of curve \eqn{i} and \eqn{\Lambda = \mathrm{diag}(\lambda_1, \dots,
+\lambda_K)}{Lambda = diag(lambda_1, ..., lambda_K)}, the scores are the best
+linear unbiased predictors
+\deqn{\hat\xi_i = (\Phi_i^\top\Phi_i + \sigma^2\Lambda^{-1})^{-1}
+\Phi_i^\top(Y_i - \mu_i),}{xi_i = (Phi_i'Phi_i + sigma^2 Lambda^-1)^-1
+Phi_i'(Y_i - mu_i),}
+which are the conditional expectations of the scores for Gaussian data (Yao et
+al., 2005).
+}
+See \code{vignette("fpca", package = "refund")} for a numerical illustration.
+}
+
 \section{Scaling of eigenfunctions, eigenvalues and scores}{
 
 For every FPCA function in \pkg{refund} the returned components fit
