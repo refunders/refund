@@ -191,8 +191,10 @@ local({
     )
     # The constraints for functions of t fix sum_j L_j g(t_j) for the original
     # grid. For this one, it differs from zero by the quadrature error.
-    difference <- as.vector(lp %*% coef(fita)) - as.vector(direct)
-    expect_equal(difference, rep(mean(difference), length(test)))
+    pred <- as.vector(lp %*% coef(fita))
+    difference <- pred - as.vector(direct)
+    # rounding error is relative to the predictions, not to their difference
+    expect_equal(pred, as.vector(direct) + mean(difference))
     expect_lt(abs(mean(difference)), 1e-3 * sd(direct))
     # close to the predictions from the full grid
     full <- predict(fita, newdata = list(X = X[test, ], z = z[test]))
@@ -252,7 +254,11 @@ local({
       y ~ te(tmat, Pall, by = Lfit, k = c(5, 5)) + z,
       subset = train, sp = fitq$sp
     )
-    expect_equal(unname(fitted(fitq)), unname(fitted(refq)))
+    # At the same smoothing parameters, the fits only differ by rounding error.
+    # It is larger than usual since the reference is not identified, i.e. its
+    # penalized least squares problem is numerically singular, and since the
+    # larger smoothing parameter is about 5e6. It depends on the platform.
+    expect_equal(unname(fitted(fitq)), unname(fitted(refq)), tolerance = 1e-6)
     expect_equal(
       unname(predict(fitq, newdata = list(X = X[test, ], z = z[test]))),
       unname(mgcv::predict.gam(
@@ -260,7 +266,8 @@ local({
         newdata = list(
           Pall = Ptest, tmat = tmat[test, ], Lfit = L[test, ], z = z[test]
         )
-      ))
+      )),
+      tolerance = 1e-6
     )
     expect_equal(
       as.vector(predict(fitq, newdata = list(X = X[1:5, ], z = z[1:5]))),
