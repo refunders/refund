@@ -66,7 +66,7 @@ local({
     )[[2]]
     expect_equal(pd$xlab, "X.tmat")
     reffit <- matrix(pd$fit, 200, 200)
-    refse <- matrix(pd$se, 200, 200)
+    refse <- matrix(plot_gam_se(pd), 200, 200)
 
     xsl <- vis.pfr(fit, xval = pd$y[70])
     expect_named(xsl, c("x", "t", "fit", "se", "lower", "upper"))

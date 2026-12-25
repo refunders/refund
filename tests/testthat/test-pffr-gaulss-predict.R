@@ -262,15 +262,15 @@ test_that("coef() labels gaulss terms and separates their linear predictors", {
   )
   expect_equal(rownames(summary(m)$p.table), rownames(cf$pterms))
 
-  # estimates and standard errors as in mgcv (2 * se, see ?plot.pffr)
+  # estimates and standard errors as in mgcv
   pdf(NULL)
   on.exit(dev.off())
   p <- plot(m, seWithMean = TRUE, unconditional = TRUE)
   p0 <- plot(m, seWithMean = FALSE, unconditional = TRUE)
   for (k in seq_along(p)) {
     expect_equal(c(cf$smterms[[k]]$value), c(p[[k]]$fit))
-    expect_equal(2 * cf$smterms[[k]]$se, c(p[[k]]$se), check.attributes = FALSE)
-    expect_equal(2 * cf0$smterms[[k]]$se, c(p0[[k]]$se), check.attributes = FALSE)
+    expect_equal(as.vector(cf$smterms[[k]]$se), plot_gam_se(p[[k]]))
+    expect_equal(as.vector(cf0$smterms[[k]]$se), plot_gam_se(p0[[k]]))
   }
 })
 

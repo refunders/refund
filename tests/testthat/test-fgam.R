@@ -322,7 +322,7 @@ local({
     )[[1]]
     expect_equal(pd$xlab, "X.tmat")
     reffit <- matrix(pd$fit, 200, 200)
-    refse <- matrix(pd$se, 200, 200) # se.mult is 1 for surfaces
+    refse <- matrix(plot_gam_se(pd), 200, 200)
 
     xsl <- vis.fgam(fit, xval = pd$y[70])
     expect_named(xsl, c("x", "t", "fit", "se", "lower", "upper"))

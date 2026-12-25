@@ -24,9 +24,9 @@ test_that("coef() and plot() are correct for non-equidistant yind (#91)", {
   sex_t <- cf$smterms[["sex(yindex)"]]
   expect_equal(sex_t$x, p[[2]]$x)
   expect_equal(c(sex_t$value), c(p[[2]]$fit))
-  # plot.gam's se are already multiplied by 2
+  # plot.gam's se are already multiplied by the width of the bands
   for (k in 1:2) {
-    expect_equal(2 * cf$smterms[[k]]$se, c(p[[k]]$se), check.attributes = FALSE)
+    expect_equal(as.vector(cf$smterms[[k]]$se), plot_gam_se(p[[k]]))
   }
   expect_lt(max(abs(sex_t$value - beta_sex(sex_t$x))), 0.25)
 
