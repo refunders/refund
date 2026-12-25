@@ -88,15 +88,18 @@ test_that("random_intercept_design() agrees with lme4", {
     row.names = letters[1:6]
   )
   dat$miss <- replace(dat$fac, 2, NA)
-  bars <- list(
-    num = quote(1 | num),
-    chr = quote(1 | chr),
-    fac = quote(1 | fac),
-    miss = quote(1 | miss),
-    "num:fac" = quote(1 | num:fac)
+  dat$y <- 1:6
+  # allow groups with a single observation
+  control <- lme4::lmerControl(
+    check.nobs.vs.nlev = "ignore", check.nobs.vs.nRE = "ignore"
   )
-  for (group in names(bars)) {
-    Zt <- lme4::mkReTrms(bars[group], fr = dat)$Zt
+  for (group in c("num", "chr", "fac", "miss", "num:fac")) {
+    Zt <- lme4::lFormula(
+      as.formula(paste0("y ~ (1 | ", group, ")")),
+      data = dat,
+      control = control,
+      na.action = na.pass
+    )$reTrms$Zt
     expect_equal(
       random_intercept_design(group, dat),
       t(as.matrix(Zt)),
