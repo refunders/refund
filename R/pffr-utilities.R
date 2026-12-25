@@ -450,6 +450,79 @@ is_irregular_grid <- function(xind) {
   })
 }
 
+#' Functional covariates given as `fd` objects
+#'
+#' Used by the term constructors for [pfr()] and [fgam()] and by their `predict()`
+#' methods, which work with matrices of evaluations.
+#'
+#' * `fd_argvals()`: default grid on the domain of `X`, with as many points as
+#'   there are names for the evaluation points in `X$fdnames`. If there are none
+#'   (`fd()` only stores the label `"time"`), 401 points as in [fpcr()].
+#' * `eval_fd_curves()`: evaluations of `X`, one row per curve.
+#' * `eval_fd_newdata()`: replaces `fd` objects in `newdata` by their evaluations
+#'   on the grid used for the fit.
+#'
+#' @param X An `fd` object.
+#' @param argvals Vector of evaluation points, or matrix with one row per curve.
+#' @param newdata,type See [predict.pfr()].
+#' @param info The `pfr` or `fgam` element of the fitted model.
+#' @noRd
+fd_argvals <- function(X) {
+  n_grid <- length(X$fdnames[[1]])
+  seq(
+    X$basis$rangeval[1],
+    X$basis$rangeval[2],
+    length.out = if (n_grid > 1) n_grid else 401
+  )
+}
+
+#' @importFrom fda eval.fd
+eval_fd_curves <- function(X, argvals) {
+  # eval.fd() expects curve-specific evaluation points in columns
+  t(eval.fd(if (is.matrix(argvals)) t(argvals) else argvals, X))
+}
+
+eval_fd_newdata <- function(newdata, info, type) {
+  for (cov in names(newdata)[vapply(newdata, is, NA, "fd")]) {
+    if (!cov %in% all.vars(info$formula)) {
+      newdata[[cov]] <- NULL
+      next
+    }
+    # peer() and fpc() use syntactically valid versions of the names
+    tindnames <- paste0(c(cov, make.names(cov)), ".tmat")
+    term <- Find(\(x) isTRUE(x$tindname %in% tindnames), info$ft)
+    if (is.null(term)) {
+      stop(
+        "newdata contains an fd object for ",
+        cov,
+        ", but the model has no lf(), af(), fpc() or peer() term for ",
+        cov,
+        " itself."
+      )
+    }
+    if (type == "lpmatrix" && !is.null(attr(newdata, "tmat"))) {
+      stop(
+        "Attribute tmat of newdata cannot be used with fd objects: they are ",
+        "evaluated at the argument values used for the fit."
+      )
+    }
+    newdata[[cov]] <- eval_fd_curves(newdata[[cov]], term$xind)
+  }
+  newdata
+}
+
+# For term constructors that only accept matrices
+stop_if_fd <- function(X, constructor) {
+  if (is(X, "fd")) {
+    stop(
+      constructor,
+      "() does not accept fd objects. Supply a matrix of evaluations with one ",
+      "row per curve, e.g. t(eval.fd(argvals, X)).",
+      call. = FALSE
+    )
+  }
+}
+
 #' Integration rule for terms with functional covariates in pfr()
 #'
 #' As in [ff()], Simpson's rule is replaced by the trapezoidal rule if any curve

@@ -34,7 +34,8 @@
 #'   an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 #'   as a matrix allows for different observations times for each subject. If
 #'   \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-#'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object.)
+#'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+#'   for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)
 #' @param xind same as argvals. It will not be supported in the next version of refund.
 #' @param integration Numerical integration method. The default \code{"simpson"}
 #'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
@@ -103,7 +104,6 @@
 #'
 #' @seealso \code{{pfr}}, \code{{af}}, mgcv's \code{{smooth.terms}}
 #'  and \code{{linear.functional.terms}}; \code{{pfr}} for additional examples
-#' @importFrom fda eval.fd
 #' @importFrom methods is
 #' @export lf
 
@@ -141,15 +141,13 @@ lf <- function(
     argvals = xind
   }
 
+  # Get the covariate's name before X is modified below
+  xname <- deparse1(substitute(X))
+
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
-    if (is.null(argvals))
-      argvals <- argvals <- seq(
-        X$basis$rangeval[1],
-        X$basis$rangeval[2],
-        length = length(X$fdnames[[1]])
-      )
-    X <- t(eval.fd(argvals, X))
+    if (is.null(argvals)) argvals <- fd_argvals(X)
+    X <- eval_fd_curves(X, argvals)
   } else if (is.null(argvals)) argvals <- seq(0, 1, l = ncol(X))
   xind = argvals
 
@@ -157,8 +155,8 @@ lf <- function(
   nt = ncol(X)
   integration <- match_pfr_integration(integration)
 
-  tindname <- paste(deparse(substitute(X)), ".tmat", sep = "")
-  LXname <- paste("L.", deparse(substitute(X)), sep = "")
+  tindname <- paste0(xname, ".tmat")
+  LXname <- paste0("L.", xname)
   basistype = "s"
 
   if (is.null(dim(xind))) {
@@ -187,7 +185,7 @@ lf <- function(
     integration <- irregular_grid_rule(
       integration,
       is_irregular_grid(xind),
-      sub("\\.tmat$", "", tindname)
+      xname
     )
     L <- compute_integration_weights(xind, integration)
   }

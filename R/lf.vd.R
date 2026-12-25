@@ -177,6 +177,7 @@ lf.vd <- function(
   mp = TRUE,
   ...
 ) {
+  stop_if_fd(X, "lf.vd")
   integration <- match_pfr_integration(integration)
   basistype <- match.arg(basistype)
 

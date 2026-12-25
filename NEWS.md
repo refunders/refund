@@ -1,5 +1,14 @@
 # refund (development version)
 
+* `lf()` and `af()` terms in `pfr()` and `fgam()` now work for `fd` objects, as
+  documented (#160); they failed with "'names' attribute must be the same length
+  as the vector". For `lf()`, `af()`, `fpc()` and `peer()`, `argvals` can be a
+  matrix with one row per curve for `fd` objects as well, the default grid has 401
+  points if the `fd` object has no names for its evaluation points (as if created
+  by `fd()`; `fpc()` failed and `peer()` used a single point), and `newdata` for
+  `predict()` can contain `fd` objects, which are evaluated on the grid of the fit.
+  `lf.vd()` and the deprecated `lf_old()` and `af_old()` only accept matrices and
+  now say so. Results for matrices do not change.
 * `lf()`, `af()`, `lf.vd()` and the deprecated `lf_old()` and `af_old()` used
   Simpson weights for equidistant grids also if `argvals` were not equidistant
   (#145). For `argvals = u^2` with equidistant `u`, `f(t) = t` was integrated to

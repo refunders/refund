@@ -21,7 +21,8 @@
 are required. If this is not provided then predictions corresponding to the original data are
 returned. All variables provided to newdata should be in the format supplied to \code{{pfr}},
 i.e., functional predictors must be supplied as matrices with each row corresponding to one
-observed function. Index variables for the functional covariates are reused from the fitted model
+observed function, or as \code{fd} objects, which are evaluated at the argument values used for
+the fit. Index variables for the functional covariates are reused from the fitted model
 object. For \code{type = "lpmatrix"} only, functional predictors can be observed on another grid
 if matrices of the argument values and of the integration weights with the dimensions of the
 functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.

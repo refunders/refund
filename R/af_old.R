@@ -79,6 +79,7 @@ af_old <- function(
   Xrange = range(X),
   Qtransform = FALSE
 ) {
+  stop_if_fd(X, "af_old")
   if (!is.null(xind)) {
     argvals = xind
     cat(

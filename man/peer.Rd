@@ -26,7 +26,8 @@ subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 as a matrix allows for different observations times for each subject. If
 \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-\code{X$basis$rangeval} if \code{X} is a \code{fd} object.)}
+\code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)}
 
 \item{pentype}{the type of penalty to apply, one of \code{"RIDGE"}, \code{"D"},
 \code{"DECOMP"}, or \code{"USER"}; see Details.}

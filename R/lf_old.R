@@ -54,6 +54,7 @@ lf_old <- function(
   splinepars = list(bs = "ps", k = min(ceiling(n / 4), 40), m = c(2, 2)),
   presmooth = TRUE
 ) {
+  stop_if_fd(X, "lf_old")
   if (!is.null(xind)) {
     cat(
       "Argument xind is placed by argvals. xind will not be supported in the next

@@ -14,7 +14,8 @@
 #'   an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 #'   as a matrix allows for different observations times for each subject. If
 #'   \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-#'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object.)
+#'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+#'   for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)
 #' @param pentype the type of penalty to apply, one of \code{"RIDGE"}, \code{"D"},
 #'  \code{"DECOMP"}, or \code{"USER"}; see Details.
 #' @param Q matrix \eqn{Q} used for \code{pentype="DECOMP"}; see Details.
@@ -166,13 +167,8 @@ peer <- function(
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
-    if (is.null(argvals))
-      argvals <- argvals <- seq(
-        X$basis$rangeval[1],
-        X$basis$rangeval[2],
-        length = length(X$fdnames[[1]])
-      )
-    X <- t(eval.fd(argvals, X))
+    if (is.null(argvals)) argvals <- fd_argvals(X)
+    X <- eval_fd_curves(X, argvals)
   } else if (is.null(argvals)) argvals <- seq(0, 1, l = ncol(X))
 
   if ("xt" %in% names(dots)) stop("peer() does not accept an xt-argument.")
