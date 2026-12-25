@@ -3,6 +3,24 @@
 * `plot()` works again for `pfr()` fits with `re()` terms. In 0.1-40 it failed
   with "'min' not meaningful for factors" because the plot method for random
   effect smooths had been removed; refund now has its own copy.
+* `fosr.vs()` no longer fails with `Dimensions of group is not compatible with
+  X` for `nbasis < 4` (#108). A cubic B-spline basis has at least four basis
+  functions, so `splines::bs()` silently used four while the penalty groups
+  were still built for `nbasis` columns. `nbasis < 4` is now set to 4 with a
+  warning. `fosr.vs()` also works again when `method` is not specified
+  (least squares, `"ls"`); this failed with `the condition has length > 1`
+  in R >= 4.2. Results for `nbasis >= 4` are unchanged.
+
+* `fosr()` now uses all penalties when more than one smoothing parameter is
+  estimated (#85). The internal fitter `amc()` passed only the first penalty
+  matrix to `mgcv`, so `method = "GLS"` with the default `multi.sp = TRUE` and
+  `method = "mix"` failed with `subscript out of bounds` unless constraints
+  (`con`) were given. With constraints, the fits ran but penalized only the
+  first coefficient function, and for `method = "mix"` left the random
+  effects unpenalized. **Numerical results change** for `method = "GLS"` with
+  `multi.sp = TRUE` and for `method = "mix"` whenever `con` is supplied.
+  Results for `method = "OLS"` and for `multi.sp = FALSE` with
+  `method = "GLS"` are unchanged.
 
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables

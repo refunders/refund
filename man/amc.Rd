@@ -11,7 +11,9 @@ amc(y, Xmat, S, gam.method = "REML", C = NULL, lambda = NULL, ...)
 
 \item{Xmat}{design matrix.}
 
-\item{S}{list of penalty matrices.}
+\item{S}{list of penalty matrices, each of dimension \code{ncol(Xmat)}
+times \code{ncol(Xmat)}. All of them are used, each with its own smoothing
+parameter.}
 
 \item{gam.method}{smoothing parameter selection method: "REML" for
 restricted maximum likelihood, "GCV.Cp" for generalized cross-validation.}
@@ -19,8 +21,8 @@ restricted maximum likelihood, "GCV.Cp" for generalized cross-validation.}
 \item{C}{matrix of linear constraints.  Dimension should be number of
 constraints times \code{ncol(Xmat)}.}
 
-\item{lambda}{smoothing parameter value.  If \code{NULL}, the smoothing
-parameter(s) will be estimated.}
+\item{lambda}{vector of smoothing parameter values, one for each element
+of \code{S}.  If \code{NULL}, the smoothing parameter(s) will be estimated.}
 
 \item{\dots}{other arguments, passed to \code{\link[mgcv]{gam}} or
 \code{\link[mgcv]{bam}}.}

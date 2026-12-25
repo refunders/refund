@@ -5,8 +5,9 @@
 #'
 #' @param formula an object of class "\code{{formula}}": an expression of the model to be fitted.
 #' @param data a data frame that contains the variables in the model.
-#' @param nbasis number of B-spline basis functions used.
-#' @param method group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation.
+#' @param nbasis number of cubic B-spline basis functions used for each coefficient function. Must be at least 4;
+#' smaller values are set to 4 with a warning.
+#' @param method group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation. Defaults to "\code{ls}".
 #' @param epsilon the convergence criterion.
 #' @param max.iter_num maximum number of iterations.
 #'
@@ -69,6 +70,9 @@
 #'
 fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP", "grSCAD"), epsilon=1e-5, max.iter_num = 100){
 	cl = match.call()
+	method = match.arg(method)
+	if (!is.numeric(nbasis) || length(nbasis) != 1 || is.na(nbasis))
+		stop("'nbasis' must be a single number.")
 	mf = match.call(expand.dots = FALSE)
 	m = match(c("formula", "data"), names(mf), 0)
 	mf = mf[c(1,m)]
@@ -83,7 +87,14 @@ fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP",
 	N = dim(Y)[1]
 	D = dim(Y)[2]
 	K = dim(W.des)[2]
+	if (nbasis < 4) {
+		# a cubic B-spline basis with intercept has at least 4 basis functions
+		warning("'nbasis' must be at least 4 for the cubic B-spline basis; using nbasis = 4.")
+		nbasis = 4
+	}
 	Theta = bs(1:D, df=nbasis, intercept=TRUE, degree=3)
+	# coefficient blocks and penalty groups must match the basis actually used
+	nbasis = ncol(Theta)
 	Z = kronecker(W.des,Theta)
 
 	Y.vec = as.vector(t(Y))
