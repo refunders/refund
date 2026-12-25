@@ -84,20 +84,17 @@ predict.pfr <- function(
       simplify = FALSE
     )
     for (cov in names(newdata)) {
-      trms <- which(sapply(
-        varmap,
-        function(x) any(grep(paste("^", cov, "$", sep = ""), x))
-      ))
+      trms <- which(sapply(varmap, function(x) cov %in% x))
+      newX <- newdata[[cov]]
       J <- ncol(as.matrix(newdata[[cov]]))
       if (length(trms) != 0) {
         for (trm in trms) {
+          # processing for the previous term may have changed the curves
+          newdata[[cov]] <- newX
           is.af <- object$pfr$termtype[trm] == "af"
-          is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer")
+          is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer", "fpc")
           if (is.af) {
-            af <- object$pfr$ft[[grep(
-              paste(cov, "[,\\)]", sep = ""),
-              names(object$pfr$ft)
-            )]]
+            af <- object$pfr$ft[[object$pfr$termnames[trm]]]
 
             if (J != length(af$xind) & type != 'lpmatrix') {
               stop(paste(
@@ -109,7 +106,7 @@ predict.pfr <- function(
             }
             L <- matrix(af$L[1, ], nobs, J, byrow = T)
             tmat <- matrix(af$xind, nobs, J, byrow = TRUE)
-            if (grepl(paste(cov, "\\.[ot]mat", sep = ""), deparse(af$call$x))) {
+            if (af$xindname == paste0(cov, ".omat")) {
               if (length(attr(newdata, "L"))) {
                 if (type != 'lpmatrix') {
                   warning(
@@ -196,16 +193,16 @@ predict.pfr <- function(
               #}
               if (type == 'lpmatrix')
                 newdata[[cov]] <- as.vector(newdata[[cov]])
-              gamdata[[paste(cov, ".omat", sep = "")]] <- newdata[[cov]]
-              gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[paste("L.", cov, sep = "")]] <- L
+              termdata <- list(newdata[[cov]], tmat, L)
+              names(termdata) <- c(
+                paste0(cov, c(".omat", ".tmat")),
+                paste0("L.", cov)
+              )
+              gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
           if (is.lf) {
-            lf <- object$pfr$ft[[grep(
-              paste(cov, "[,\\)]", sep = ""),
-              names(object$pfr$ft)
-            )]]
+            lf <- object$pfr$ft[[object$pfr$termnames[trm]]]
             if (J != length(lf$xind) & type != 'lpmatrix') {
               stop(paste(
                 'Provided data for functional covariate',
@@ -214,19 +211,35 @@ predict.pfr <- function(
                 sep = ''
               ))
             }
-            if (object$pfr$termtype[trm] == "peer") {
-              # L and tmat below are those of the first curve
+            if (object$pfr$termtype[trm] %in% c("peer", "fpc")) {
+              # L and tmat below are those of the first curve used for the fit;
+              # curves can be dropped because of missing values or `subset`
+              used <- as.integer(rownames(object$model))
               tmat.fit <- as.matrix(object$model[[lf$tindname]])
-              if (any(tmat.fit != tmat.fit[rep(1, nrow(tmat.fit)), ])) {
+              lf$xind <- tmat.fit[1, ]
+              lf$L <- lf$L[used, , drop = FALSE]
+              if (!isTRUE(all(t(tmat.fit) == lf$xind))) {
                 stop(
-                  "Prediction for new data is not implemented for peer() ",
-                  "terms with subject-specific argvals."
+                  "Prediction for new data is not implemented for ",
+                  object$pfr$termtype[trm],
+                  "() terms with subject-specific argvals."
+                )
+              }
+              # only fpc() accepts integration weights
+              if (
+                object$pfr$termtype[trm] == "fpc" &&
+                  !isTRUE(all(t(lf$L) == lf$L[1, ]))
+              ) {
+                stop(
+                  "Prediction for new data is not implemented for fpc() ",
+                  "terms with subject-specific integration weights."
                 )
               }
             }
             L <- matrix(lf$L[1, ], nobs, J, byrow = T)
             tmat <- matrix(lf$xind, nobs, J, byrow = TRUE)
-            if (grepl(paste(cov, "\\.[t]mat", sep = ""), deparse(lf$call$x))) {
+            # peer() and fpc() use syntactically valid versions of the names
+            if (lf$tindname %in% paste0(c(cov, make.names(cov)), ".tmat")) {
               if (length(attr(newdata, "L"))) {
                 if (type != 'lpmatrix') {
                   warning(
@@ -296,9 +309,9 @@ predict.pfr <- function(
               }
               if (type == 'lpmatrix')
                 newdata[[cov]] <- as.vector(newdata[[cov]])
-              gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[lf$LXname]] <- L *
-                newdata[[cov]]
+              termdata <- list(tmat, L * newdata[[cov]])
+              names(termdata) <- c(lf$tindname, lf$LXname)
+              gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
           if (!(is.af || is.lf)) {
@@ -345,4 +358,24 @@ predict.pfr <- function(
   res <- eval(call)
   if (type %in% c("terms", "iterms")) colnames(res) <- oterms
   return(res)
+}
+
+# Add the data of one term to the data for predict.gam(). Terms for the same
+# covariate can share variables, but only if they need the same values.
+add_term_data <- function(gamdata, termdata, cov) {
+  for (nm in intersect(names(termdata), names(gamdata))) {
+    if (!isTRUE(all.equal(c(gamdata[[nm]]), c(termdata[[nm]])))) {
+      stop(
+        "Prediction for new data is not possible: several terms for covariate ",
+        cov,
+        " use different data under the same name ",
+        nm,
+        ", so the fit itself is unreliable as well. Refit the model with a differently named copy of ",
+        cov,
+        " in each of these terms."
+      )
+    }
+  }
+  gamdata[names(termdata)] <- termdata
+  gamdata
 }
