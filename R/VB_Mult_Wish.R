@@ -59,42 +59,14 @@ vb_mult_wish = function(
   v = NULL
 ) {
   call <- match.call()
-  tf <- terms.formula(formula, specials = "re")
-  trmstrings <- attr(tf, "term.labels")
-  specials <- attr(tf, "specials")
-  where.re <- specials$re - 1
-  if (length(where.re) != 0) {
-    mf_fixed <- model.frame(tf[-where.re], data = data)
-    formula = tf[-where.re]
-    responsename <- attr(tf, "variables")[2][[1]]
-    ###
-    REs = list(NA, NA)
-    REs[[1]] = names(
-      eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
-    )
-    ###
-    formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newtrmstrings <- attr(tf[-where.re], "term.labels")
-    formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    mf <- model.frame(formula2, data = data)
-    Z.des = random_intercept_design(
-      REs[[1]],
-      if (length(data) == 0) mf else data
-    )
-  } else {
-    mf_fixed <- model.frame(tf, data = data)
-  }
-  mt_fixed <- attr(mf_fixed, "terms")
-
-  # get response (Y)
-  Y <- model.response(mf_fixed, "numeric")
-
-  # x is a matrix of fixed effects
-  # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed)
-
-  ## fixed and random effect design matrices
-  W.des = X
+  ## Response, fixed and random effect design matrices for the complete rows,
+  ## sorted into contiguous blocks of subjects. Results are returned in the
+  ## original order of the rows.
+  design = multilevel_data(formula, data)
+  Y = design$Y
+  W.des = design$X
+  Z.des = design$Z
+  SUBJ = design$subject
 
   I = dim(Z.des)[2]
   D = dim(Y)[2]
@@ -115,16 +87,6 @@ vb_mult_wish = function(
   P0 = t(Theta) %*% t(diff0) %*% diff0 %*% Theta
   P2 = t(Theta) %*% t(diff2) %*% diff2 %*% Theta
   P.mat = alpha * P0 + (1 - alpha) * P2
-
-  ## Computations use contiguous blocks of subjects in the order of the columns
-  ## of Z.des. Results are returned in the original order of the rows.
-  SUBJ = subject_index(Z.des)
-  index = order(SUBJ)
-  original = order(index)
-  SUBJ = SUBJ[index]
-  Y = Y[index, , drop = FALSE]
-  W.des = W.des[index, , drop = FALSE]
-  Z.des = Z.des[index, , drop = FALSE]
 
   Wi = subject_design(W.des, SUBJ)
 
@@ -370,7 +332,7 @@ vb_mult_wish = function(
   names(ret) = c("beta.pm", "beta.UB", "beta.LB", "Yhat")
 
   data = if (is.null(data)) {
-    mf_fixed
+    design$frame
   } else {
     data
   }
@@ -379,8 +341,8 @@ vb_mult_wish = function(
     beta.cur,
     beta.UB,
     beta.LB,
-    Yhat[original, , drop = FALSE],
-    mt_fixed,
+    restore_rows(Yhat, design),
+    design$terms,
     data
   )
   names(ret) = c("beta.hat", "beta.UB", "beta.LB", "Yhat", "terms", "data")

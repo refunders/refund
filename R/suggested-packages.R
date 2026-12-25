@@ -61,23 +61,10 @@ random_intercept_design <- function(group, data) {
   Z
 }
 
-#' Subject of each row of a random intercept design
-#'
-#' @param Z Indicator matrix from `random_intercept_design()`.
-#' @returns Integer vector: column of `Z` (level of the grouping factor) for
-#'   each row.
-#' @noRd
-subject_index <- function(Z) {
-  if (any(rowSums(Z) == 0)) {
-    stop("Missing values in the grouping variable of re() are not allowed.")
-  }
-  max.col(Z, ties.method = "first")
-}
-
 #' Subject-level fixed effects design for the Wishart fitters
 #'
 #' @param X Fixed effects design matrix with one row per curve.
-#' @param subject Integer vector from `subject_index()`.
+#' @param subject Integer vector with the subject of each row.
 #' @returns Matrix with one row per subject, in the order of the levels.
 #' @noRd
 subject_design <- function(X, subject) {

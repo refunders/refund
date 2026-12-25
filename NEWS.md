@@ -9,13 +9,18 @@
   subjects otherwise, e.g. also for contiguous subjects with character ids that
   are not in alphabetical order, or the call failed for unequal group sizes.
   **Numerical results change** for such data; results for data sorted by the
-  levels of `id` are identical. Missing ids are now a clear error, and the
+  levels of `id` are identical. The
   Wishart fitters warn if covariates vary within subjects, because they only use
   the values in the first row of each subject.
 * `bayes_fosr()` now fits models with a single fixed effect, e.g.
   `Y ~ 1 + re(id)` or `Y ~ 0 + x`, and models with a single FPC (`Kp = 1`)
   (#158). They stopped with "non-conformable arrays". Other results do not
   change.
+* `bayes_fosr()` with random intercepts `re(id)` drops rows with missing values
+  in the response, the covariates or `id` (#159). Such data gave an obscure
+  error. `Yhat`, `ranef` and the FPC scores have `NA` rows for the dropped
+  curves. Variables that are not in `data` are now looked up in the environment
+  of the formula, also for the grouping variable.
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements
