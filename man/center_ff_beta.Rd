@@ -2,7 +2,7 @@
 % Please edit documentation in R/pffr-utilities.R
 \name{center_ff_beta}
 \alias{center_ff_beta}
-\title{Center beta(s,t) surface for ff identifiability}
+\title{Center beta(s,t) surface over s}
 \usage{
 center_ff_beta(beta_st, xind)
 }
@@ -17,7 +17,9 @@ Centered beta matrix with same dimensions.
 \description{
 Centers beta so that weighted sum over s equals 0 for each t:
 sum_s w(s) * beta(s, t) = 0 for all t.
-This matches pffr's identifiability constraint for ff terms.
+This is a property of the simulated surfaces, not a constraint imposed by
+[pffr()], which leaves the coefficient surfaces of [ff()] terms
+unconstrained.
 Uses Simpson weights to be consistent with pffr's default integration.
 }
 \keyword{internal}

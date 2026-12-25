@@ -18,17 +18,19 @@ fpc(
 }
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-where \code{N} is the number of columns and \code{J} is the number of
-evaluation points. May include missing/sparse functions, which are
-indicated by \code{NA} values. Alternatively, can be an object of class
-\code{"fd"}; see \code{[fda]{fd}}.}
+where \code{N} is the number of rows and \code{J} is the number of
+evaluation points. Curves with missing values (\code{NA}) are not used:
+they are left out of the principal components decomposition and of the
+model fit. Alternatively, can be an object of class
+\code{"fd"}; see \code{\link[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 as a matrix allows for different observations times for each subject. If
 \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-\code{X$basis$rangeval} if \code{X} is a \code{fd} object.)}
+\code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)}
 
 \item{method}{the method used for finding principal components. The default
 is an unconstrained SVD of the \eqn{XB} matrix. Alternatives include
@@ -36,8 +38,14 @@ constrained (functional) principal components approaches}
 
 \item{ncomp}{number of principal components. if \code{NULL}, chosen by \code{pve}}
 
-\item{pve}{proportion of variance explained; used to choose the number of
-principal components}
+\item{pve}{proportion of variance explained, used to choose the number of
+principal components if \code{ncomp} is \code{NULL}: the smallest number of
+components that explain more than this proportion of the variance of
+\eqn{XB} around its mean. For \code{method = "fpca.sc"} and
+\code{"fpca.face"} it refers to the variance of the smoothed curves. For
+\code{method = "fpca.ssvd"}, \code{pve = NULL} selects the number of
+components by the thresholding rule of \code{\link{fpca.ssvd}} instead. See
+Details.}
 
 \item{penalize}{if \code{TRUE}, a roughness penalty is applied to the
 functional estimate. Defaults to \code{TRUE} if \code{method=="svd"}
@@ -49,22 +57,22 @@ to use for pre-smoothing \code{X}}
 
 \item{k}{the dimension of the pre-smoothing basis}
 
-\item{...}{additional options to be passed to \code{{lf}}. These include
+\item{...}{additional options to be passed to \code{\link{lf}}. These include
 \code{argvals}, \code{integration}, and any additional options for the
 pre-smoothing basis (as constructed by \code{mgcv::s}), such as \code{m}.}
 }
 \value{
-The result of a call to \code{{lf}}.
+The result of a call to \code{\link{lf}}.
 }
 \description{
 Constructs a functional principal component regression (Reiss and Ogden,
 2007, 2010) term for inclusion in an \code{mgcv::gam}-formula (or
-\code{{bam}} or \code{{gamm}} or \code{gamm4:::gamm}) as
-constructed by \code{{pfr}}. Currently only one-dimensional functions
+\code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{gamm4:::gamm}) as
+constructed by \code{\link{pfr}}. Currently only one-dimensional functions
 are allowed.
 }
 \details{
-\code{fpc} is a wrapper for \code{{lf}}, which defines linear
+\code{fpc} is a wrapper for \code{\link{lf}}, which defines linear
 functional predictors for any type of basis for inclusion in a \code{pfr}
 formula. \code{fpc} simply calls \code{lf} with the appropriate options for
 the \code{fpc} basis and penalty construction.
@@ -80,23 +88,49 @@ Ogden (2007). Both methods consist of the following steps:
 
 This implementation provides options for each of these steps. The basis
 for in step 1 can be specified using the arguments \code{bs} and \code{k},
-as well as other options via \code{...}; see \code{[mgcv]{s}} for
+as well as other options via \code{...}; see \code{\link[mgcv]{s}} for
 these options. The type of PC-decomposition is specified with \code{method}.
 And the FLM can be fit either penalized or unpenalized via \code{penalize}.
 
 The default is FPCR-R, which uses a b-spline basis, an unconstrained
-principal components decomposition using \code{{svd}}, and the FLM
+principal components decomposition using \code{\link[base]{svd}}, and the FLM
 fit with a second-order difference penalty. FPCR-C can be selected by
 using a different option for \code{method}, indicating a constrained
 ("functional") PC decomposition, and by default an unpenalized fit of the
 FLM.
 
-FPCR-R is also implemented in \code{{fpcr}}; here we implement the
+For \code{method = "svd"} the columns of \eqn{XB} are not centered before the
+decomposition, so that the first component often resembles the mean curve;
+the other methods center them. The number of components chosen by \code{pve}
+always refers to the variance around the mean: with \eqn{Z} the centered matrix
+\eqn{XB} and \eqn{V_m} an orthonormal basis of the span of the first \eqn{m}
+components, the explained proportion is \eqn{\|Z V_m\|^2 / \|Z\|^2}{||Z V_m||^2
+/ ||Z||^2} for \code{"svd"} and \code{"fpca.ssvd"}. For components of the
+centered matrix, this is the usual ratio of sums of squared singular values.
+
+FPCR-R is also implemented in \code{\link{fpcr}}; here we implement the
   method for inclusion in a \code{pfr} formula.
 }
+\section{Model}{
+
+The term contributes \eqn{\int X_i(t)\beta(t)\,dt \approx \sum_j l_j X_i(t_j)
+\beta(t_j)}{int X_i(t) beta(t) dt ~ sum_j l_j X_i(t_j) beta(t_j)} to the
+linear predictor, as in \code{\link{lf}}, with the coefficient function
+restricted to
+\deqn{\beta(t) = \sum_{k=1}^m \gamma_k\, b(t)^\top v_k,}{beta(t) = sum_k
+gamma_k b(t)' v_k,}
+where \eqn{b(t)} is the vector of basis functions and \eqn{v_1, \dots, v_m}
+are the leading principal components of the matrix \eqn{XB} with \eqn{B =
+(b(t_1), \dots, b(t_J))^\top}{B = (b(t_1), ..., b(t_J))'}. If \code{penalize
+= TRUE}, the penalty is \eqn{\lambda \gamma^\top V^\top S V \gamma}{lambda
+gamma' V' S V gamma}, with \eqn{V = (v_1, \dots, v_m)} and the penalty matrix
+\eqn{S} of the basis; otherwise \eqn{\gamma}{gamma} is unpenalized.
+\code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)}.
+}
+
 \section{NOTE}{
 
-Unlike \code{{fpcr}}, \code{fpc} within a \code{pfr} formula does
+Unlike \code{\link{fpcr}}, \code{fpc} within a \code{pfr} formula does
 not automatically decorrelate the functional predictors from additional
 scalar covariates.
 }
@@ -122,9 +156,9 @@ est3 <- coef(gasmod3)
 
 par(mfrow=c(1,1))
 ylm <- range(est1$value)*1.35
-plot(value ~ X.argvals, type="l", data=est1, ylim=ylm)
-lines(value ~ X.argvals, col=2, data=est2)
-lines(value ~ X.argvals, col=3, data=est3)
+plot(value ~ NIR.argvals, type="l", data=est1, ylim=ylm)
+lines(value ~ NIR.argvals, col=2, data=est2)
+lines(value ~ NIR.argvals, col=3, data=est3)
 
 }
 \references{
@@ -140,7 +174,7 @@ Reiss, P. T., and Ogden, R. T. (2010). Functional generalized linear models
 with images as predictors. \emph{Biometrics}, 66, 61-69.
 }
 \seealso{
-\code{{lf}}, \code{{smooth.construct.fpc.smooth.spec}}
+\code{\link{lf}}, \code{\link{smooth.construct.fpc.smooth.spec}}
 }
 \author{
 Jonathan Gellar \email{JGellar@mathematica-mpr.com}, Phil Reiss

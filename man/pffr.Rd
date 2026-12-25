@@ -42,7 +42,8 @@ that are not observed on a regular grid. See Details.}
 Defaults to \code{\link[mgcv]{gam}} if the matrix of functional responses
 has less than \code{2e5} data points and to \code{\link[mgcv]{bam}} if not.
 \code{'\link[mgcv]{gamm}'}, \code{'\link[gamm4]{gamm4}'} and
-\code{'\link[mgcv]{jagam}'} are valid options as well. See Details for
+\code{'\link[mgcv]{jagam}'} are valid options as well
+(the second needs package \code{gamm4}). See Details for
 \code{'\link[gamm4]{gamm4}'} and \code{'\link[mgcv]{jagam}'}.}
 
 \item{method}{Defaults to \code{"REML"}-estimation, including of unknown
@@ -92,7 +93,9 @@ must refer to retained model-frame rows, after response omissions.}
 
 \item{...}{additional arguments that are valid for \code{\link[mgcv]{gam}},
 \code{\link[mgcv]{bam}}, \code{'\link[gamm4]{gamm4}'} or
-\code{'\link[mgcv]{jagam}'}. \code{subset} is not implemented.}
+\code{'\link[mgcv]{jagam}'}. \code{subset} is not implemented.
+\code{weights} and \code{offset} are vectors with one entry per functional
+response or matrices with the dimensions of the response.}
 }
 \value{
 A fitted \code{pffr}-object, which is a
@@ -130,7 +133,7 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   covariates that are constant over \eqn{t} (e.g. \eqn{f(z_{3i})}, specified
   as \code{~c(s(z3))}, or \eqn{\beta_3 z_{3i}}, specified as \code{~c(z3)}),
   \item function-on-function regression terms (e.g. \eqn{\int
-  X_i(s)\beta(s,t)ds}, specified as \code{~ff(X, yindex=t, xindex=s)}, see
+  X_i(s)\beta(s,t)ds}, specified as \code{~ff(X, xind=s)}, see
   \code{\link{ff}}). Terms given by \code{\link{sff}} and \code{\link{ffpc}}
   provide nonlinear and FPC-based effects of functional covariates,
   respectively. \item concurrent effects of functional covariates \code{X}
@@ -149,14 +152,71 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
 
   Internally, univariate smooth terms without a \code{c()}-wrapper are
   expanded into bivariate smooth terms in the original covariate and the
-  index of the functional response. Bivariate smooth terms (\code{s(), te()}
-  or \code{t2()}) without a \code{c()}-wrapper are expanded into trivariate
-  smooth terms in the original covariates and the index of the functional
-  response. Linear terms for scalar covariates or categorical covariates are
+  index of the functional response. Bivariate smooth terms (\code{s(), te(),
+  ti()} or \code{t2()}) without a \code{c()}-wrapper are expanded into
+  trivariate smooth terms in the original covariates and the index of the
+  functional response. A \code{\link[mgcv]{ti}}-term keeps its sum-to-zero
+  constraints on the covariate margins (argument \code{mc}, one entry per
+  covariate margin) and is left unconstrained over the index of the
+  response, so that e.g. \code{~ ti(z1) + ti(z2) + ti(z1, z2)} decomposes
+  \eqn{f(z_1, z_2, t)} into main effects \eqn{f_1(z_1, t)}, \eqn{f_2(z_2,
+  t)} and an interaction surface \eqn{f_{12}(z_1, z_2, t)} that contains
+  neither of them. Linear terms for scalar covariates or categorical covariates are
   expanded into varying coefficient terms, varying smoothly over the index of
-  the functional response. For factor variables, a separate smooth function
-  with its own smoothing parameter is estimated for each level of the
-  factor.\cr \cr The marginal spline basis used for the index of the the
+  the functional response. These parametric terms are set up as in
+  \code{\link[stats]{lm}}: factors, interactions (\code{~ z1 * g}, \code{~
+  g:h}) and transformations (\code{~ I(z1^2)}) are expanded into the columns
+  of the corresponding \code{\link[stats]{model.matrix}}, and each column
+  (other than the intercept) gets its own coefficient function with its own
+  smoothing parameter. For a factor \code{g} with the default treatment
+  contrasts in a model with a functional intercept, \code{~ g} thus yields
+  the functional intercept for the reference level and one difference curve
+  for each of the other levels; \code{~ 0 + g} yields a separate curve for
+  each level and no functional intercept. Contrasts set for a factor (see
+  \code{\link[stats]{contrasts}}) or via \code{options("contrasts")} are
+  respected. As in \code{lm}, \emph{ordered} factors have polynomial
+  contrasts by default: \code{~ o} for an ordered factor \code{o} yields
+  coefficient functions for the linear, quadratic, ... trend over its levels
+  (\code{o.L}, \code{o.Q}, ...), not difference curves. Use
+  \code{factor(o, ordered = FALSE)} or set
+  \code{contrasts(o) <- "contr.treatment"} for the latter.
+  Columns that are linearly dependent on preceding ones (e.g.
+  for empty cells of an interaction, or collinear numeric covariates) are
+  dropped with a warning. Factor levels without any data are dropped, and
+  \code{predict} stops with an error for factor levels that were not used in
+  the fit. If a dummy variable has the same name as a covariate (e.g.
+  level \code{"2"} of factor \code{trt} and a covariate \code{trt2}),
+  \code{coef} and \code{summary} label the former \code{trt2 [trt]}.\cr
+  \code{~ g} includes the time-constant differences between the levels of
+  \code{g}: it is not necessary to add \code{c(g)}. If \code{c()}-terms (or
+  the constant intercept) do contain the constant part of a varying
+  coefficient, as in \code{~ 0 + c(g) + g}, \code{~ c(g) + g} or \code{~
+  c(z1) + z1}, that varying coefficient is centred over the index of the
+  response so that the model is identifiable. This does not change the
+  fitted values, only their decomposition: \code{c(g)} then gives the level
+  means over the index (or their differences to the reference level if there
+  is an intercept), and the curves are deviations from these. A warning is
+  given if only some of the curves involved can be centred, e.g. for \code{~
+  0 + c(1) + g}. The same is done if the constant part is contained in a
+  smooth \code{c()}-term, as in \code{~ c(s(z1)) + z1}: then
+  \code{c(s(z1))} includes the linear effect of \code{z1} averaged over the
+  index (not for \code{algorithm = "gamm4"}).\cr
+  Note that \code{~ 0 + g} is not simply a reparameterization of \code{~
+  g}: the functional intercept uses the basis given in \code{bs.int} (20
+  basis functions by default), all other coefficient functions the one in
+  \code{bs.yindex} (5 by default). In \code{~ 0 + g}, the complete level
+  curves are thus represented in the small basis, which can smooth away
+  features they have in common. Use \code{~ g}, or increase \code{k} in
+  \code{bs.yindex}. The penalties differ as well.\cr
+  Interactions of parametric terms with smooth or functional terms cannot be
+  written with \code{:} or \code{*}, use the \code{by}-argument of
+  \code{s()} etc. instead.\cr
+  Offsets can be given as \code{offset()}-terms in the formula or in the
+  argument \code{offset} (see \code{...}), in both cases with one value per
+  functional response or as a matrix with the dimensions of the response. As
+  in \code{\link[mgcv]{predict.gam}}, offsets in the formula are included in
+  predictions for new data (and have to be supplied in \code{newdata}),
+  those in the argument \code{offset} are not.\cr \cr The marginal spline basis used for the index of the the
   functional response is specified via the \emph{global} argument
   \code{bs.yindex}. If necessary, this can be overriden for any specific term
   by supplying a \code{bs.yindex}-argument to that term in the formula, e.g.
@@ -233,6 +293,12 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   so that the global functional intercept can be interpreted as the global
   mean function.
 
+  The constraints are used for \code{s()} terms (with the default
+  \code{tensortype}) and \code{ti()} terms. Terms \code{te()} and \code{t2()} given by the user keep \code{mgcv}'s single
+  constraint \eqn{\sum_{i,t} \hat f(z_i, x_i, t) = 0}, so that they are only
+  identified up to a function of \eqn{t} that can be exchanged with the
+  functional intercept. Random effects (\code{bs = "re"}) are not constrained.
+
   The \code{family}-argument can be used to specify all of the response
   distributions and link functions described in
   \code{\link[mgcv]{family.mgcv}}. Note that  \code{family = "gaulss"} is
@@ -245,6 +311,58 @@ necessarily continuous) response \eqn{Y(t)}, response function \eqn{g},
   variance function over $t$ for responses $Y(t)$.
 }
 
+\section{Models without sum-to-zero constraints}{
+
+  To estimate \eqn{E(Y_i(t)) = g(f(z_i, t))} without splitting the surface
+  into a functional intercept and a centred effect, use a
+  \code{\link[mgcv]{ti}}-term with \code{mc = FALSE} and remove the
+  functional intercept: \code{~ -1 + ti(z, mc = FALSE)}. Apart from the
+  constraint, \code{ti(z)} is the same as \code{s(z)}. For several
+  covariates, supply one entry of \code{mc} for each covariate margin, e.g.
+  \code{~ -1 + ti(z1, z2, mc = c(FALSE, FALSE))} for \eqn{f(z_1, z_2, t)}.
+  \itemize{
+    \item An unconstrained \eqn{f(z, t)} contains all functions of \eqn{t},
+      so only one component of the model can be unconstrained: the functional
+      intercept, one \code{ti()}-term with \code{mc = FALSE}, or a factor in
+      a model without intercept (\code{~ -1 + g}). All others have to be
+      centred, as in \code{~ -1 + ti(z1, mc = FALSE) + s(z2)}. There,
+      \eqn{f(z_1, t)} includes the mean function and \eqn{f(z_2, t)} is a
+      deviation from it. Otherwise only the sum of the terms can be
+      interpreted: \code{mgcv} then removes basis functions of one of them,
+      and the split between them is arbitrary. \code{pffr} warns about
+      unconstrained \code{ti()}-terms combined with a functional intercept or
+      with each other.
+    \item Just removing the functional intercept does not remove the
+      constraints: \code{~ -1 + s(z)} is a model in which the additive
+      predictor has mean zero over the observations at each \eqn{t}.
+    \item The mean function is then no longer penalized separately from the
+      covariate effect and uses the basis given by \code{bs.yindex} instead
+      of \code{bs.int}, so fitted values differ from those of \code{~ s(z)}.
+    \item Not available for \code{algorithm = "gamm4"}.
+  }
+}
+
+\section{Estimation}{
+
+All functions are represented by spline bases with coefficients
+\eqn{\theta}{theta} that minimize the penalized criterion
+\deqn{-2\sum_{i,l} \log p\{Y_i(t_l); \theta\} + \sum_m \lambda_m \theta^\top
+S_m \theta,}{-2 sum_il log p(Y_i(t_l); theta) + sum_m lambda_m theta' S_m
+theta,}
+which treats the values \eqn{Y_i(t_l)} of a curve as conditionally
+independent given the covariates and random effects (unless \code{rho} is
+used). The penalties \eqn{\theta^\top S_m \theta}{theta' S_m theta} measure
+the roughness of the functions, with separate smoothing parameters
+\eqn{\lambda_m}{lambda_m} for each term and, for terms like \eqn{f(z, t)} and
+\eqn{\int X_i(s)\beta(s, t)\,ds}{int X_i(s) beta(s,t) ds}, for each
+direction. The default first order difference penalties over \eqn{t} shrink
+effects towards effects that are constant over \eqn{t}. Estimated effects
+(\code{\link{coef.pffr}}) and, by default, predictions
+(\code{\link{predict.pffr}}) are on the scale of the additive predictor,
+\code{fitted()} is on the scale of the response. See
+\code{vignette("function-on-scalar", package = "refund")}.
+}
+
 \section{Inference}{
 
 By default (\code{sandwich = TRUE}) standard errors and intervals use the
@@ -252,7 +370,8 @@ curve-clustered CL2 sandwich: per-curve (or per-\code{cluster}) score sums
 of the working-independence fit, each adjusted by the full block of the
 penalized hat matrix \eqn{H},
 \eqn{A_g = \{(I - H)^2\}_{gg}^{-1/2}}{A_g = ((I - H)^2)_gg^(-1/2)}
-(Bell and McCaffrey), in the Bayesian form that adds \eqn{V_p - V_e} to the
+(Bell and McCaffrey), multiplied by \eqn{G/(G-1)} for \eqn{G} curves or
+clusters, in the Bayesian form that adds \eqn{V_p - V_e} to the
 sandwich. Pointwise intervals from \code{\link{coef.pffr}},
 \code{\link{predict.pffr}} and \code{\link{pffr_predict_ci}} use
 Satterthwaite critical values, i.e. \eqn{t_\nu}{t_nu} quantiles with a
@@ -402,6 +521,12 @@ t <- attr(data3, "yindex")
 m3.sparse <- pffr(Y ~ s(xsmoo), data=data3$data, ydata=data3$ydata, yind=t)
 summary(m3.sparse)
 plot(m3.sparse,pages=1)
+
+#############################################################################
+# uncentred effect f(xsmoo, t) that includes the mean function:
+data4 <- pffr_simulate(Y ~ s(xsmoo), n=50)
+m4 <- pffr(Y ~ -1 + ti(xsmoo, mc=FALSE), yind=attr(data4, "yindex"), data=data4)
+plot(m4)
 }
 }
 \references{
@@ -416,6 +541,10 @@ Ivanescu, A., Staicu, A.-M., Scheipl, F. and Greven, S. (2015).
   F. Scheipl, J. Gertheiss, S. Greven (2016):  Generalized Functional Additive Mixed Models,
   Electronic Journal of Statistics, 10(1), 1455--1492.
   \url{https://projecteuclid.org/journals/electronic-journal-of-statistics/volume-10/issue-1/Generalized-functional-additive-mixed-models/10.1214/16-EJS1145.full}
+
+  Greven, S. and Scheipl, F. (2017). A general framework for functional
+  regression modelling. Statistical Modelling, 17(1--2), 1--35.
+  \doi{10.1177/1471082X16681317}
 }
 \seealso{
 \code{\link[mgcv]{smooth.terms}} for details of \code{mgcv} syntax

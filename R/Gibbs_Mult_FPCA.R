@@ -29,7 +29,9 @@
 #' @return A list of class \code{"fosr"} containing posterior mean estimates
 #'   (\code{beta.hat}), credible bounds (\code{beta.UB}, \code{beta.LB}),
 #'   fitted values (\code{Yhat}), random effects (\code{ranef}), and FPC
-#'   basis functions (\code{psi.pm}).
+#'   basis functions (\code{psi.pm}). \code{Yhat} and \code{ranef} have one row
+#'   per curve, in the order of the rows of the data, so rows of \code{ranef}
+#'   are identical for curves of the same subject.
 #' @importFrom splines bs
 #' @importFrom MASS mvrnorm
 #' @export
@@ -47,65 +49,23 @@ gibbs_mult_fpca = function(
   SEED = NULL
 ) {
   call <- match.call()
-  tf <- terms.formula(formula, specials = "re")
-  trmstrings <- attr(tf, "term.labels")
-  specials <- attr(tf, "specials")
-  where.re <- specials$re - 1
-  if (length(where.re) != 0) {
-    mf_fixed <- model.frame(tf[-where.re], data = data)
-    formula = tf[-where.re]
-    responsename <- attr(tf, "variables")[2][[1]]
-    ###
-    REs = list(NA, NA)
-    REs[[1]] = names(
-      eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
-    )
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
-    ###
-    formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
-    newtrmstrings <- attr(tf[-where.re], "term.labels")
-    formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
-    mf <- model.frame(formula2, data = data)
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
-  } else {
-    mf_fixed <- model.frame(tf, data = data)
-  }
-  mt_fixed <- attr(mf_fixed, "terms")
-
-  # get response (Y)
-  Y <- model.response(mf_fixed, "numeric")
-
-  # x is a matrix of fixed effects
-  # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed, contrasts)
+  ## Response, fixed and random effect design matrices for the complete rows,
+  ## sorted into contiguous blocks of subjects. Results are returned in the
+  ## original order of the rows.
+  design = multilevel_data(formula, data)
+  Y = design$Y
+  W.des = design$X
+  Z.des = design$Z
+  SUBJ = design$subject
 
   if (!is.null(SEED)) {
     set.seed(SEED)
   }
 
-  ## fixed and random effect design matrices
-  W.des = X
-  Z.des = t(as.matrix(Z))
-
   I = dim(Z.des)[2]
   D = dim(Y)[2]
   Ji = as.numeric(apply(Z.des, 2, sum))
   IJ = sum(Ji)
-
-  SUBJ = factor(apply(Z.des %*% 1:dim(Z.des)[2], 1, sum))
-
-  ## find first observation
-  firstobs = rep(NA, length(unique(SUBJ)))
-  for (i in 1:length(unique(SUBJ))) {
-    firstobs[i] = which(SUBJ %in% unique(SUBJ)[i])[1]
-  }
-  Wi = W.des[firstobs, ]
 
   ## bspline basis and penalty matrix
   Theta = bs(1:D, df = Kt, intercept = TRUE, degree = 3)
@@ -139,8 +99,7 @@ gibbs_mult_fpca = function(
   Bpsi[,, 1] = matrix(0, Kt, Kp)
   bpsi = Bpsi[,, 1]
   C = array(NA, c(IJ, Kp, N.iter))
-  C[,, 1] = matrix(rnorm(IJ * Kp, 0, .01), IJ, Kp)
-  c.mat = C[,, 1]
+  C[,, 1] = c.mat = matrix(rnorm(IJ * Kp, 0, .01), IJ, Kp)
   SIGMA = rep(NA, N.iter)
   SIGMA[1] = sig2.me
   sig2.me = SIGMA[1]
@@ -177,7 +136,7 @@ gibbs_mult_fpca = function(
 
     mean.cur = as.vector(t(ranef.cur + pcaef.cur))
 
-    sigma = solve((1 / sig2.me) * sig.W + kronecker(diag(1 / lambda.bw), P.mat))
+    sigma = solve((1 / sig2.me) * sig.W + kronecker(diag(1 / lambda.bw, p, p), P.mat))
     mu = (1 / sig2.me) * sigma %*% (t.designmat.W %*% (Y.vec - mean.cur))
 
     bw = matrix(mvrnorm(1, mu = mu, Sigma = sigma), nrow = Kt, ncol = p)
@@ -188,20 +147,20 @@ gibbs_mult_fpca = function(
     ## update b-spline parameters for subject random effects
     ###############################################################
 
-    for (subj in 1:length(unique(SUBJ))) {
+    for (subj in 1:I) {
       t.designmat.Z = t(kronecker(Theta, rep(1, Ji[subj])))
       sig.Z = kronecker(Ji[subj], t(Theta) %*% Theta)
 
       mean.cur = as.vector(
-        (fixef.cur[which(SUBJ == unique(SUBJ)[subj]), ] +
-          pcaef.cur[which(SUBJ == unique(SUBJ)[subj]), ])
+        (fixef.cur[which(SUBJ == subj), ] +
+          pcaef.cur[which(SUBJ == subj), ])
       )
 
       sigma = solve((1 / sig2.me) * sig.Z + (1 / lambda.ranef) * P.mat)
       mu = (1 / sig2.me) *
         sigma %*%
           (t.designmat.Z %*%
-            (as.vector(Y[which(SUBJ == unique(SUBJ)[subj]), ]) - mean.cur))
+            (as.vector(Y[which(SUBJ == subj), ]) - mean.cur))
 
       bz[, subj] = mvrnorm(1, mu = mu, Sigma = sigma)
     }
@@ -217,7 +176,7 @@ gibbs_mult_fpca = function(
     sigma = solve(
       (1 / sig2.me) *
         kronecker(t(c.mat) %*% c.mat, t(Theta) %*% Theta) +
-        kronecker(diag(1 / lambda.psi), P.mat)
+        kronecker(diag(1 / lambda.psi, Kp, Kp), P.mat)
     )
     mu = (1 / sig2.me) *
       sigma %*% t(kronecker(c.mat, Theta)) %*% (Y.vec - mean.cur)
@@ -347,7 +306,7 @@ gibbs_mult_fpca = function(
   psi.pm = t(svd(t(psi.pm))$u)
 
   data = if (is.null(data)) {
-    mf_fixed
+    design$frame
   } else {
     data
   }
@@ -356,9 +315,9 @@ gibbs_mult_fpca = function(
     beta.pm,
     beta.UB,
     beta.LB,
-    fixef.pm + ranef.pm,
-    ranef.pm,
-    mt_fixed,
+    restore_rows(fixef.pm + ranef.pm, design),
+    restore_rows(ranef.pm, design),
+    design$terms,
     data,
     psi.pm
   )

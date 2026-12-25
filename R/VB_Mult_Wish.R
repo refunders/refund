@@ -5,6 +5,10 @@
 #' the residual covariance surface using a Wishart prior. If prior hyperparameters
 #' are \code{NULL} they are estimated using the data.
 #'
+#' The model for curve j of subject i is \eqn{Y_{ij}(t) = x_{ij}^T \beta(t) +
+#' b_i(t) + e_{ij}(t)}{Y_ij(t) = x_ij' beta(t) + b_i(t) + e_ij(t)}. Covariates can
+#' vary within subjects.
+#'
 #' @param formula a formula indicating the structure of the proposed model.
 #' @param Kt number of spline basis functions used to estimate coefficient functions
 #' @param data an optional data frame, list or environment containing the
@@ -14,7 +18,8 @@
 #' @param alpha tuning parameter balancing second-derivative penalty and
 #' zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)
 #' @param min.iter minimum number of iterations of VB algorithm
-#' @param max.iter maximum number of iterations of VB algorithm
+#' @param max.iter maximum number of iterations of VB algorithm, with a warning
+#' if it is reached without convergence
 #' @param Az hyperparameter for inverse gamma controlling variance of spline terms
 #' for subject-level effects
 #' @param Bz hyperparameter for inverse gamma controlling variance of spline terms
@@ -24,6 +29,7 @@
 #' @param Bw hyperparameter for inverse gamma controlling variance of spline terms
 #' for population-level effects
 #' @param v hyperparameter for inverse Wishart prior on residual covariance
+#' @param tol convergence tolerance, see \code{\link{bayes_fosr}}
 #' @param verbose logical defaulting to \code{TRUE} -- should updates on progress be printed?
 #'
 #' @references
@@ -34,7 +40,10 @@
 #'
 #' @return A list of class \code{"fosr"} containing estimated coefficient
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
-#'   \code{beta.LB}), and fitted values (\code{Yhat}).
+#'   \code{beta.LB}), and fitted values (\code{Yhat}, fixed plus random effects)
+#'   with one row per curve, in the order of the rows of the data.
+#'   \code{iterations} and \code{converged} describe the convergence of the
+#'   algorithm.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
 #' @export
@@ -46,55 +55,23 @@ vb_mult_wish = function(
   Kt = 5,
   alpha = .1,
   min.iter = 10,
-  max.iter = 50,
+  max.iter = 1000,
   Az = NULL,
   Bz = NULL,
   Aw = NULL,
   Bw = NULL,
-  v = NULL
+  v = NULL,
+  tol = 1e-4
 ) {
   call <- match.call()
-  tf <- terms.formula(formula, specials = "re")
-  trmstrings <- attr(tf, "term.labels")
-  specials <- attr(tf, "specials")
-  where.re <- specials$re - 1
-  if (length(where.re) != 0) {
-    mf_fixed <- model.frame(tf[-where.re], data = data)
-    formula = tf[-where.re]
-    responsename <- attr(tf, "variables")[2][[1]]
-    ###
-    REs = list(NA, NA)
-    REs[[1]] = names(
-      eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
-    )
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
-    ###
-    formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
-    newtrmstrings <- attr(tf[-where.re], "term.labels")
-    formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
-    mf <- model.frame(formula2, data = data)
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
-  } else {
-    mf_fixed <- model.frame(tf, data = data)
-  }
-  mt_fixed <- attr(mf_fixed, "terms")
-
-  # get response (Y)
-  Y <- model.response(mf_fixed, "numeric")
-
-  # x is a matrix of fixed effects
-  # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed, contrasts)
-
-  ## fixed and random effect design matrices
-  W.des = X
-  Z.des = t(as.matrix(Z))
+  ## Response, fixed and random effect design matrices for the complete rows,
+  ## sorted into contiguous blocks of subjects. Results are returned in the
+  ## original order of the rows.
+  design = multilevel_data(formula, data)
+  Y = design$Y
+  W.des = design$X
+  Z.des = design$Z
+  SUBJ = design$subject
 
   I = dim(Z.des)[2]
   D = dim(Y)[2]
@@ -116,14 +93,14 @@ vb_mult_wish = function(
   P2 = t(Theta) %*% t(diff2) %*% diff2 %*% Theta
   P.mat = alpha * P0 + (1 - alpha) * P2
 
-  SUBJ = factor(apply(Z.des %*% 1:dim(Z.des)[2], 1, sum))
-
-  ## find first observation
-  firstobs = rep(NA, length(unique(SUBJ)))
-  for (i in 1:length(unique(SUBJ))) {
-    firstobs[i] = which(SUBJ %in% unique(SUBJ)[i])[1]
-  }
-  Wi = W.des[firstobs, ]
+  ## Hierarchically centred model for curve j of subject i:
+  ##   Y_ij = Theta (BZ_i + BW Xi_ij) + e_ij, e_ij ~ N(0, Sigma),
+  ##   BZ_i ~ N(BW W_i, (lambda P)^-1),
+  ## for subject means W_i of the covariates and deviations Xi_ij from them.
+  ## Terms with sum_j Xi_ij = 0 are omitted in the updates below.
+  X.split = split_design(W.des, SUBJ)
+  Wi = X.split$between
+  Xi = X.split$within
 
   ## data organization; these computations only need to be done once
   Y.vec = as.vector(t(Y))
@@ -131,20 +108,23 @@ vb_mult_wish = function(
   WIk = kronecker(Wi, diag(1, Kt, Kt))
   tWIW = t(WIk) %*% IIP %*% WIk
   tWI = t(WIk) %*% IIP
+  XitXi = crossprod(Xi)
+  YtXi = crossprod(Y, Xi)
 
   ## initial estimation and hyperparameter choice
   mu.q.BZ = matrix(NA, nrow = Kt, ncol = I)
-  for (subj in 1:length(unique(SUBJ))) {
+  for (subj in 1:I) {
     mu.q.BZ[, subj] = solve(kronecker(Ji[subj], t(Theta) %*% Theta)) %*%
       t(kronecker(rep(1, Ji[subj]), Theta)) %*%
-      (as.vector(t(Y[which(SUBJ == unique(SUBJ)[subj]), ])))
+      (as.vector(t(Y[which(SUBJ == subj), ])))
   }
   vec.BZ = as.vector(mu.q.BZ)
 
-  vec.BW = solve(tWIW) %*% tWI %*% vec.BZ
+  inv.BW = solve(tWIW + kronecker(XitXi, t(Theta) %*% Theta))
+  vec.BW = inv.BW %*% tWI %*% vec.BZ + inv.BW %*% as.vector(t(Theta) %*% YtXi)
   mu.q.BW = matrix(vec.BW, Kt, p)
 
-  Yhat = as.matrix(Z.des %*% t(mu.q.BZ) %*% t(Theta))
+  Yhat = as.matrix((Z.des %*% t(mu.q.BZ) + Xi %*% t(mu.q.BW)) %*% t(Theta))
 
   if (is.null(v)) {
     fpca.temp = fpca.sc(Y = Y - Yhat, pve = .95, var = TRUE)
@@ -191,21 +171,19 @@ vb_mult_wish = function(
 
   sigma.q.BZ = vector("list", I)
 
-  lpxq = c(0, 1)
-  j = 2
+  sd.Y = sd(Y)
+  state = NULL
 
   if (verbose) {
     cat("Beginning Algorithm \n")
   }
 
-  while (
-    (j < (min.iter + 2) | (lpxq[j] - lpxq[j - 1]) > 1.0E-1) & (j < max.iter)
-  ) {
+  for (iter in seq_len(max.iter)) {
     ###############################################################
     ## update b-spline parameters for subject random effects
     ###############################################################
 
-    for (subj in 1:length(unique(SUBJ))) {
+    for (subj in 1:I) {
       t.designmat.Z = t(kronecker(rep(1, Ji[subj]), Theta))
 
       sigma.q.BZ[[subj]] = solve(
@@ -217,7 +195,7 @@ vb_mult_wish = function(
       mu.q.BZ[, subj] = sigma.q.BZ[[subj]] %*%
         (t.designmat.Z %*%
           kronecker(diag(1, Ji[subj], Ji[subj]), inv.sig) %*%
-          (as.vector(t(Y[which(SUBJ == unique(SUBJ)[subj]), ]))) +
+          (as.vector(t(Y[which(SUBJ == subj), ]))) +
           (((Az + I * Kt / 2) / b.q.lambda.BZ) * P.mat) %*%
             mu.q.BW %*%
             (Wi[subj, ]))
@@ -231,11 +209,13 @@ vb_mult_wish = function(
 
     sigma.q.BW = solve(
       (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWIW) +
-        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW), P.mat)
+        kronecker(XitXi, t(Theta) %*% inv.sig %*% Theta) +
+        kronecker(diag((Aw + Kt / 2) / b.q.lambda.BW, p, p), P.mat)
     )
     mu.q.BW = matrix(
       sigma.q.BW %*%
-        (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWI %*% as.vector(mu.q.BZ)),
+        (((Az + I * Kt / 2) / b.q.lambda.BZ) * tWI %*% as.vector(mu.q.BZ) +
+          as.vector(t(Theta) %*% inv.sig %*% YtXi)),
       nrow = Kt,
       ncol = p
     )
@@ -247,12 +227,14 @@ vb_mult_wish = function(
     ###############################################################
 
     T.BZ.Z = Theta %*% mu.q.BZ %*% t(Z.des)
+    within.cur = Xi %*% beta.cur
+    Y.between = Y - within.cur
 
     mu.q.v = v + IJ
     mu.q.Psi = Psi +
-      t(Y) %*% Y -
-      t(Y) %*% t(T.BZ.Z) -
-      T.BZ.Z %*% Y +
+      t(Y.between) %*% Y.between -
+      t(Y.between) %*% t(T.BZ.Z) -
+      T.BZ.Z %*% Y.between +
       T.BZ.Z %*% t(T.BZ.Z) +
       matrix(
         apply(
@@ -265,7 +247,8 @@ vb_mult_wish = function(
         ),
         D,
         D
-      )
+      ) +
+      Theta %*% sum_var_coef(sigma.q.BW, XitXi) %*% t(Theta)
 
     inv.sig = solve(mu.q.Psi / mu.q.v)
 
@@ -290,14 +273,6 @@ vb_mult_wish = function(
     }
 
     ## lambda for random effects
-    trace.temp = sapply(
-      1:dim(W.des)[2],
-      function(p)
-        sum(diag(
-          P.mat %*%
-            sigma.q.BW[(Kt * (p - 1) + 1):(Kt * p), (Kt * (p - 1) + 1):(Kt * p)]
-        ))
-    )
     b.q.lambda.BZ = as.numeric(
       Bz +
         .5 *
@@ -307,38 +282,34 @@ vb_mult_wish = function(
               mu.q.BZ[, u] +
               sum(diag(P.mat %*% sigma.q.BZ[[u]])) -
               2 * Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BZ[, u] +
-              Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BW %*% (Wi[u, ]) +
-              Wi[u, ] %*% diag(trace.temp) %*% (Wi[u, ])
-          }))
+              Wi[u, ] %*% t(mu.q.BW) %*% P.mat %*% mu.q.BW %*% (Wi[u, ])
+          })) +
+        .5 * sum(diag(P.mat %*% sum_var_coef(sigma.q.BW, crossprod(Wi))))
     )
 
     ###############################################################
-    ## lower bound
+    ## convergence
     ###############################################################
 
-    curlpxq = .5 *
-      sum(sapply(1:I, function(u) det(sigma.q.BZ[[u]]))) +
-      .5 *
-        sum(sapply(
-          1:p,
-          function(u)
-            det(sigma.q.BW[
-              (Kt * (p - 1) + 1):(Kt * p),
-              (Kt * (p - 1) + 1):(Kt * p)
-            ])
-        )) -
-      (Az + (I * Kt) / 2) * log(b.q.lambda.BZ) -
-      (Aw + Kt / 2) * sum(b.q.lambda.BW) -
-      (v + IJ) / 2 * log(det(mu.q.Psi))
-    lpxq = c(lpxq, curlpxq)
-    j = j + 1
+    state.old = state
+    state = list(
+      W.des %*% beta.cur / sd.Y,
+      ranef.cur / sd.Y,
+      log(diag(mu.q.Psi))
+    )
+    converged = iter >= min.iter && vb_change(state, state.old) <= tol
 
     if (verbose) {
       cat(".")
     }
-  }
 
-  lpxq = lpxq[-(1:2)]
+    if (converged) {
+      break
+    }
+  }
+  if (!converged) {
+    warn_not_converged(iter)
+  }
 
   ## compute CI for fixed effects
   beta.sd = beta.LB = beta.UB = matrix(NA, nrow = p, ncol = D)
@@ -357,7 +328,7 @@ vb_mult_wish = function(
 
   ## export fitted values
   Yhat.fixed = W.des %*% beta.cur
-  Yhat = ranef.cur
+  Yhat = ranef.cur + Xi %*% beta.cur
 
   ## export various r2 values
   r2.f = 1 - (sum((Y - Yhat.fixed)^2) / (IJ * D)) / (sum((Y)^2) / (IJ * D))
@@ -367,13 +338,31 @@ vb_mult_wish = function(
   names(ret) = c("beta.pm", "beta.UB", "beta.LB", "Yhat")
 
   data = if (is.null(data)) {
-    mf_fixed
+    design$frame
   } else {
     data
   }
 
-  ret = list(beta.cur, beta.UB, beta.LB, Yhat, mt_fixed, data)
-  names(ret) = c("beta.hat", "beta.UB", "beta.LB", "Yhat", "terms", "data")
+  ret = list(
+    beta.cur,
+    beta.UB,
+    beta.LB,
+    restore_rows(Yhat, design),
+    design$terms,
+    data,
+    iter,
+    converged
+  )
+  names(ret) = c(
+    "beta.hat",
+    "beta.UB",
+    "beta.LB",
+    "Yhat",
+    "terms",
+    "data",
+    "iterations",
+    "converged"
+  )
   class(ret) = "fosr"
   ret
 }

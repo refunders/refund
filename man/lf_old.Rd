@@ -8,7 +8,7 @@ lf_old(
   X,
   argvals = seq(0, 1, l = ncol(X)),
   xind = NULL,
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   splinepars = list(bs = "ps", k = min(ceiling(n/4), 40), m = c(2, 2)),
   presmooth = TRUE
@@ -23,20 +23,23 @@ lf_old(
 
 \item{xind}{same as argvals. It will not be supported in the next version of refund.}
 
-\item{integration}{method used for numerical integration. Defaults to \code{"simpson"}'s rule
-for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-\dQuote{\code{trapezoidal}} or \code{"riemann"}. \code{"riemann"} integration is always used if
-\code{L} is specified}
+\item{integration}{Numerical integration method. The default \code{"simpson"}
+uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+on the last three intervals for even grid sizes of at least four.
+If any curve has a grid that is not equally spaced, the trapezoidal rule is
+used instead, with a message.
+The deprecated \code{"simpson_legacy"} reproduces the weights used through
+refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 
 \item{L}{an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 integration over \code{t}}
 
 \item{splinepars}{optional arguments specifying options for representing and penalizing the
 functional coefficient \eqn{\beta(t)}. Defaults to a cubic B-spline with second-order difference
-penalties, i.e. \code{list(bs="ps", m=c(2, 1))} See \code{te} or \code{s} for details}
+penalties, i.e. \code{list(bs="ps", m=c(2, 1))} See \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} for details}
 
 \item{presmooth}{logical; if true, the functional predictor is pre-smoothed prior to fitting.  See
-\code{smooth.basisPar}}
+\code{\link[fda]{smooth.basisPar}}}
 }
 \value{
 a list with the following entries
@@ -51,20 +54,20 @@ used by \code{mgcv}
 \item \code{LXname} - the name used for the \code{L} variable in the \code{formula} used by \code{mgcv}
 \item \code{presmooth} - the \code{presmooth} argument supplied to \code{lf}
 \item \code{Xfd} - an \code{fd} object from presmoothing the functional predictors using
-\code{{smooth.basisPar}}.  Only present if \code{presmooth=TRUE}.  See \code{{fd}}
+\code{\link[fda]{smooth.basisPar}}.  Only present if \code{presmooth=TRUE}.  See \code{\link[fda]{fd}}
 }
 }
 \description{
-Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in an \code{[mgcv]{gam}}-formula
-(or \code{bam} or \code{gamm} or \code{[gamm4]{gamm4}}) as constructed by
-\code{fgam}, where \eqn{\beta(t)} is an unknown coefficient function and \eqn{X_i(t)}
+Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in an \code{\link[mgcv]{gam}}-formula
+(or \code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{\link[gamm4]{gamm4}}) as constructed by
+\code{\link{fgam}}, where \eqn{\beta(t)} is an unknown coefficient function and \eqn{X_i(t)}
 is a functional predictor on the closed interval \eqn{T}. Defaults to a cubic B-spline with
 second-order difference penalties for estimating \eqn{\beta(t)}.  The functional predictor must
 be fully observed on a regular grid.
 }
 \seealso{
-\code{{fgam}}, \code{{af}}, mgcv's \code{{linear.functional.terms}},
-\code{{fgam}} for examples
+\code{\link{fgam}}, \code{\link{af}}, mgcv's \code{\link[mgcv]{linear.functional.terms}},
+\code{\link{fgam}} for examples
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com} and Fabian Scheipl

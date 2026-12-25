@@ -6,26 +6,28 @@
 #' Corresponding twice-standard error \dQuote{Bayesian} confidence bands are
 #' constructed using the method in Marra and Wood (2012). See the details.
 #'
-#' @param object an \code{pfr} object, produced by \code{{pfr}}
+#' @param object a \code{pfr} object, produced by \code{\link{pfr}}
 #' @param select index for the smooth term to be plotted, according to its position
 #'   in the model formula (and in \code{object$smooth}). Not needed if only one
 #'   multivariate term is present.
 #   Can be entered as an integer index, or as a
 #   character string containing the name of the functional predictor to be plotted.
 #' @param xval a number in the range of functional predictor to be plotted.  The surface will be plotted
-#'   with the first argument of the estimated surface fixed at this value
+#'   with the first argument of the estimated surface fixed at this value. For terms fit with
+#'   \code{Qtransform = TRUE}, a number in [0, 1] on the quantile scale
 #' @param tval a number in the domain of the functional predictor to be plotted.  The surface will be
 #'   plotted with the second argument of the estimated surface fixed at this value. Ignored if \code{xval}
 #'   is specified.
-#' @param deriv2 logical; if \code{TRUE}, plot the estimated second derivative surface along with
+#' @param deriv2 logical; if \code{TRUE}, plot the estimated second derivative of the
+#'   surface with respect to its first argument along with
 #'   Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
 #'   \code{tval} being specified
-#' @param theta numeric; viewing angle; see \code{{persp}}
-#' @param plot.type one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-#'   (to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
+#' @param theta numeric; viewing angle; see \code{\link[graphics]{persp}}
+#' @param plot.type one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+#'   (to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified
 #' @param ticktype how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}
-#' @param ... other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-#'   \code{{plot}}
+#' @param ... other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+#'   \code{\link[base]{plot}}
 #'
 #' @details The confidence bands used when plotting slices of the estimated surface or second derivative
 #' surface are the ones proposed in Marra and Wood (2012).  These are a generalization of the "Bayesian"
@@ -33,7 +35,27 @@
 #' estimated covariance matrix of the model parameters is obtained from assuming a particular Bayesian
 #' model on the parameters.
 #'
-#' @return Simply produces a plot
+#' What is plotted is the estimate of the surface \eqn{F(x,t)} itself, i.e., without the intercept
+#' and the other terms of the model. If the integration weights sum to the same value for each
+#' observation (the default), the term \eqn{\int F(X_i(t),t)dt} is subject to a sum-to-zero
+#' constraint over the observations, as other smooth terms in \code{\link[mgcv]{gam}}.
+#' The surface is evaluated over the range of the observed values of the functional predictor and
+#' its argument. For terms fit with \code{Qtransform = TRUE} in \code{\link{af}}, the first argument
+#' of the surface is the quantile \eqn{p = G_t(x)} of the functional predictor at \eqn{t}, and the
+#' surface is plotted for \eqn{p} in [0, 1].
+#'
+#' The bands for the second derivative use central second differences of the surface and do not
+#' include uncertainty about the intercept, which does not affect derivatives.
+#'
+#' For other smooths of two variables, e.g. from \code{\link{lf.vd}} or \code{te()}, the second variable
+#' of the smooth (see \code{object$smooth[[select]]$term}) takes the role of \eqn{x} and the first one
+#' the role of \eqn{t}.
+#'
+#' @return Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
+#' \code{\link[lattice]{levelplot}}. Otherwise, the plotted values are returned invisibly: for
+#' \code{plot.type="persp"} a list with the grid values \code{x} and \code{t} and the matrix
+#' \code{fit} of surface values (rows correspond to \code{x}); for the "slices" plots a data frame
+#' with columns \code{x}, \code{t}, \code{fit}, \code{se}, \code{lower} and \code{upper}.
 #' @references
 #' McLean, M. W., Hooker, G., Staicu, A.-M., Scheipl, F., and Ruppert, D. (2014). Functional
 #' generalized additive models. \emph{Journal of Computational and Graphical Statistics}, \bold{23(1)},
@@ -46,10 +68,9 @@
 #' Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 #'
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com}
-#' @seealso \code{{vis.gam}}, \code{{plot.gam}}, \code{{pfr}}, \code{{persp}},
-#'   \code{{levelplot}}
+#' @seealso \code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{pfr}}, \code{\link[graphics]{persp}},
+#'   \code{\link[lattice]{levelplot}}
 #' @importFrom mgcv vis.gam predict.gam
-#' @importFrom lattice levelplot
 #' @importFrom graphics persp
 #' @export
 #'
@@ -71,7 +92,9 @@
 #'            method="GCV.Cp", gamma=1.2, data=DTI)
 #'
 #' ## contour plot of the fitted surface
-#' vis.pfr(fit, plot.type='contour')
+#' if (requireNamespace("lattice", quietly = TRUE)) {
+#'   vis.pfr(fit, plot.type='contour')
+#' }
 #'
 #' ## similar to Figure 5 from McLean et al.
 #' ## Bands seem too conservative in some cases
@@ -90,6 +113,8 @@ vis.pfr=function(object, select=1, xval = NULL, tval = NULL, deriv2 = FALSE, the
   n.mv <- sum(trm.dim>1)
   if (!all(length(object$pfr), length(object$smooth), n.mv>0))
     stop('Model contains no smooth terms for visualization')
+  if (!(select %in% seq_along(object$smooth)))
+    stop('\"select\" must be the index of a smooth term of the model')
 
   if (!(object$smooth[[select]]$dim > 1)) {
     if (select==1 & n.mv==1) {
@@ -98,147 +123,26 @@ vis.pfr=function(object, select=1, xval = NULL, tval = NULL, deriv2 = FALSE, the
       stop('Term indicated by \"select\" is not a multivariate smooth')
     }
   }
-
-
-  # ttypes are the term types for object$smooth; fttypes for object$pfr$ft
-  #ftlist  <- c("lf", "af", "lf.vd", "peer") # This vector identifies term types that end up in ft
-  ttypes  <- object$pfr$termtype[object$pfr$termtype != "par"]
-  #fttypes <- ttypes[ttypes %in% ftlist]
-  #ftnames <- sapply(strsplit(sapply(object$pfr$ft, function(x) x$tindname),
-  #                           ".", fixed=TRUE), function(x) x[1])
-  #stopifnot(length(ttypes)  == length(object$smooth))
-  #stopifnot(length(fttypes) == length(object$pfr$ft))
-  #
-  #if (is.character(select)) {
-  #  af.ind <- which(ftnames == select & fttypes=="af")
-  #  if (!length(af.ind))  stop("Unrecognized \"select\" index")
-  #  if (length(af.ind)>1) stop("Multiple \"select\" indicess matched?")
-  #} else if (is.numeric(select)) {
-  af.ind <- which(ttypes%in%c("lf","af","peer","fpc","lf.vd"))[select]
-  #  select <- ftnames[af.ind]
-  #  if (is.na(af.ind)) stop("select entry exceeds the number of af terms")
-  #} else {
-  #  stop("Uncrecognized select type")
-  #}
-
-  # Corresponding coefficient indices
   smooth.i <- object$smooth[[select]]
-  tind <- 1:length(object$coefficients) %in%
-    c(smooth.i$first.para:smooth.i$last.para)
-  tvar <- modify_nm(smooth.i$term[2])
-  mtitle <- if (!is.null(smooth.i$QT))
-    bquote(paste(hat(F),'(p,t),   p=',hat(G)[t],'(',.(tvar),')',sep=''))
-  else
-    bquote(paste(hat(F),'(',.(tvar),',t)',sep=''))
+  if (smooth.i$dim > 2)
+    stop('Only smooths of two variables can be plotted')
 
-  if(!(length(tval)+length(xval))) {
-    # Plot entire surface (not slices)
-    temp <- list()
-    temp[[smooth.i$by]] <- 1
-    if(plot.type=='persp' ) {
-      vis.gam(object, view=paste0(tvar, c(".omat", ".tmat")), cond=temp,
-              ticktype=ticktype, theta=theta, contour.col=rev(heat.colors(100)),
-              xlab=tvar, ylab='\nt', zlab='', main=mtitle, ...)
+  ## af() and af_old() terms use different orders of the arguments
+  xpos <- grep('\\.omat$', smooth.i$term)
+  is.af <- length(xpos) == 1
+  if (!is.af) xpos <- 2
+  xname <- smooth.i$term[xpos]
 
-    } else if (plot.type=='contour'){
-      # not making use of vis.gam because want colour key/legend
-      est <- coef(object, select=select)
-      ylab=ifelse(is.null(smooth.i$QT), tvar, 'p')
-      names(est)[1:2] <- c("t", "x")
+  ## af_old() terms contain the quantiles themselves
+  Qtransform <- !is.null(smooth.i$QT) || any(unlist(lapply(object$pfr$ft, function(x)
+    isTRUE(x$Qtransform) && x$xindname == xname && x$Lname == smooth.i$by)))
 
-      lattice::levelplot(value~t*x, data=est, contour=TRUE, labels=TRUE,
-                         pretty=TRUE, xlab='t', ylab=ylab,
-                         col.regions=rev(heat.colors(100)),
-                         main=as.expression(mtitle), ...)
-    }
-  } else {
-    # Plot slice of surface
-
-    if(length(xval)+length(tval)>1){
-      warning('Specify only one value for either xval or tval.  Only first specified value will be used')
-      if(length(xval)){
-        xval=xval[1]
-        tval=NULL
-      } else{
-        tval=tval[1]
-      }
-    }
-
-    if (length(xval)) {
-      # x fixed
-      nfine <- ndefault(object$pfr$ft[[af.ind]]$xind)
-      trange <- range(object$pfr$ft[[af.ind]]$xind)
-      tvals <- seq(trange[1],trange[2],l=nfine)
-      xvals <- rep(xval,l=nfine)
-      xlab='t'
-      x=tvals
-      if(!deriv2) {
-        main=bquote(paste(hat(F)(.(round(xval,3)),t),' by t',sep=''))
-        ylab=bquote(paste(hat(F)(.(round(xval,3)),t),sep=''))
-      } else {
-        main=bquote(paste(frac(partialdiff^2,partialdiff*.(tvar)^2)*hat('F')(.(tvar),t),
-                          '|',phantom()[.(tvar)==.(round(xval,3))],' by t',sep=''))
-        ylab=bquote(paste(frac(partialdiff^2,partialdiff*.(tvar)^2)*hat('F')(.(tvar),t),
-                          '|',phantom()[.(tvar)==.(round(xval,3))],sep=''))
-      }
-    } else{
-      # t fixed
-      nfine <- ndefault(object$model[[smooth.i$term[2]]])
-      Xrange <- object$pfr$ft[[af.ind]]$Xrange
-      tvals <- rep(tval,nfine)
-      xvals <- seq(Xrange[1],Xrange[2],l=nfine)
-      xlab='x'
-      x=xvals
-      if (!deriv2) {
-        main=bquote(paste(hat(F)(.(tvar),.(round(tval,3))),' by ',.(tvar),sep=''))
-        ylab=bquote(paste(hat(F)(.(tvar),.(round(tval,3))),sep=''))
-      } else {
-        main=bquote(paste(frac(partialdiff^2,partialdiff*.(tvar)^2)*hat('F')(.(tvar),.(round(tval,3))),' by ',.(tvar),sep=''))
-        ylab=bquote(paste(frac(partialdiff^2,partialdiff*.(tvar)^2)*hat('F')(.(tvar),.(round(tval,3))),sep=''))
-      }
-
-    }
-    newdata <- list()
-    newdata[[paste(tvar,'.omat',sep='')]] <- xvals
-    newdata[[paste(tvar,'.tmat',sep='')]] <- tvals
-    newdata[[paste('L.',tvar,sep='')]] <- rep(1,l=length(xvals))
-    varnames <- all.vars(terms(object))
-    varnames <- varnames[!(varnames %in% c(paste('L.',tvar,sep=''),paste(tvar,'.tmat',sep=''),paste(tvar,'.omat',sep='')))]
-    varnames <- varnames[-1]
-    if(length(varnames)){
-      for(i in 1:length(varnames)){
-        newdata[[varnames[i]]] <-
-          rep(object$pfr$datameans[[which(names(object$pfr$datameans)==varnames[i])]],
-              l=length(xvals))
-        #matrix(object$pfr$datameans[names(object$pfr$datameans)==varnames[i]],nr=1,nc=length(newX))
-      }
-    }
-
-    lpmat <- predict.gam(object,newdata=newdata,type='lpmatrix')[,tind]
-    if(deriv2){
-      eps <- 1e-7 ## finite difference interval
-      newdata[[paste(tvar,'.tmat',sep='')]] <- tvals + eps
-      X1 <- predict.gam(object,newdata=newdata,type='lpmatrix')[,tind]
-
-      newdata[[paste(tvar,'.tmat',sep='')]] <- tvals + 2*eps
-      X2 <- predict.gam(object,newdata=newdata,type='lpmatrix')[,tind]
-
-      lpmat <- (X2-2*X1+lpmat)/eps^2
-    }
-
-    preds <- sum(object$cmX)+lpmat%*%object$coef[tind]
-    se.preds <- rowSums(lpmat%*%object$Vp[tind,tind]*lpmat)^.5
-    ucl <- preds+2*se.preds
-    lcl <- preds-2*se.preds
-    ylim <- range(ucl,lcl,preds)
-
-    par(mar=c(5.1,5.7,4.1,0.5))
-    plot(x=x,preds,ylim=ylim,type='l',main=main,ylab=ylab,xlab=xlab,...)
-    lines(x,ucl,col=2,lty=2)
-    lines(x,lcl,col=2,lty=2)
-    if(deriv2)
-      abline(h=sum(object$cmX),lty=2)
-  }
+  vis_surface(object, smooth.i, xname=xname, tname=smooth.i$term[3 - xpos],
+              xlabel=modify_nm(xname),
+              tlabel=if (is.af) 't' else modify_nm(smooth.i$term[3 - xpos]),
+              Qtransform=Qtransform, xval=xval, tval=tval, deriv2=deriv2,
+              theta=theta, plot.type=plot.type, ticktype=ticktype,
+              t.horizontal=TRUE, ...)
 }
 
 modify_nm <- function(x) {

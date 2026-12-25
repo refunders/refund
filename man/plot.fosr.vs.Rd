@@ -16,6 +16,7 @@ a figure of estimated coefficient functions.
 }
 \description{
 Given a "\code{\link{fosr.vs}}" object, produces a figure of estimated coefficient functions.
+Needs package \code{ggplot2}.
 }
 \examples{
 \dontrun{

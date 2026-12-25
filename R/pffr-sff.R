@@ -42,7 +42,8 @@
 #' @param splinepars optional arguments supplied to the \code{basistype}-term.
 #'   Defaults to a cubic tensor product B-spline with marginal second
 #'   differences, i.e. \code{list(bs="ps", m=c(2,2,2))}. See
-#'   \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} for details
+#'   \code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} for details.
+#'   Add \code{fx = TRUE} for a term without penalties.
 #'
 #' @return a list containing \itemize{ \item \code{call} a "call" to
 #'   \code{\link[mgcv]{te}} (or \code{\link[mgcv]{s}}, \code{\link[mgcv]{t2}})
@@ -92,14 +93,10 @@ sff <- function(
   integration <- match.arg(integration)
 
   # Check for non-equidistant grid and adjust integration method
-  xind_sc <- xind - min(xind)
-  xind_sc <- xind_sc / max(xind_sc)
-  diff_xind <- t(round(apply(xind_sc, 1, diff), 3))
-
   if (
     is.null(L) &&
-      any(apply(diff_xind, 1, \(x) length(unique(x))) != 1) &&
-      integration %in% c("simpson", "simpson_legacy")
+      integration %in% c("simpson", "simpson_legacy") &&
+      any(is_irregular_grid(xind))
   ) {
     warning(
       "Non-equidistant grid detected for ",
@@ -142,7 +139,7 @@ sff <- function(
   ))
 
   return(list(
-    call = call,
+    call = unpenalized_call(call),
     xind = xind[1, ],
     L = L,
     X = X,

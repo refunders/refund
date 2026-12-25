@@ -12,13 +12,14 @@ term \code{s(x, bs="peer")}; see Details.}
 
 \item{data}{a list containing the data (including any \code{by} variable)
 required by this term, with names corresponding to \code{object$term}
-(and \code{object$by}). Only the first element of this list is used.}
+(and \code{object$by}). The \code{by} variable, the weighted curves, is only
+used if the basis dimension is smaller than the number of grid points.}
 
 \item{knots}{not used, but required by the generic \code{smooth.construct}.}
 }
 \value{
 An object of class \code{"peer.smooth"}. See
-  \code{{smooth.construct}} for the elements that this object will
+  \code{\link[mgcv]{smooth.construct}} for the elements that this object will
   contain.
 }
 \description{
@@ -52,7 +53,7 @@ functional linear models - partially empirical eigenvectors for regression.
 \emph{Electronic Journal of Statistics}, 6, 323-353.
 }
 \seealso{
-\code{{peer}}
+\code{\link{peer}}
 }
 \author{
 Madan Gopal Kundu \email{mgkundu@iupui.edu} and Jonathan Gellar

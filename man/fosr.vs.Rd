@@ -14,13 +14,14 @@ fosr.vs(
 )
 }
 \arguments{
-\item{formula}{an object of class "\code{{formula}}": an expression of the model to be fitted.}
+\item{formula}{an object of class "\code{\link[stats]{formula}}": an expression of the model to be fitted.}
 
 \item{data}{a data frame that contains the variables in the model.}
 
-\item{nbasis}{number of B-spline basis functions used.}
+\item{nbasis}{number of cubic B-spline basis functions used for each coefficient function. Must be at least 4;
+smaller values are set to 4 with a warning.}
 
-\item{method}{group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation.}
+\item{method}{group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation. Defaults to "\code{ls}". The group selection methods need package \code{grpreg}.}
 
 \item{epsilon}{the convergence criterion.}
 
@@ -28,7 +29,7 @@ fosr.vs(
 }
 \value{
 A fitted fosr.vs-object, which is a list with the following elements:
-\item{formula}{an object of class "\code{{formula}}": an expression of the model to be fitted.}
+\item{formula}{an object of class "\code{\link[stats]{formula}}": an expression of the model to be fitted.}
 \item{coefficients}{the estimated coefficient functions.}
 \item{fitted.values}{the fitted curves.}
 \item{residuals}{the residual curves.}
@@ -84,7 +85,7 @@ Chen, Y., Goldsmith, J., and Ogden, T. (2016).
 Variable selection in function-on-scalar regression. \emph{Stat} 5 88-101
 }
 \seealso{
-\code{{grpreg}}
+\code{\link[grpreg]{grpreg}}
 }
 \author{
 Yakuan Chen \email{yc2641@cumc.columbia.edu}

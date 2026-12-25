@@ -4,23 +4,43 @@
 \alias{amc}
 \title{Additive model with constraints}
 \usage{
-amc(y, Xmat, S, gam.method = "REML", C = NULL, lambda = NULL, ...)
+amc(
+  y,
+  Xmat,
+  S,
+  gam.method = "REML",
+  C = NULL,
+  lambda = NULL,
+  method = gam.method,
+  ...
+)
 }
 \arguments{
 \item{y}{response vector.}
 
 \item{Xmat}{design matrix.}
 
-\item{S}{list of penalty matrices.}
+\item{S}{list of penalty matrices, each of dimension \code{ncol(Xmat)}
+times \code{ncol(Xmat)}. All of them are used, each with its own smoothing
+parameter.}
 
-\item{gam.method}{smoothing parameter selection method: "REML" for
-restricted maximum likelihood, "GCV.Cp" for generalized cross-validation.}
+\item{gam.method}{smoothing parameter selection method, passed to
+\code{\link[mgcv]{gam}} or \code{\link[mgcv]{bam}} as \code{method}:
+"REML" for restricted maximum likelihood, "GCV.Cp" for generalized
+cross-validation. The criterion is the same for both fitting functions; in
+particular, "REML" is not replaced by the default "fREML" of \code{bam}. The
+exception is "GACV.Cp", which does not work reliably in \code{bam} for
+Gaussian responses and is replaced by the nearly identical "GCV.Cp" there.
+Irrelevant if \code{lambda} is given.}
 
 \item{C}{matrix of linear constraints.  Dimension should be number of
 constraints times \code{ncol(Xmat)}.}
 
-\item{lambda}{smoothing parameter value.  If \code{NULL}, the smoothing
-parameter(s) will be estimated.}
+\item{lambda}{vector of smoothing parameter values, one for each element
+of \code{S}.  If \code{NULL}, the smoothing parameter(s) will be estimated.}
+
+\item{method}{the \code{method} argument for \code{gam} or \code{bam}, if
+different from \code{gam.method}, e.g. "fREML".}
 
 \item{\dots}{other arguments, passed to \code{\link[mgcv]{gam}} or
 \code{\link[mgcv]{bam}}.}
@@ -30,8 +50,8 @@ A list with the following elements: \item{gam}{the \code{gam}
 object returned by \code{gam} or \code{bam}.}
 \item{coefficients}{coefficients with respect to design matrix \code{Xmat},
 derived from the \code{gam()} fit.} \item{Vp, GinvXt}{outputs used by
-\code{fosr}.} \item{method}{the \code{gam.method} argument of the call to
-\code{amc}.}
+\code{fosr}.} \item{method}{the smoothing parameter selection method
+that was passed to \code{gam} or \code{bam}.}
 }
 \description{
 An internal function, called by \code{fosr()}, that fits additive models

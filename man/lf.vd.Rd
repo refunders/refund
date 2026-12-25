@@ -8,7 +8,7 @@ lf.vd(
   X,
   argvals = seq(0, 1, l = ncol(X)),
   vd = NULL,
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   basistype = c("s", "te", "t2"),
   transform = NULL,
@@ -31,9 +31,14 @@ as a matrix allows for different observations times for each subject.}
 above). Defaults to the \code{argvals} value corresponding to the last
 non-\code{NA} element of \eqn{X_i(t)}.}
 
-\item{integration}{method used for numerical integration. Defaults to \code{"simpson"}'s rule
-for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-\code{"trapezoidal"} or \code{"riemann"}.}
+\item{integration}{Numerical integration method. The default \code{"simpson"}
+uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+on the last three intervals for even grid sizes of at least four.
+For curves with a grid on their observed domain that is not equally spaced,
+the trapezoidal rule is used instead, with a message.
+The deprecated \code{"simpson_legacy"} reproduces the weights used through
+refund 0.1-40. A supplied \code{L} overrides the integration rule.
+Computed weights sum to one on each observed domain.}
 
 \item{L}{an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 integration over \code{t}. If present, overrides \code{integration}.}
@@ -52,8 +57,12 @@ block-diagonal penalty matrix (with one smoothing parameter).}
 
 \item{...}{optional arguments for basis and penalization to be passed to the
 function indicated by \code{basistype}. These could include, for example,
-\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{{te}} or
-\code{{s}} for details.}
+\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
+\code{\link[mgcv]{s}} for details.
+With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+(weighted) least squares, and has as many effective degrees of freedom as
+coefficients. A vector with one entry per margin fixes some of the margins
+of a tensor product only.}
 }
 \value{
 a list with the following entries
@@ -68,12 +77,16 @@ a list with the following entries
      used by \code{mgcv::gam}}
    \item{LXname}{the name of the \code{by} variable used by \code{s} or \code{te}
      in the \code{formula} for \code{mgcv::gam}}
+   \item{argvals, integration, vd.expr, L.user}{the common grid of the
+     curves (\code{NULL} for subject-specific \code{argvals}), the
+     integration rule, the unevaluated \code{vd} argument and whether
+     \code{L} was supplied; used by \code{\link{predict.pfr}} for new data}
 }
 \description{
 This function defines the a variable-domain functional regression term
-for inclusion in an \code{[mgcv]{gam}}-formula (or \code{[mgcv]{bam}} or
-\code{[mgcv]{gamm}} or \code{gamm4::gamm} as constructed by
-\code{{pfr}}. These are functional predictors for which each function is
+for inclusion in an \code{\link[mgcv]{gam}}-formula (or \code{\link[mgcv]{bam}} or
+\code{\link[mgcv]{gamm}} or \code{gamm4::gamm} as constructed by
+\code{\link{pfr}}. These are functional predictors for which each function is
 observed over a domain of different width.
 The default is the term \eqn{1/T_i\int_0^{T_i}X_i(t)\beta(t,T_i)dt},
 where \eqn{X_i(t)} is a functional predictor of length \eqn{T_i} and \eqn{\beta(t,T_i)}
@@ -81,7 +94,7 @@ is an unknown bivariate coefficient function. Various domain transformations
 are available, such as lagging or domain-standardizing the coordinates, or
 parameterizing the interactions; these often result in improved model fit.
 Basis choice is fully customizable using the options of
-\code{[mgcv]{s}} and \code{[mgcv]{te}}.
+\code{\link[mgcv]{s}} and \code{\link[mgcv]{te}}.
 }
 \details{
 The variable-domain functional regression model uses the term
@@ -110,7 +123,7 @@ The variable-domain functional regression model uses the term
      \item \code{"noInteraction"}: first transforms the domain as in
        \code{"standardized"}, then reduces the bivariate basis to univariate
        with no effect of \code{vd}. This would be equivalent to using
-       \code{{lf}} on the domain-standardized predictor functions.
+       \code{\link{lf}} on the domain-standardized predictor functions.
    }
 
    The practical effect of using the \code{"lagged"} basis is to increase
@@ -122,8 +135,8 @@ The variable-domain functional regression model uses the term
    These basis transformations rely on the basis constructors
    available in the \code{mgcvTrans} package. For more specific control over
    the transformations, you can use \code{bs="dt"} and/or \code{bs="pi"};
-   see \code{{smooth.construct.dt.smooth.spec}} or
-   \code{{smooth.construct.pi.smooth.spec}} for an explanation of the
+   see \code{\link{smooth.construct.dt.smooth.spec}} or
+   \code{\link{smooth.construct.pi.smooth.spec}} for an explanation of the
    options (entered through the \code{xt} argument of \code{lf.vd}/\code{s}).
 
    Note that tensor product bases are only recommended when a standardized
@@ -185,8 +198,8 @@ Gellar, Jonathan E., Elizabeth Colantuoni, Dale M. Needham, and
    109(508):1425-1439, 2014.
 }
 \seealso{
-\code{{pfr}}, \code{{lf}}, mgcv's
-   \code{{linear.functional.terms}}.
+\code{\link{pfr}}, \code{\link{lf}}, mgcv's
+   \code{\link[mgcv]{linear.functional.terms}}.
 }
 \author{
 Jonathan E. Gellar <JGellar@mathematica-mpr.com>

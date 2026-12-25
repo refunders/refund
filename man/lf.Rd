@@ -8,7 +8,7 @@ lf(
   X,
   argvals = NULL,
   xind = NULL,
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   presmooth = NULL,
   presmooth.opts = NULL,
@@ -17,23 +17,29 @@ lf(
 }
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-where \code{N} is the number of columns and \code{J} is the number of
-evaluation points. May include missing/sparse functions, which are
-indicated by \code{NA} values. Alternatively, can be an object of class
-\code{"fd"}; see \code{[fda]{fd}}.}
+where \code{N} is the number of rows and \code{J} is the number of
+evaluation points. Curves with missing values (\code{NA}) are dropped from
+the fit unless they are completed first, e.g. by \code{presmooth =
+"fpca.sc"}. Alternatively, can be an object of class
+\code{"fd"}; see \code{\link[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 as a matrix allows for different observations times for each subject. If
 \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-\code{X$basis$rangeval} if \code{X} is a \code{fd} object.)}
+\code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)}
 
 \item{xind}{same as argvals. It will not be supported in the next version of refund.}
 
-\item{integration}{method used for numerical integration. Defaults to \code{"simpson"}'s rule
-for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-\code{"trapezoidal"} or \code{"riemann"}.}
+\item{integration}{Numerical integration method. The default \code{"simpson"}
+uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+on the last three intervals for even grid sizes of at least four.
+If any curve has a grid that is not equally spaced, the trapezoidal rule is
+used instead, with a message.
+The deprecated \code{"simpson_legacy"} reproduces the weights used through
+refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 
 \item{L}{an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 integration over \code{t}. If present, overrides \code{integration}.}
@@ -41,14 +47,17 @@ integration over \code{t}. If present, overrides \code{integration}.}
 \item{presmooth}{string indicating the method to be used for preprocessing functional predictor prior
 to fitting. Options are \code{fpca.sc}, \code{fpca.face}, \code{fpca.ssvd}, \code{fpca.bspline}, and
 \code{fpca.interpolate}. Defaults to \code{NULL} indicating no preprocessing. See
-\code{{create.prep.func}}.}
+\code{\link{create.prep.func}}.}
 
 \item{presmooth.opts}{list including options passed to preprocessing method
-\code{{create.prep.func}}.}
+\code{\link{create.prep.func}}.}
 
 \item{...}{optional arguments for basis and penalization to be passed to
 \code{mgcv::s}. These could include, for example,
-\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{[mgcv]{s}} for details.}
+\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{s}} for details.
+With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+(weighted) least squares, and has as many effective degrees of freedom as
+coefficients.}
 }
 \value{
 a list with the following entries
@@ -62,18 +71,35 @@ a list with the following entries
   \item{\code{LXname}}{the name used for the \code{L} variable in the \code{formula} used by \code{mgcv}}
   \item{\code{presmooth}}{the \code{presmooth} argument supplied to \code{lf}}
   \item{\code{prep.func}}{a function that preprocesses data based on the preprocessing method specified in \code{presmooth}. See
-    \code{{create.prep.func}}}
+    \code{\link{create.prep.func}}}
 }
 \description{
 Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in an \code{mgcv::gam}-formula (or
-\code{{bam}} or \code{{gamm}} or \code{gamm4:::gamm}) as constructed by
-\code{{pfr}}, where \eqn{\beta(t)} is an unknown coefficient
+\code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{gamm4:::gamm}) as constructed by
+\code{\link{pfr}}, where \eqn{\beta(t)} is an unknown coefficient
 function and \eqn{X_i(t)} is a functional predictor on the closed interval
 \eqn{T}. See
-\code{{smooth.terms}} for a list of basis and penalty options; the
+\code{\link[mgcv]{smooth.terms}} for a list of basis and penalty options; the
 default is thin-plate regression splines, as this is the default option
-for \code{[mgcv]{s}}.
+for \code{\link[mgcv]{s}}.
 }
+\section{Model}{
+
+The term contributes
+\deqn{\int_T X_i(t)\beta(t)\,dt \approx \sum_{j=1}^J l_{ij} X_i(t_{ij})
+\beta(t_{ij})}{int_T X_i(t) beta(t) dt ~ sum_j l_ij X_i(t_ij) beta(t_ij)}
+to the linear predictor, with quadrature weights \eqn{l_{ij}}{l_ij} given by
+\code{integration} or \code{L}. It is set up as the linear functional term
+\code{s(T, by = LX)} of \pkg{mgcv}, where the matrices \code{T} and \code{LX}
+contain \eqn{t_{ij}}{t_ij} and \eqn{l_{ij} X_i(t_{ij})}{l_ij X_i(t_ij)}. With
+the default basis, the penalty is \eqn{\lambda \int \beta''(t)^2\,dt}{lambda
+int beta''(t)^2 dt}, so that strong penalization leads to a linear
+\eqn{\beta(t)}{beta(t)}, not to \eqn{\beta(t) = 0}{beta(t) = 0}. There is no
+sum-to-zero constraint on \eqn{\beta}{beta}. \code{\link{coef.pfr}} returns
+\eqn{\hat\beta(t)}{the estimated beta(t)} itself (without the weights), i.e.
+the change of the linear predictor per unit of \eqn{X} and unit of \eqn{t}.
+}
+
 \examples{
 data(DTI)
 DTI1 <- DTI[DTI$visit==1 & complete.cases(DTI),]
@@ -107,8 +133,8 @@ measurements. \emph{Journal of the Royal Statistical Society: Series C},
 61(3), 453-469.
 }
 \seealso{
-\code{{pfr}}, \code{{af}}, mgcv's \code{{smooth.terms}}
- and \code{{linear.functional.terms}}; \code{{pfr}} for additional examples
+\code{\link{pfr}}, \code{\link{af}}, mgcv's \code{\link[mgcv]{smooth.terms}}
+ and \code{\link[mgcv]{linear.functional.terms}}; \code{\link{pfr}} for additional examples
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}, Fabian Scheipl,

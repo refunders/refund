@@ -16,9 +16,10 @@
 #' @param subject.index subject id; vector of length N with each element corresponding a row of Y
 #' @param visit.index index for visits (repeated measures); vector of length N with each element corresponding a row of Y
 #' @param obsT actual time of visits at which a function is observed; vector of length N with each element corresponding a row of Y
-#' @param funcArg numeric; function argument
+#' @param funcArg numeric; function argument, an increasing vector of length \code{ncol(Y)}. It does not have to be equidistant.
+#'          Defaults to an equidistant grid on [0, 1]
 #' @param numTEvalPoints total number of evaluation time points for visits; used for pre-binning in sFPCA step; defaults to 41
-#' @param newdata an optional data frame providing predictors (i for subject id / Ltime for visit time) with which prediction is desired; defaults to NULL
+#' @param newdata an optional data frame providing predictors (i for subject id, i.e. the number of the subject in the order of their first appearance in \code{subject.index} / Ltime for visit time) with which prediction is desired; defaults to NULL
 #' 
 #' @param fbps.knots list of two vectors of knots or number of equidistanct knots for all dimensions
 #'                   for a fast bivariate \emph{P}-spline smoothing (fbps) method used to estimate a bivariate, smooth mean function; defaults to c(5,10); see \command{fbps} 
@@ -26,13 +27,13 @@
 #' @param fbps.m integer;order of differencing penalty to use for a fbps method; defaults to 2; see \command{fbps} 
 #' 
 #' @param mFPCA.pve proportion of variance explained for a mFPCA step; used to choose the number of principal components (PCs); defaults to 0.95; see \command{fpca.face} 
-#' @param mFPCA.knots number of knots to use or the vectors of knots in a mFPCA step; used for obtain a smooth estimate of a covariance function; defaults to 35; see \command{fpca.face} 
+#' @param mFPCA.knots number of knots to use or the vectors of knots in a mFPCA step; used for obtain a smooth estimate of a covariance function; vectors of knots are on the scale of \code{funcArg}; defaults to 35; see \command{fpca.face} 
 #' @param mFPCA.p integer; the degree of B-spline functions to use in a mFPCA step; defaults to 3; see \command{fpca.face} 
 #' @param mFPCA.m integer;order of differencing penalty to use in a mFPCA step; defaults to 2; see \command{fpca.face} 
 #' @param mFPCA.npc pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.face}
 #' 
 #' @param LongiModel.method model and estimation method for estimating covariance of estimated scores from a mFPCA step; 
-#'                          either KL expansion model or random effects model; defaults to fpca.sc
+#'                          either KL expansion model or random effects model (\code{'lme'}, needs package \code{lme4}); defaults to fpca.sc
 #' @param sFPCA.pve proportion of variance explained for sFPCA step; used to choose the number of principal components; defaults to 0.95; see \command{fpca.sc} 
 #' @param sFPCA.nbasis number of B-spline basis functions used in sFPCA step for estimation of the mean function and bivariate smoothing of the covariance surface; defaults to 10; see \command{fpca.sc} 
 #' @param sFPCA.npc pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.sc} 
@@ -41,26 +42,25 @@
 #' @param gam.kT dimension of basis functions to use; see \command{gam} 
 #' 
 #' @return A list with components \item{obsData }{observed data (input)}
-#' \item{i }{subject id} \item{funcArg }{function argument} \item{visitTime }{visit times}
+#' \item{i }{subject id: subjects are numbered in the order of their first appearance in \code{subject.index}} \item{funcArg }{function argument} \item{visitTime }{visit times}
 #' \item{fitted.values }{fitted values (in-sample); of the same dimension as Y} \item{fitted.values.all }{a list of which each component consists of a subject's fitted values at all pairs of evaluation points (s and T)} 
 #' \item{predicted.values }{predicted values for variables provided in newdata}
 #' \item{bivariateSmoothMeanFunc }{estimated bivariate smooth mean function}
-#' \item{mFPCA.efunctions }{estimated eigenfunction in a mFPCA step} \item{mFPCA.evalues }{estimated eigenvalues in a mFPCA step}
+#' \item{mFPCA.efunctions }{estimated eigenfunction in a mFPCA step, scaled to unit mean square: with \eqn{J} points in \code{funcArg}, \code{crossprod(mFPCA.efunctions) / J} is the identity matrix, whatever the values of \code{funcArg} (see the section on scaling)} \item{mFPCA.evalues }{estimated eigenvalues in a mFPCA step, on the scale implied by \code{mFPCA.efunctions}}
 #' \item{mFPCA.npc }{number of principal components selected with pre-specified pve in a mFPCA step} \item{mFPCA.scree.eval }{estimated eigenvalues obtained with pre-specified pve = 0.9999; for scree plot}
 #' \item{sFPCA.xiHat.bySubj }{a list of which each component consists of a subject's predicted score functions evaluated at equidistanced grid in direction of visit time, T} 
 #' \item{sFPCA.npc}{a vector of numbers of principal components selected in a sFPCA step with pre-specified pve; length of mFPCA.npc}
 #' \item{mFPCA.covar }{estimated marginal covariance} \item{sFPCA.longDynCov.k }{a list of estimated covariance of score function; length of mFPCA.npc}
 #' 
+#' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 #' @author So Young Park \email{spark13@@ncsu.edu}, Ana-Maria Staicu
 #' @export
 #' @references Park, S.Y. and Staicu, A.M. (2015). Longitudinal functional data analysis. Stat 4 212-226.
 #'
 #' 
-#' @importFrom lme4 lmer
 #' @importFrom mgcv gam s
 #' @importFrom splines spline.des
 #' @importFrom Matrix kronecker as.matrix
-#' @importFrom stats aggregate
 #'  
 #' @examples 
 #'   \dontrun{ 
@@ -263,6 +263,9 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
                       gam.method = 'REML', gam.kT = 10){
   
   
+  LongiModel.method <- match.arg(LongiModel.method)
+  if (LongiModel.method == 'lme') check_suggested("lme4", "LongiModel.method = \"lme\"")
+
   #######################################
   # Retriving info
   #######################################
@@ -282,8 +285,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   TT <- seq(min(Tij), max(Tij), length.out=numTEvalPoints)
   
   n <- length(unique(subject.index))   # number of subject
-  mi <- aggregate(subject.index, by=list(subject.index), length)[,2]
-  subject.index <- unlist(sapply(1:n, function(a) rep(a, mi[a])))
+  subject.index <- match(subject.index, unique(subject.index)) # number subjects 1, ..., n
   
   M <- length(ss)   # number of eval.points
   J <- length(TT)
@@ -305,7 +307,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   #######################################  
   new.y <- y-mu.hat
   
-  fit1 <- fpca.face(Y=new.y, pve=mFPCA.pve, 
+  fit1 <- fpca.face(Y=new.y, argvals=ss, pve=mFPCA.pve, 
                     knots=mFPCA.knots, p = mFPCA.p, m = mFPCA.m, npc = mFPCA.npc)
   phi.hat <- fit1$efunctions*sqrt(M)   # estimate eigenfunctions
   K.hat <- fit1$npc 
@@ -315,7 +317,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   marCovar.hat <- Reduce('+',lapply(seq_len(length(lambda.hat)), function(a) lambda.hat[a]*t(t(phi.hat[,a]))%*%t(phi.hat[,a]) ))
   
   # for scree plot
-  fitfit <- fpca.face(Y=new.y, pve=0.9999)
+  fitfit <- fpca.face(Y=new.y, argvals=ss, pve=0.9999)
   scree.PVE <- cumsum(fitfit$evalues)/ sum(fitfit$evalues)
   
   # binning
@@ -352,7 +354,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
     lme.coef <- lme.pred <- lme.full.pred <- lme.fit <- list()
     for(k in seq_len(K.hat)){
       lme.dat <- data.frame(Y = fit1$scores[,k]/sqrt(M), X = Tij, subj = subject.index)
-      lme.fit0 <- lmer(Y ~ (X|subj), data=lme.dat, REML = TRUE)
+      lme.fit0 <- lme4::lmer(Y ~ (X|subj), data=lme.dat, REML = TRUE)
       lme.fit[[k]] <- lme.fit0
       lme.coef[[k]] <- coef(lme.fit0)
       lme.pred[[k]] <- fitted(lme.fit0)

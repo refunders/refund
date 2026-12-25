@@ -11,7 +11,10 @@ vb_mult_fpca(
   Kt = 5,
   Kp = 2,
   alpha = 0.1,
-  argvals = NULL
+  argvals = NULL,
+  min.iter = 10,
+  max.iter = 1000,
+  tol = 1e-04
 )
 }
 \arguments{
@@ -32,13 +35,28 @@ called.}
 zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)}
 
 \item{argvals}{not currently implemented}
+
+\item{min.iter}{minimum number of iterations of the VB algorithm}
+
+\item{max.iter}{maximum number of iterations of the VB algorithm, with a
+warning if it is reached without convergence}
+
+\item{tol}{convergence tolerance, see \code{\link{bayes_fosr}}.
+\code{min.iter = 9, tol = Inf} gives the 9 iterations that were always used
+in earlier versions, but not the same results, because updates of the
+variances were corrected}
 }
 \value{
 A list of class \code{"fosr"} containing estimated coefficient
   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
   \code{beta.LB}), fitted values (\code{Yhat}), random effects
   (\code{ranef}), and the estimated residual FPC decomposition
-  (\code{fpca.obj}).
+  (\code{fpca.obj}). \code{Yhat}, \code{ranef} and the scores in
+  \code{fpca.obj} have one row per curve, in the order of the rows of the
+  data, so rows of \code{ranef} are identical for curves of the same
+  subject.
+  \code{iterations} and \code{converged} describe the convergence of the
+  algorithm.
 }
 \description{
 Fitting function for function-on-scalar regression for multilevel data.

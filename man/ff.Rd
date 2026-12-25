@@ -60,7 +60,8 @@ an experimental feature and not well tested yet; use at your own risk.}
 \item{splinepars}{optional arguments supplied to the \code{basistype}-term.
 Defaults to a cubic tensor product B-spline with marginal first difference
 penalties, i.e. \code{list(bs="ps", m=list(c(2, 1), c(2,1)))}. See
-\code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} in \pkg{mgcv} for details}
+\code{\link[mgcv]{te}} or \code{\link[mgcv]{s}} in \pkg{mgcv} for details.
+Add \code{fx = TRUE} for a term without penalties.}
 
 \item{check.ident}{check identifiability of the model spec. See Details and
 References. Defaults to \code{TRUE}.}
@@ -83,7 +84,7 @@ weights. Can't deal with any missing \eqn{X(s)}, unequal lengths of
 \eqn{X_i(s)} should work. \eqn{X_i(s)} is assumed to be numeric (duh...).
 }
 \details{
-If \code{check.ident==TRUE} and \code{basistype!="s"}  (the default), the
+If \code{check.ident==TRUE} and \code{basistype!="s"} (the default), the
 routine checks conditions for non-identifiability of the effect.  This occurs
 if a) the marginal basis for the functional covariate is rank-deficient
 (typically because the functional covariate has lower rank than the spline
@@ -100,6 +101,26 @@ of eigenvalues of the column-centred \eqn{X} accounting for at least 0.995
 of the total variance in \eqn{X_i(s)}) is at most 4. If \eqn{X_i(s)} is of very low rank,
 \code{\link{ffpc}}-term may be preferable.
 }
+\section{Model}{
+
+With quadrature weights \eqn{l_k} given by \code{integration} or \code{L}, the
+term contributes
+\deqn{\int X_i(s)\beta(t,s)\,ds \approx \sum_k l_k X_i(s_k)\beta(t,s_k)}{int
+X_i(s) beta(t,s) ds ~ sum_k l_k X_i(s_k) beta(t,s_k)}
+to the additive predictor of \eqn{Y_i(t)}. \eqn{\beta(t,s)}{beta(t,s)} is a
+tensor product spline with penalty \eqn{\lambda_s J_s(\beta) + \lambda_t
+J_t(\beta)}{lambda_s J_s(beta) + lambda_t J_t(beta)}. By default, \eqn{J_s}
+and \eqn{J_t} are sums of squared first differences of neighbouring spline
+coefficients in the directions of \eqn{s} and \eqn{t}, so that strong
+penalization leads to a constant surface, not to \eqn{\beta(t,s) =
+0}{beta(t,s) = 0}. The term is not centered: \eqn{\sum_i \int
+X_i(s)\hat\beta(t,s)\,ds = 0}{sum_i int X_i(s) beta(t,s) ds = 0} for all
+\eqn{t} holds if \eqn{\sum_i X_i(s) = 0}{sum_i X_i(s) = 0} for all \eqn{s},
+but not in general. \code{\link{coef.pffr}} returns
+\eqn{\hat\beta(t,s)}{the estimated beta(t,s)} (without the weights) on the
+scale of the additive predictor.
+}
+
 \section{Effective rank and weak identifiability}{
 
 
@@ -132,6 +153,25 @@ case. If none of these is possible, the fit is still usable, but conclusions
 about \eqn{\beta(t,s)} -- including the width and coverage of its confidence
 bands -- should be drawn with that caveat in mind. The check can be switched
 off with \code{check.ident = FALSE}.
+}
+
+\section{Isotropic bases}{
+
+
+For \code{basistype = "s"}, e.g. thin plate splines (\code{bs = "tp"}),
+\eqn{\beta(t,s)} is expanded in bivariate basis functions without separate
+marginal bases and penalties for \eqn{s} and \eqn{t}. \code{k} then is the
+total number of basis functions and says nothing about the number of basis
+functions along \eqn{s}. The comparison of the effective rank with
+\eqn{k_s} and the check for (and constraint against) kernel overlap are both
+defined in terms of the marginal basis and penalty for \eqn{s} and are
+therefore \emph{not} performed; only the warning about an effective rank of
+at most 4 is given. This does not mean that such terms are always
+identifiable: the default thin plate penalty does not penalize functions that
+are linear in \eqn{s} and \eqn{t}, so that, e.g., if all \eqn{X_i(s)}
+integrate to 0, components of \eqn{\beta(t,s)} that are constant in \eqn{s}
+and linear in \eqn{t} are neither identified by the data nor by the penalty.
+Use a tensor product basis if this may be the case.
 }
 
 \references{

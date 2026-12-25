@@ -8,26 +8,27 @@ pfr(formula = NULL, fitter = NA, method = "REML", ...)
 }
 \arguments{
 \item{formula}{a formula that could contain any of the following special terms:
-\code{{lf}()}, \code{{af}()}, \code{{lf.vd}()},
-\code{{peer}()},  \code{{fpc}()},
-or \code{{re}()}; also \code{mgcv}'s \code{{s}()},
-\code{{te}()}, or \code{{t2}()}.}
+\code{\link{lf}()}, \code{\link{af}()}, \code{\link{lf.vd}()},
+\code{\link{peer}()},  \code{\link{fpc}()},
+or \code{\link{re}()}; also \code{mgcv}'s \code{\link[mgcv]{s}()},
+\code{\link[mgcv]{te}()}, or \code{\link[mgcv]{t2}()}.}
 
 \item{fitter}{the name of the function used to estimate the model. Defaults
-to \code{{gam}} if the matrix of functional responses has less than 2e5
-data points and to \code{{bam}} if not. "gamm" (see \code{{gamm}})
-and "gamm4" (see \code{{gamm4}}) are valid options as well.}
+to \code{\link[mgcv]{gam}} for up to 1e5 observations and to
+\code{\link[mgcv]{bam}} for more. "gamm" (see \code{\link[mgcv]{gamm}})
+and "gamm4" (see \code{\link[gamm4]{gamm4}}, needs package \code{gamm4}) are valid
+options as well.}
 
 \item{method}{The smoothing parameter estimation method. Default is
-\code{"REML"}. For options, see \code{{gam}}.}
+\code{"REML"}. For options, see \code{\link[mgcv]{gam}}.}
 
-\item{...}{additional arguments that are valid for \code{{gam}} or
-\code{{bam}}. These include \code{data} and \code{family} to specify
+\item{...}{additional arguments that are valid for \code{\link[mgcv]{gam}} or
+\code{\link[mgcv]{bam}}. These include \code{data} and \code{family} to specify
 the input data and outcome family, as well as many options to control the
 estimation.}
 }
 \value{
-A fitted pfr-object, which is a \code{{gam}}-object with some
+A fitted pfr-object, which is a \code{\link[mgcv]{gam}}-object with some
   additional information in a \code{$pfr}-element. If fitter is \code{"gamm"}
   or \code{"gamm4"}, only the \code{$gam} part of the returned list is
   modified in this way.
@@ -42,9 +43,42 @@ Partially Empirical Eigenvectors for Regression (Randolph et al., 2012),
 Functional Generalized Additive Models (McLean et al., 2013),
 and
 Variable-Domain Functional Regression (Gellar et al., 2014).
-This function is a wrapper for mgcv's \code{{gam}} and its siblings
+This function is a wrapper for mgcv's \code{\link[mgcv]{gam}} and its siblings
 to fit models with a scalar (but not necessarily continuous) response.
 }
+\section{Model}{
+
+For a scalar response \eqn{y_i} with link function \eqn{g}, the model is
+\deqn{g\{E(y_i)\} = \alpha + \sum_k f_k(z_{ik}) + \sum_l \int X_{il}(t)
+\beta_l(t)\,dt + \dots}{g(E(y_i)) = alpha + sum_k f_k(z_ik) + sum_l int
+X_il(t) beta_l(t) dt + ...}
+with linear or smooth effects \eqn{f_k} of scalar covariates and
+functional terms:
+\itemize{
+\item \code{lf(X)}, \code{fpc(X)}, \code{peer(X)}: \eqn{\int X_i(t)
+\beta(t)\,dt}{int X_i(t) beta(t) dt}, with different bases and penalties for
+\eqn{\beta}{beta},
+\item \code{af(X)}: \eqn{\int F\{X_i(t), t\}\,dt}{int F(X_i(t), t) dt},
+\item \code{lf.vd(X)}: \eqn{T_i^{-1} \int_0^{T_i} X_i(t) \beta(t, T_i)
+\,dt}{(1/T_i) int_0^T_i X_i(t) beta(t, T_i) dt},
+\item \code{re(g)}: random intercepts for the levels of \code{g}.
+}
+Integrals are replaced by weighted sums over the grid points (see argument
+\code{integration} of the terms). The unknown functions are represented by
+basis expansions with coefficients \eqn{\theta}{theta} that minimize
+\deqn{D(\theta)/\phi + \sum_m \lambda_m \theta^\top S_m \theta,}{D(theta) /
+phi + sum_m lambda_m theta' S_m theta,}
+where \eqn{D} is the deviance (the residual sum of squares for Gaussian
+responses), \eqn{\phi}{phi} the scale parameter, and the penalties
+\eqn{\theta^\top S_m \theta}{theta' S_m theta} measure the roughness of the
+functions. The smoothing parameters \eqn{\lambda_m}{lambda_m} are estimated
+by \code{method}. Estimated coefficient functions, see
+\code{\link{coef.pfr}}, and by default also predictions, see
+\code{\link{predict.pfr}}, are on the scale of the linear predictor;
+\code{fitted()} returns values on the scale of the response. See
+\code{vignette("scalar-on-function", package = "refund")}.
+}
+
 \section{Warning}{
 
   Binomial responses should be specified as a numeric vector rather than as a
@@ -137,8 +171,8 @@ Variable-Domain Functional Regression for Modeling ICU Data. Journal of the
 American Statistical Association, 109(508): 1425-1439.
 }
 \seealso{
-\code{{af}}, \code{{lf}}, \code{{lf.vd}},
-  \code{{fpc}}, \code{{peer}}, \code{{re}}.
+\code{\link{af}}, \code{\link{lf}}, \code{\link{lf.vd}},
+  \code{\link{fpc}}, \code{\link{peer}}, \code{\link{re}}.
 }
 \author{
 Jonathan Gellar \email{JGellar@mathematica-mpr.com}, Mathew W. McLean,

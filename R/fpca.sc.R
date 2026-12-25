@@ -21,6 +21,44 @@
 ##' \code{'.index'} (function argument such as time point \eqn{t}), and
 ##' \code{'.value'} (observed function value \eqn{Y_i(t)}).}
 ##'
+##' @section Model:
+##' The observations are modelled as
+##' \deqn{Y_{ij} = \mu(t_{ij}) + \sum_{k=1}^{K} \xi_{ik}\phi_k(t_{ij}) +
+##' \epsilon_{ij},}{Y_ij = mu(t_ij) + sum_k xi_ik phi_k(t_ij) + e_ij,}
+##' with uncorrelated scores \eqn{\xi_{ik}}{xi_ik} with mean 0 and variance
+##' \eqn{\lambda_k}{lambda_k} and independent errors with variance
+##' \eqn{\sigma^2}{sigma^2}. \eqn{\lambda_k}{lambda_k} and
+##' \eqn{\phi_k}{phi_k} are the eigenvalues and \eqn{L^2}-orthonormal
+##' eigenfunctions of the covariance operator of the smooth curves, i.e.
+##' \eqn{\int G(s,t)\phi_k(t)\,dt = \lambda_k\phi_k(s)}{int G(s,t) phi_k(t) dt =
+##' lambda_k phi_k(s)} for their covariance function \eqn{G(s,t)}. The
+##' estimation steps are:
+##' \enumerate{
+##' \item \eqn{\mu(t)}{mu(t)} is estimated by a penalized spline smooth of all
+##' observations.
+##' \item \eqn{G(s,t)} is estimated by a penalized tensor product spline smooth of
+##' the raw covariances of the centered observations. The diagonal, which contains
+##' \eqn{\sigma^2}{sigma^2}, is left out.
+##' \item The eigenvalue problem is solved with the integral replaced by the
+##' trapezoidal rule. \eqn{K} is the smallest number of components whose
+##' eigenvalues add up to more than \code{pve} times the sum of all positive
+##' eigenvalues.
+##' \item \eqn{\sigma^2}{sigma^2} is estimated by the average difference between
+##' the raw variances and \eqn{\sum_{k \le K}\lambda_k\phi_k(t)^2}{sum_k lambda_k
+##' phi_k(t)^2} over the middle half of the domain, or by zero if this is
+##' negative. The variance of the components that are left out is part of this
+##' estimate.
+##' \item With \eqn{\Phi_i}{Phi_i} the matrix of eigenfunctions at the observed
+##' points of curve \eqn{i} and \eqn{\Lambda = \mathrm{diag}(\lambda_1, \dots,
+##' \lambda_K)}{Lambda = diag(lambda_1, ..., lambda_K)}, the scores are the best
+##' linear unbiased predictors
+##' \deqn{\hat\xi_i = (\Phi_i^\top\Phi_i + \sigma^2\Lambda^{-1})^{-1}
+##' \Phi_i^\top(Y_i - \mu_i),}{xi_i = (Phi_i'Phi_i + sigma^2 Lambda^-1)^-1
+##' Phi_i'(Y_i - mu_i),}
+##' which are the conditional expectations of the scores for Gaussian data (Yao et
+##' al., 2005).
+##' }
+##' See \code{vignette("fpca", package = "refund")} for a numerical illustration.
 ##' @param Y,ydata the user must supply either \code{Y}, a matrix of functions
 ##' observed on a regular grid, or a data frame \code{ydata} representing
 ##' irregularly observed functions. See Details.
@@ -29,11 +67,13 @@
 ##' @param argvals the argument values of the function evaluations in \code{Y},
 #'  defaults to a equidistant grid from 0 to 1.
 ##' @param random.int If \code{TRUE}, the mean is estimated by
-##' \code{\link[gamm4]{gamm4}} with random intercepts. If \code{FALSE} (the
-##' default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
+##' \code{\link[gamm4]{gamm4}} with random intercepts, which
+##' needs package \code{gamm4}. If \code{FALSE} (the default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
 ##' data as independent.
-##' @param nbasis number of B-spline basis functions used for estimation of the
-##' mean function and bivariate smoothing of the covariance surface.
+##' @param nbasis number of spline basis functions used for estimation of the
+##' mean function (thin plate regression splines) and, for each of the two
+##' margins, for bivariate smoothing of the covariance surface (tensor product
+##' of cubic regression splines).
 ##' @param pve proportion of variance explained: used to choose the number of
 ##' principal components.
 ##' @param npc prespecified value for the number of principal components (if
@@ -57,7 +97,11 @@
 ##' values. This can be very slow. If set to \code{2} (the default), a two-step
 ##' method that obtains a naive covariance estimate which is then smoothed.
 ##' @param integration quadrature method for numerical integration; only
-##' \code{'trapezoidal'} is currently supported.
+##' \code{'trapezoidal'} is currently supported, any other value is an error.
+##' The weights are computed by the internal helper \code{quadWeights()},
+##' which also provides the trapezoidal weights of \code{\link{ff}},
+##' \code{\link{lf}} and \code{\link{af}}; the default rule of those terms
+##' (Simpson) is not available here.
 ##' @return An object of class \code{fpca} containing:
 ##' \item{Yhat}{FPC approximation (projection onto leading components)
 ##' of \code{Y.pred} if specified, or else of \code{Y}.}
@@ -65,8 +109,13 @@
 ##' \times npc} matrix of estimated FPC scores.} \item{mu}{estimated mean
 ##' function (or a vector of zeroes if \code{center==FALSE}).} \item{efunctions
 ##' }{\eqn{d \times npc} matrix of estimated eigenfunctions of the functional
-##' covariance, i.e., the FPC basis functions.} \item{evalues}{estimated
-##' eigenvalues of the covariance operator, i.e., variances of FPC scores.}
+##' covariance, i.e., the FPC basis functions, evaluated on \code{argvals}.
+##' They are orthonormal in \eqn{L^2}: with \code{w} the trapezoidal
+##' quadrature weights for \code{argvals}, \code{crossprod(efunctions * w,
+##' efunctions)} is the identity matrix. See the section on scaling.}
+##' \item{evalues}{estimated
+##' eigenvalues of the covariance operator, i.e., variances of FPC scores.
+##' Like the scores, they depend on the units of \code{argvals}.}
 ##' \item{npc }{number of FPCs: either the supplied \code{npc}, or the minimum
 ##' number of basis functions needed to explain proportion \code{pve} of the
 ##' variance in the observed curves.} \item{argvals}{argument values of
@@ -75,6 +124,53 @@
 ##' each estimated curve.} \item{VarMats}{a list containing the estimated
 ##' covariance matrices for each curve in \code{Y}.} \item{crit.val}{estimated
 ##' critical values for constructing simultaneous confidence intervals.}
+##' @section Scaling of eigenfunctions, eigenvalues and scores:
+##' For every FPCA function in \pkg{refund} the returned components fit
+##' together: \code{Yhat} equals \code{mu} plus \code{scores \%*\%
+##' t(efunctions)} (for the multilevel functions: plus the visit means
+##' \code{eta} and with one such term per level), and \code{evalues} are on
+##' the scale of the variances of the columns of \code{scores}. The functions
+##' differ, however, in how the product of scores and eigenfunctions is split
+##' into its two factors, i.e. in the normalization of \code{efunctions}:
+##' \describe{
+##' \item{\code{\link{fpca.sc}}, \code{\link{mfpca.sc}}}{Evaluations of
+##' eigen\emph{functions} that are orthonormal in \eqn{L^2}: with \code{w} the
+##' trapezoidal quadrature weights for \code{argvals},
+##' \code{crossprod(efunctions * w, efunctions)} is the identity, also on
+##' non-equidistant grids. \code{evalues} are eigenvalues of the covariance
+##' operator. Scores and \code{evalues} change with the units of
+##' \code{argvals}: for a domain that is \eqn{c} times as long, \code{evalues}
+##' are multiplied by \eqn{c}.}
+##' \item{\code{\link{fpca.ssvd}}, \code{\link{fpca2s}}}{On an equidistant
+##' grid with spacing \eqn{h}, each column of \code{efunctions} satisfies
+##' \code{h * sum(efunctions[, k]^2) == 1}, a Riemann sum approximation of unit
+##' \eqn{L^2} norm (exactly for \code{fpca.ssvd}, approximately for
+##' \code{fpca2s} with \code{smooth = TRUE}, which smooths the singular
+##' vectors after normalizing them). If the spacing of \code{argvals}
+##' deviates by more than 5\% from its mean, the columns are instead scaled to
+##' \code{sum(efunctions[, k]^2) == 1}, with a warning. \code{evalues} are the
+##' sample variances of the scores.}
+##' \item{\code{\link{fpca.face}}}{Orthonormal eigen\emph{vectors}:
+##' \code{crossprod(efunctions)} is the identity and \code{evalues} are
+##' eigenvalues of the smoothed covariance \emph{matrix}, whatever the values
+##' of \code{argvals}.}
+##' \item{\code{\link{mfpca.face}}, \code{\link{fpca.lfda}}}{With \eqn{J}
+##' grid points, \code{crossprod(efunctions) / J} is the identity (unit mean
+##' square), whatever the values of \code{argvals}; this is \eqn{L^2}
+##' orthonormality for an equidistant grid on a domain of length one.
+##' \code{evalues} are eigenvalues of the covariance matrix divided by
+##' \eqn{J}.}
+##' }
+##' On an equidistant grid with \eqn{J} points and spacing \eqn{h} the
+##' conventions differ only by constants: if \code{crossprod(efunctions)} is
+##' \eqn{a} times the identity (\eqn{a = 1} for \code{fpca.face}, \eqn{a = J}
+##' for \code{mfpca.face}), then \code{efunctions / sqrt(a * h)},
+##' \code{scores * sqrt(a * h)} and \code{evalues * a * h} are on the scale
+##' used by \code{fpca.sc}, up to the difference between a Riemann sum and the
+##' trapezoidal rule. On non-equidistant grids no such conversion exists,
+##' because vectors that are orthogonal as vectors are not orthogonal in
+##' \eqn{L^2}; use \code{fpca.sc} or \code{mfpca.sc} if \eqn{L^2} eigenfunctions
+##' are needed there.
 ##' @author Jeff Goldsmith \email{jeff.goldsmith@@columbia.edu}, Sonja Greven
 ##' \email{sonja.greven@@stat.uni-muenchen.de}, Lan Huo
 ##' \email{Lan.Huo@@nyumc.org}, Lei Huang \email{huangracer@@gmail.com}, and
@@ -155,7 +251,6 @@
 ##' @export
 ##' @importFrom Matrix nearPD Matrix t as.matrix
 ##' @importFrom mgcv gam predict.gam
-##' @importFrom gamm4 gamm4
 fpca.sc <- function(
   Y = NULL,
   ydata = NULL,
@@ -175,6 +270,10 @@ fpca.sc <- function(
   integration = "trapezoidal"
 ) {
   stopifnot((!is.null(Y) && is.null(ydata)) || (is.null(Y) && !is.null(ydata)))
+  if (!identical(integration, "trapezoidal")) {
+    stop("fpca.sc: only integration = \"trapezoidal\" is supported.")
+  }
+  if (center && random.int) check_suggested("gamm4", "random.int = TRUE")
 
   # if data.frame version of ydata is provided
   sparseOrNongrid <- !is.null(ydata)
@@ -199,7 +298,7 @@ fpca.sc <- function(
   if (center) {
     if (random.int) {
       ri_data <- data.frame(y = as.vector(Y), d.vec = d.vec, id = factor(id))
-      gam0 = gamm4(
+      gam0 = gamm4::gamm4(
         y ~ s(d.vec, k = nbasis),
         random = ~ (1 | id),
         data = ri_data

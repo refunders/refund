@@ -58,12 +58,18 @@ for population-level effects}
 \value{
 A list of class \code{"fosr"} containing posterior mean estimates
   (\code{beta.hat}), credible bounds (\code{beta.UB}, \code{beta.LB}),
-  and fitted values (\code{Yhat}).
+  and fitted values (\code{Yhat}, fixed plus random effects) with one row per
+  curve, in the order of the rows of the data.
 }
 \description{
 Fitting function for function-on-scalar regression for multilevel data.
 This function estimates model parameters using a Gibbs sampler and estimates
 the residual covariance surface using a Wishart prior.
+}
+\details{
+The model for curve j of subject i is \eqn{Y_{ij}(t) = x_{ij}^T \beta(t) +
+b_i(t) + e_{ij}(t)}{Y_ij(t) = x_ij' beta(t) + b_i(t) + e_ij(t)}. Covariates can
+vary within subjects.
 }
 \references{
 Goldsmith, J., Kitago, T. (2016).

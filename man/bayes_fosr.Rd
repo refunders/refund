@@ -8,7 +8,8 @@ bayes_fosr(formula, data = NULL, est.method = "VB", cov.method = "FPCA", ...)
 }
 \arguments{
 \item{formula}{a formula indicating the structure of the proposed model.
-Random intercepts are designated using \code{\link{re}}().}
+Random intercepts are designated using \code{\link{re}}(). Rows of the data
+can be in any order.}
 
 \item{data}{an optional data frame, list or environment containing the
 variables in the model. If not found in data, the variables are taken from
@@ -37,6 +38,36 @@ can include subject-level random effects in a multilevel framework. The
 residual curve error structure can be estimated using Bayesian FPCA or a
 Wishart prior. Model parameters can be estimated using a Gibbs sampler
 or variational Bayes.
+}
+\details{
+Results for the curves are returned in the order of the rows of the data. For
+models with random intercepts, reordering the subjects does not change the
+results. Reordering the curves of the same subject changes the random numbers
+that are used for each curve, i.e. the draws of the Gibbs samplers and the
+starting values for \code{est.method = "VB"} with \code{cov.method = "FPCA"}.
+
+Curves with missing values in the response (at any point), the covariates or
+the grouping variable are not used in the fit. With random intercepts, they
+have \code{NA} rows in \code{Yhat}, \code{ranef} and the FPC scores, so that
+these results have one row for each row of the data. Without random
+intercepts, the rows are missing in the results.
+
+The variational Bayes algorithms (\code{est.method = "VB"}) stop if no element
+of the fitted values (separately for the fixed effects, the random intercepts
+and the FPC part of the residuals), relative to the standard deviation of the
+response, and of the logarithm of the residual variance changes by more than
+\code{tol} (default \code{1e-4}) in one iteration. At least \code{min.iter}
+(default 10) and at most \code{max.iter} (default 1000) iterations are used.
+There is a warning if the algorithm did not converge. These arguments can be
+supplied in \code{...}. The number of \code{iterations} and whether the
+algorithm \code{converged} are returned. Note that variational Bayes with
+\code{cov.method = "FPCA"} underestimates the uncertainty: credible bounds
+can be much narrower than those of the Gibbs sampler, in particular with
+random intercepts.
+
+With random intercepts, \code{Yhat} contains the fixed effects plus the random
+intercept of the subject. It is the same for all curves of a subject if the
+covariates do not vary within subjects.
 }
 \examples{
 

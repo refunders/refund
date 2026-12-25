@@ -17,35 +17,41 @@ vis.pfr(
 )
 }
 \arguments{
-\item{object}{an \code{pfr} object, produced by \code{{pfr}}}
+\item{object}{a \code{pfr} object, produced by \code{\link{pfr}}}
 
 \item{select}{index for the smooth term to be plotted, according to its position
 in the model formula (and in \code{object$smooth}). Not needed if only one
 multivariate term is present.}
 
 \item{xval}{a number in the range of functional predictor to be plotted.  The surface will be plotted
-with the first argument of the estimated surface fixed at this value}
+with the first argument of the estimated surface fixed at this value. For terms fit with
+\code{Qtransform = TRUE}, a number in [0, 1] on the quantile scale}
 
 \item{tval}{a number in the domain of the functional predictor to be plotted.  The surface will be
 plotted with the second argument of the estimated surface fixed at this value. Ignored if \code{xval}
 is specified.}
 
-\item{deriv2}{logical; if \code{TRUE}, plot the estimated second derivative surface along with
+\item{deriv2}{logical; if \code{TRUE}, plot the estimated second derivative of the
+surface with respect to its first argument along with
 Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
 \code{tval} being specified}
 
-\item{theta}{numeric; viewing angle; see \code{{persp}}}
+\item{theta}{numeric; viewing angle; see \code{\link[graphics]{persp}}}
 
-\item{plot.type}{one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-(to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
+\item{plot.type}{one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+(to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
 
 \item{ticktype}{how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}}
 
-\item{...}{other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-\code{{plot}}}
+\item{...}{other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+\code{\link[base]{plot}}}
 }
 \value{
-Simply produces a plot
+Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
+\code{\link[lattice]{levelplot}}. Otherwise, the plotted values are returned invisibly: for
+\code{plot.type="persp"} a list with the grid values \code{x} and \code{t} and the matrix
+\code{fit} of surface values (rows correspond to \code{x}); for the "slices" plots a data frame
+with columns \code{x}, \code{t}, \code{fit}, \code{se}, \code{lower} and \code{upper}.
 }
 \description{
 Produces perspective or contour plot views of an estimated surface corresponding
@@ -60,6 +66,22 @@ surface are the ones proposed in Marra and Wood (2012).  These are a generalizat
 intervals of Wahba (1983) with an adjustment for the uncertainty about the model intercept. The
 estimated covariance matrix of the model parameters is obtained from assuming a particular Bayesian
 model on the parameters.
+
+What is plotted is the estimate of the surface \eqn{F(x,t)} itself, i.e., without the intercept
+and the other terms of the model. If the integration weights sum to the same value for each
+observation (the default), the term \eqn{\int F(X_i(t),t)dt} is subject to a sum-to-zero
+constraint over the observations, as other smooth terms in \code{\link[mgcv]{gam}}.
+The surface is evaluated over the range of the observed values of the functional predictor and
+its argument. For terms fit with \code{Qtransform = TRUE} in \code{\link{af}}, the first argument
+of the surface is the quantile \eqn{p = G_t(x)} of the functional predictor at \eqn{t}, and the
+surface is plotted for \eqn{p} in [0, 1].
+
+The bands for the second derivative use central second differences of the surface and do not
+include uncertainty about the intercept, which does not affect derivatives.
+
+For other smooths of two variables, e.g. from \code{\link{lf.vd}} or \code{te()}, the second variable
+of the smooth (see \code{object$smooth[[select]]$term}) takes the role of \eqn{x} and the first one
+the role of \eqn{t}.
 }
 \examples{
 ################# DTI Example #####################
@@ -79,7 +101,9 @@ fit <- pfr(pasat ~ af(cca, basistype="te", k=c(8,8), m=list(c(2,3),c(2,3)), bs="
            method="GCV.Cp", gamma=1.2, data=DTI)
 
 ## contour plot of the fitted surface
-vis.pfr(fit, plot.type='contour')
+if (requireNamespace("lattice", quietly = TRUE)) {
+  vis.pfr(fit, plot.type='contour')
+}
 
 ## similar to Figure 5 from McLean et al.
 ## Bands seem too conservative in some cases
@@ -103,8 +127,8 @@ Wabha, G. (1983) "Confidence intervals" for the cross-validated smoothing spline
 Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 }
 \seealso{
-\code{{vis.gam}}, \code{{plot.gam}}, \code{{pfr}}, \code{{persp}},
-  \code{{levelplot}}
+\code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{pfr}}, \code{\link[graphics]{persp}},
+  \code{\link[lattice]{levelplot}}
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}

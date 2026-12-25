@@ -43,8 +43,11 @@ the functional predictors. Allowed only for 1D functional predictors.}
 \item{ncomp}{number of principal components. If \code{NULL}, this is chosen
 by \code{pve}.}
 
-\item{pve}{proportion of variance explained: used to choose the number of
-principal components.}
+\item{pve}{used to choose the number of principal components if \code{ncomp}
+is \code{NULL}: the smallest number of components that explain more than this
+proportion of the variance, i.e. for which the squared singular values add up
+to more than this proportion of their sum. The singular values are those of
+the matrix of decorrelated predictors multiplied by the basis matrix.}
 
 \item{nbasis}{number(s) of B-spline basis functions: either a scalar, or a
 vector of values to be compared.  For 2D predictors, tensor product
@@ -116,8 +119,14 @@ A list with components \item{gamObject}{if \code{store.gam = TRUE},
 an object of class \code{gam} (see \code{\link[mgcv]{gamObject}} in the
 \pkg{mgcv} package documentation).} \item{fhat}{coefficient function
 estimate.} \item{se}{pointwise Bayesian standard error.}
-\item{undecor.coef}{undecorrelated coefficient for covariates.}
-\item{argvals}{the supplied value of \code{argvals}.} \item{cv.table}{a
+\item{undecor.coef}{undecorrelated coefficient for covariates: the
+linear predictor is \code{cbind(1, covt) \%*\% t(undecor.coef) + xfuncs
+\%*\% fhat} (with the mean of each signal as second column if
+\code{mean.signal.term = TRUE}); see \code{\link{predict.fpcr}}.}
+\item{argvals}{the supplied value of \code{argvals}.}
+\item{mean.signal.term}{the supplied value of \code{mean.signal.term}.}
+\item{family}{the family object (also if \code{store.gam = FALSE}).}
+\item{cv.table}{a
 table giving the CV criterion for each combination of \code{nbasis} and
 \code{ncomp}, if \code{store.cv = TRUE}; otherwise, the CV criterion only
 for the optimized combination of these parameters.  Set to \code{NULL} if
@@ -148,6 +157,29 @@ fitting the model (when there are no scalar predictors other than the
 intercept, this just means the columns of the functional predictor matrix
 are de-meaned); see section 3.2 of Reiss (2006) for details.
 }
+\section{Model}{
+
+For 1D predictors \eqn{x_i(t)} observed at \eqn{t_1, \dots, t_d}, the model is
+\deqn{g\{E(y_i)\} = \alpha + z_i^\top \delta + \sum_{j=1}^d x_i(t_j) f(t_j),
+\qquad f(t) = b(t)^\top V \gamma,}{g(E(y_i)) = alpha + z_i' delta + sum_j
+x_i(t_j) f(t_j), f(t) = b(t)' V gamma,}
+with scalar covariates \eqn{z_i} (\code{covt}), B-spline basis functions
+\eqn{b(t)}, and the leading \code{ncomp} right singular vectors \eqn{V} of the
+matrix of decorrelated predictors multiplied by the basis matrix. The
+coefficients \eqn{\gamma}{gamma} are penalized by \eqn{\lambda \gamma^\top
+V^\top P V \gamma}{lambda gamma' V' P V gamma} with \eqn{P} given by
+\code{penmat}; by default this is \eqn{\lambda \int f''(t)^2\,dt}{lambda int
+f''(t)^2 dt}. \eqn{\alpha}{alpha} and \eqn{\delta}{delta} are not penalized.
+
+The functional term is a plain sum without quadrature weights. The returned
+\code{fhat} therefore depends on the number of grid points: on an equidistant
+grid with spacing \eqn{h}, \code{fhat / h} is comparable to the coefficient
+function \eqn{\beta(t)}{beta(t)} in \eqn{\int x_i(t)\beta(t)\,dt}{int x_i(t)
+beta(t) dt} that is estimated by \code{\link{pfr}}. \code{fhat} and
+\code{undecor.coef} are on the scale of the linear predictor,
+\code{fitted.values} on the scale of the response.
+}
+
 \examples{
 
 require(fda)
@@ -178,6 +210,14 @@ all.equal(gasmod1$fhat, gasmod2$fhat, gasmod3$fhat)
 # But note that, in general, you'd have to specify argvals in Method 1
 # to get the same coefficient function values as with Methods 2 & 3.
 }
+
+# Predict the octane ratings of samples that were not used for the fit
+train = 1:50
+gasmod4 = fpcr(gasoline$octane[train], xfuncs = gasoline$NIR[train, ],
+               ncomp = 20)
+pred = predict(gasmod4, xfuncs = gasoline$NIR[-train, ])
+plot(pred, gasoline$octane[-train], xlab = "Predicted", ylab = "Observed")
+abline(0, 1)
 
 ### 2D functional predictor example ###
 
@@ -226,6 +266,9 @@ models with images as predictors.  \emph{Biometrics}, 66, 61--69.
 
 Wood, S. N. (2006). \emph{Generalized Additive Models: An Introduction with
 R}. Boca Raton, FL: Chapman & Hall.
+}
+\seealso{
+\code{\link{predict.fpcr}}, \code{\link{plot.fpcr}}
 }
 \author{
 Philip Reiss \email{phil.reiss@nyumc.org}, Lan Huo

@@ -136,9 +136,10 @@ test_that("peer() with k < ncol(X) restricts the fit to a k-dimensional basis", 
   sim <- sim_peer_data()
   fit <- pfr(y ~ peer(X, pentype = "D", k = 8), data = sim$data)
 
-  # leading right singular vectors of X L^{-1}
+  # L^{-1} times the leading right singular vectors of Z L^{-1}
   L <- difference_penalty(20, order = 2)
-  V <- svd(sim$data$X %*% solve(L))$v[, 1:8]
+  Z <- sweep(sim$data$X, 2, fit$pfr$ft[[1]]$L[1, ], "*")
+  V <- qr.Q(qr(solve(L, svd(Z %*% solve(L))$v[, 1:8])))
   beta_hat <- as.numeric(
     coef(fit, coords = list(sim$argvals), se = FALSE)$value
   )
@@ -152,6 +153,66 @@ test_that("peer() with k < ncol(X) restricts the fit to a k-dimensional basis", 
     intercept + drop(sim$new$X %*% (weights * beta_hat)),
     tolerance = 1e-8
   )
+})
+
+test_that("peer() with k >= number of curves is the full PEER estimate (#152)", {
+  set.seed(152)
+  # 15 curves on 31 grid points: Z has rank 15
+  sim <- sim_peer_data(n = 15, n_grid = 31)
+  sim$data$y <- sim$data$y + rnorm(15, sd = 0.1)
+  Q <- sim$basis
+  P_Q <- crossprod(Q, solve(tcrossprod(Q), Q))
+  settings <- list(
+    D = list(
+      full = quote(peer(X, pentype = "D")),
+      reduced = quote(peer(X, pentype = "D", k = 15)),
+      L = difference_penalty(31, order = 2)
+    ),
+    DECOMP = list(
+      full = quote(peer(X, pentype = "DECOMP", Q = Q, phia = 10)),
+      reduced = quote(peer(X, pentype = "DECOMP", Q = Q, phia = 10, k = 20)),
+      L = 10 * (diag(31) - P_Q) + P_Q
+    )
+  )
+  # a curve with missing values is not used
+  data_na <- sim$data[c(1:15, 1), ]
+  data_na$X[16, 3] <- NA
+  for (nm in names(settings)) {
+    setting <- settings[[nm]]
+    # compare with the closed form of the generalized ridge estimate at the
+    # estimated smoothing parameter
+    fit <- pfr(eval(bquote(y ~ .(setting$reduced))), data = sim$data)
+    expect_length(coef(fit, select = 0, se = FALSE), 1 + setting$reduced$k)
+    beta_hat <- function(fit) {
+      as.numeric(coef(fit, coords = list(sim$argvals), se = FALSE)$value)
+    }
+    Z <- sweep(sim$data$X, 2, fit$pfr$ft[[1]]$L[1, ], "*")
+    Z <- scale(Z, scale = FALSE)
+    lambda <- fit$sp[[1]] / fit$smooth[[1]]$S.scale
+    closed_form <- drop(solve(
+      crossprod(Z) + lambda * crossprod(setting$L),
+      crossprod(Z, sim$data$y - mean(sim$data$y))
+    ))
+    size <- max(abs(closed_form))
+    expect_gt(size, 0.1)
+    expect_equal(beta_hat(fit) / size, closed_form / size, tolerance = 1e-6, info = nm)
+
+    # the REML criterion has the same optimum
+    fit_full <- pfr(eval(bquote(y ~ .(setting$full))), data = sim$data)
+    expect_equal(beta_hat(fit) / size, beta_hat(fit_full) / size, tolerance = 1e-3, info = nm)
+
+    fit_na <- pfr(eval(bquote(y ~ .(setting$reduced))), data = data_na)
+    expect_equal(beta_hat(fit_na) / size, beta_hat(fit) / size, tolerance = 1e-6, info = nm)
+  }
+})
+
+test_that("peer(pentype = 'D') uses the penalty of peer_old() (#152)", {
+  set.seed(1521)
+  sim <- sim_peer_data()
+  old <- suppressMessages(peer_old(sim$data$y, sim$data$X, pentype = "D2"))
+  expect_equal(unname(old$L), difference_penalty(20, order = 2))
+  smooth <- pfr(y ~ peer(X, pentype = "D"), data = sim$data)$smooth[[1]]
+  expect_equal(smooth$S[[1]] * smooth$S.scale, crossprod(unname(old$L)))
 })
 
 test_that("models with several peer() terms keep the covariates apart", {
@@ -196,6 +257,20 @@ test_that("peer() does not change an af() term of the same covariate", {
     unname(fit_same$pfr$ft[[1]]$L)
   )
   expect_equal(fitted(fit_same), fitted(fit_copy), tolerance = 1e-6)
+
+  # the same holds for predictions
+  new <- list(X = dat$X[1:7, ] + 0.01)
+  new_copy <- list(X = new$X, X_copy = new$X)
+  expect_equal(
+    as.numeric(predict(fit_same, newdata = new, PredOutOfRange = TRUE)),
+    as.numeric(predict(fit_copy, newdata = new_copy, PredOutOfRange = TRUE)),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    as.numeric(predict(fit_same, newdata = list(X = dat$X))),
+    as.numeric(fitted(fit_same)),
+    tolerance = 1e-6
+  )
 })
 
 test_that("peer() accepts expressions as functional covariate", {

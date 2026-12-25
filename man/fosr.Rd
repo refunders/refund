@@ -31,7 +31,7 @@ fosr(
 \item{formula}{Formula for fitting fosr. If used, data argument must not be null.}
 
 \item{Y, fdobj}{the functional responses, given as either an \eqn{n\times d}
-matrix \code{Y} or a functional data object (class \code{"[fda]{fd}"})
+matrix \code{Y} or a functional data object (class \code{"\link[fda]{fd}"})
 as in the \pkg{fda} package.}
 
 \item{data}{data frame containing the predictors and responses.}
@@ -43,15 +43,18 @@ Should ordinarily include a column of 1s.}
 functions, to be constrained to equal zero.}
 
 \item{argvals}{the \eqn{d} argument values at which the coefficient
-functions will be evaluated.}
+functions will be evaluated. For raw OLS cross-validation, supply one finite, strictly increasing grid value per response column.}
 
 \item{method}{estimation method: \code{"OLS"} for penalized ordinary least
 squares, \code{"GLS"} for penalized generalized least squares, \code{"mix"}
 for mixed effect models.}
 
 \item{gam.method}{smoothing parameter selection method, to be passed to
-\code{[mgcv]{gam}}: \code{"REML"} for restricted maximum likelihood,
-\code{"GCV.Cp"} for generalized cross-validation.}
+\code{\link[mgcv]{gam}} (or \code{\link[mgcv]{bam}} for more than 10000
+observations, see \code{\link{amc}}): \code{"REML"} for restricted maximum
+likelihood, \code{"GCV.Cp"} for generalized cross-validation. Not used if
+\code{method = "OLS"}, where the smoothing parameter is either given or
+chosen by leave-one-function-out cross-validation.}
 
 \item{cov.method}{covariance estimation method: the current options are
 naive or modified Cholesky. See Details.}
@@ -77,24 +80,24 @@ by the principal components; defaults to 0.99.}
 \item{max.iter}{maximum number of iterations if \code{method = "GLS"}.}
 
 \item{maxlam}{maximum smoothing parameter value to consider (when
-\code{lamvec=NULL}; see \code{{lofocv}}).}
+\code{lamvec=NULL}; see \code{\link{lofocv}}).}
 
 \item{cv1}{logical value indicating whether a cross-validation score should
 be computed even if a single fixed \code{lambda} is specified (when
 \code{method = "OLS"}).}
 
 \item{scale}{logical value or vector determining scaling of the matrix
-\code{X} (see \code{{scale}}, to which the value of this argument is
+\code{X} (see \code{\link[base]{scale}}, to which the value of this argument is
 passed).}
 }
 \value{
 An object of class \code{fosr}, which is a list with the following
-elements: \item{fd}{object of class \code{"{fd}"} representing the
+elements: \item{fd}{object of class \code{"\link[fda]{fd}"} representing the
 estimated coefficient functions. Its main components are a basis and a
 matrix of coefficients with respect to that basis.} \item{pca.resid}{if
 \code{method = "mix"}, an object representing a functional PCA of the
-residuals, performed by \code{{fpca.sc}} if the responses are in raw
-form or by \code{[fda]{pca.fd}} if in functional-data-object form.}
+residuals, performed by \code{\link{fpca.sc}} if the responses are in raw
+form or by \code{\link[fda]{pca.fd}} if in functional-data-object form.}
 \item{U}{if \code{method = "mix"}, an \eqn{n\times m} matrix of random
 effects, where \eqn{m} is the number of functional PC's needed to explain
 proportion \code{pve} of the residual variance. These random effects can be
@@ -105,10 +108,10 @@ of the coefficient function estimates at the points given by
 \code{argvals}.} \item{se.func}{matrix of values of the standard error
 estimates for the coefficient functions, at the points given by
 \code{argvals}.} \item{argvals}{points at which the coefficient functions
-are evaluated.} \item{fit}{fit object outputted by \code{{amc}}.}
+are evaluated.} \item{fit}{fit object outputted by \code{\link{amc}}.}
 \item{edf}{effective degrees of freedom of the fit.}
 \item{lambda}{smoothing parameter, or vector of smoothing parameters.}
-\item{cv}{cross-validated integrated squared error if \code{method="OLS"},
+\item{cv}{mean leave-one-function-out integrated squared error for OLS when cross-validation is requested (including a scalar \code{lambda} only if \code{cv1 = TRUE}),
 otherwise \code{NULL}.} \item{roughness}{value of the roughness penalty.}
 \item{resp.type}{\code{"raw"} or \code{"fd"}, indicating whether the
 responses were supplied in raw or functional-data-object form.}
@@ -118,6 +121,29 @@ Fit linear regression with functional responses and scalar predictors, with
 efficient selection of optimal smoothing parameters.
 }
 \details{
+The model is
+\deqn{Y_i(t) = \sum_{j=1}^q x_{ij}\beta_j(t) + E_i(t),}{Y_i(t) = sum_j x_ij
+beta_j(t) + E_i(t),}
+where \eqn{x_{ij}}{x_ij} are the entries of the model matrix \code{X}. The
+coefficient functions \eqn{\beta_j(t)}{beta_j(t)} are represented in a B-spline
+basis (or the basis of \code{fdobj}). For responses on a grid \eqn{t_1, \dots,
+t_d}, \code{method = "OLS"} minimizes
+\deqn{\sum_{i=1}^n \sum_{l=1}^d \{Y_i(t_l) - \sum_j x_{ij}\beta_j(t_l)\}^2 +
+\lambda \sum_j \int \beta_j^{(m)}(t)^2\,dt}{sum_i sum_l (Y_i(t_l) - sum_j
+x_ij beta_j(t_l))^2 + lambda sum_j int (D^m beta_j(t))^2 dt}
+with \eqn{m} given by \code{pen.order}. \code{method = "GLS"} replaces the sum
+of squares by \eqn{\sum_i e_i^\top \hat\Sigma^{-1} e_i}{sum_i e_i' Sigma^-1
+e_i}, where \eqn{e_i} is the vector of differences for curve \eqn{i} and
+\eqn{\hat\Sigma}{Sigma} an estimate of the residual covariance matrix, and by
+default uses a separate \eqn{\lambda_j}{lambda_j} for each coefficient
+function. \code{method = "mix"} instead adds random effects \eqn{\sum_k u_{ik}
+\sqrt{\nu_k}\phi_k(t)}{sum_k u_ik sqrt(nu_k) phi_k(t)} to the model, based on
+the leading eigenvalues \eqn{\nu_k}{nu_k} and eigenfunctions
+\eqn{\phi_k(t)}{phi_k(t)} of the covariance of the residuals of an initial
+penalized OLS fit. The estimated \eqn{\beta_j(t)}{beta_j(t)} are returned in \code{est.func}, on
+the scale of the response per unit of \eqn{x_{ij}}{x_ij}. For \code{method =
+"OLS"}, the standard errors in \code{se.func} use the empirical covariance
+matrix of the residual curves, i.e. they allow for dependence within curves.
 The GLS method requires estimating the residual covariance matrix, which
 has dimension \eqn{d\times d} when the responses are given by \code{Y}, or
 \eqn{nbasis\times nbasis} when they are given by \code{fdobj}. When
@@ -131,9 +157,29 @@ the p-value for a sphericity test (Ledoit and Wolf, 2002) applied to the
 assumption is sometimes inappropriate, e.g., for periodic functional
 responses.
 
+\strong{Standard errors of GLS fits.} For \code{method = "GLS"},
+\code{se.func} is derived from the Bayesian posterior covariance of the
+coefficients in the penalized regression for the prewhitened data (see
+\code{\link[mgcv]{vcov.gam}}), in which the estimated residual covariance
+matrix is treated as known. This is adequate if it is estimated well: in
+simulations with \eqn{d = 20} grid points, intervals \code{est.func +/- 2 *
+se.func} had an average pointwise coverage of 0.94-0.95 for \eqn{n = 30}
+curves if the true covariance was plugged in. With \code{cov.method =
+"naive"}, however, coverage was 0.67 for \eqn{n = 25}, 0.73-0.74 for
+\eqn{n = 30}, 0.80 for \eqn{n = 40}, 0.86 for \eqn{n = 60}, 0.89-0.92 for
+\eqn{n = 100} and 0.93 for \eqn{n = 200}: the fit adapts to the errors of
+the estimated covariance, so the coefficients are more variable and their
+estimated variances smaller than with the true one. What matters is the ratio
+of \eqn{n} to \eqn{d}: coverage was also 0.62 for \eqn{n = 50, d = 40}. There
+is a warning if \eqn{n < 5d}. In these cases, \code{method = "OLS"} is
+preferable: its coverage was 0.91-0.93 for \eqn{n = 30} and 0.93-0.95 for
+\eqn{n = 100}, and its estimates were at least as precise as the GLS
+estimates for \eqn{n = 30}. Results for \code{cov.method = "mod.chol"} were in
+between (0.89-0.92 for \eqn{n = 30}).
+
 There are three types of values for argument \code{lambda}:\enumerate{\item
 if \code{NULL}, the smoothing parameter is estimated by
-\code{[mgcv]{gam}} (package \pkg{mgcv}) if \code{method = "GLS"}, or
+\code{\link[mgcv]{gam}} (package \pkg{mgcv}) if \code{method = "GLS"}, or
 by \code{optimize} if \code{method = "OLS"}; \item if a scalar, this value
 is used as the smoothing parameter (but only for the initial model, if
 \code{method = "GLS"}); \item if a vector, this is used as a grid of values
@@ -190,7 +236,7 @@ Biostatistics}, 6(1), article 28.  Available at
 \url{https://pubmed.ncbi.nlm.nih.gov/21969982/}
 }
 \seealso{
-\code{{plot.fosr}}
+\code{\link{plot.fosr}}
 }
 \author{
 Philip Reiss \email{phil.reiss@nyumc.org}, Lan Huo, and Fabian

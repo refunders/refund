@@ -1002,15 +1002,16 @@ test_that("factor with 3 levels works as varying coefficient", {
   summ <- summary(m)
   expect_s3_class(summ, "summary.pffr")
 
-  # coef should return coefficients for each level
+  # coef should return the functional intercept (reference level) and one
+  # difference curve for each of the other levels (treatment contrasts)
   coefs <- coef(m)
   expect_true(is.list(coefs))
 
-  # shortlabels should include distinct level names
+  # shortlabels should include distinct names for the non-reference levels
   shortlabels <- m$pffr$short_labels
   expect_true(length(shortlabels) >= length(levels(dat$xfactor3)))
   expect_true(all(vapply(
-    levels(dat$xfactor3),
+    levels(dat$xfactor3)[-1],
     function(lvl) {
       any(grepl(lvl, shortlabels))
     },

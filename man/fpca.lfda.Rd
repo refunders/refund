@@ -38,11 +38,12 @@ fpca.lfda(
 
 \item{obsT}{actual time of visits at which a function is observed; vector of length N with each element corresponding a row of Y}
 
-\item{funcArg}{numeric; function argument}
+\item{funcArg}{numeric; function argument, an increasing vector of length \code{ncol(Y)}. It does not have to be equidistant.
+Defaults to an equidistant grid on [0, 1]}
 
 \item{numTEvalPoints}{total number of evaluation time points for visits; used for pre-binning in sFPCA step; defaults to 41}
 
-\item{newdata}{an optional data frame providing predictors (i for subject id / Ltime for visit time) with which prediction is desired; defaults to NULL}
+\item{newdata}{an optional data frame providing predictors (i for subject id, i.e. the number of the subject in the order of their first appearance in \code{subject.index} / Ltime for visit time) with which prediction is desired; defaults to NULL}
 
 \item{fbps.knots}{list of two vectors of knots or number of equidistanct knots for all dimensions
 for a fast bivariate \emph{P}-spline smoothing (fbps) method used to estimate a bivariate, smooth mean function; defaults to c(5,10); see \command{fbps}}
@@ -53,7 +54,7 @@ for a fast bivariate \emph{P}-spline smoothing (fbps) method used to estimate a 
 
 \item{mFPCA.pve}{proportion of variance explained for a mFPCA step; used to choose the number of principal components (PCs); defaults to 0.95; see \command{fpca.face}}
 
-\item{mFPCA.knots}{number of knots to use or the vectors of knots in a mFPCA step; used for obtain a smooth estimate of a covariance function; defaults to 35; see \command{fpca.face}}
+\item{mFPCA.knots}{number of knots to use or the vectors of knots in a mFPCA step; used for obtain a smooth estimate of a covariance function; vectors of knots are on the scale of \code{funcArg}; defaults to 35; see \command{fpca.face}}
 
 \item{mFPCA.p}{integer; the degree of B-spline functions to use in a mFPCA step; defaults to 3; see \command{fpca.face}}
 
@@ -62,7 +63,7 @@ for a fast bivariate \emph{P}-spline smoothing (fbps) method used to estimate a 
 \item{mFPCA.npc}{pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.face}}
 
 \item{LongiModel.method}{model and estimation method for estimating covariance of estimated scores from a mFPCA step; 
-either KL expansion model or random effects model; defaults to fpca.sc}
+either KL expansion model or random effects model (\code{'lme'}, needs package \code{lme4}); defaults to fpca.sc}
 
 \item{sFPCA.pve}{proportion of variance explained for sFPCA step; used to choose the number of principal components; defaults to 0.95; see \command{fpca.sc}}
 
@@ -76,11 +77,11 @@ either KL expansion model or random effects model; defaults to fpca.sc}
 }
 \value{
 A list with components \item{obsData }{observed data (input)}
-\item{i }{subject id} \item{funcArg }{function argument} \item{visitTime }{visit times}
+\item{i }{subject id: subjects are numbered in the order of their first appearance in \code{subject.index}} \item{funcArg }{function argument} \item{visitTime }{visit times}
 \item{fitted.values }{fitted values (in-sample); of the same dimension as Y} \item{fitted.values.all }{a list of which each component consists of a subject's fitted values at all pairs of evaluation points (s and T)} 
 \item{predicted.values }{predicted values for variables provided in newdata}
 \item{bivariateSmoothMeanFunc }{estimated bivariate smooth mean function}
-\item{mFPCA.efunctions }{estimated eigenfunction in a mFPCA step} \item{mFPCA.evalues }{estimated eigenvalues in a mFPCA step}
+\item{mFPCA.efunctions }{estimated eigenfunction in a mFPCA step, scaled to unit mean square: with \eqn{J} points in \code{funcArg}, \code{crossprod(mFPCA.efunctions) / J} is the identity matrix, whatever the values of \code{funcArg} (see the section on scaling)} \item{mFPCA.evalues }{estimated eigenvalues in a mFPCA step, on the scale implied by \code{mFPCA.efunctions}}
 \item{mFPCA.npc }{number of principal components selected with pre-specified pve in a mFPCA step} \item{mFPCA.scree.eval }{estimated eigenvalues obtained with pre-specified pve = 0.9999; for scree plot}
 \item{sFPCA.xiHat.bySubj }{a list of which each component consists of a subject's predicted score functions evaluated at equidistanced grid in direction of visit time, T} 
 \item{sFPCA.npc}{a vector of numbers of principal components selected in a sFPCA step with pre-specified pve; length of mFPCA.npc}
@@ -98,6 +99,56 @@ using numerical integration. Scores in sFPCA step are estimated under a mixed mo
 \section{Details}{
 
 A random effects model is recommended when a set of visit times for all subjects and visits is not dense in its range.
+}
+
+\section{Scaling of eigenfunctions, eigenvalues and scores}{
+
+For every FPCA function in \pkg{refund} the returned components fit
+together: \code{Yhat} equals \code{mu} plus \code{scores \%*\%
+t(efunctions)} (for the multilevel functions: plus the visit means
+\code{eta} and with one such term per level), and \code{evalues} are on
+the scale of the variances of the columns of \code{scores}. The functions
+differ, however, in how the product of scores and eigenfunctions is split
+into its two factors, i.e. in the normalization of \code{efunctions}:
+\describe{
+\item{\code{\link{fpca.sc}}, \code{\link{mfpca.sc}}}{Evaluations of
+eigen\emph{functions} that are orthonormal in \eqn{L^2}: with \code{w} the
+trapezoidal quadrature weights for \code{argvals},
+\code{crossprod(efunctions * w, efunctions)} is the identity, also on
+non-equidistant grids. \code{evalues} are eigenvalues of the covariance
+operator. Scores and \code{evalues} change with the units of
+\code{argvals}: for a domain that is \eqn{c} times as long, \code{evalues}
+are multiplied by \eqn{c}.}
+\item{\code{\link{fpca.ssvd}}, \code{\link{fpca2s}}}{On an equidistant
+grid with spacing \eqn{h}, each column of \code{efunctions} satisfies
+\code{h * sum(efunctions[, k]^2) == 1}, a Riemann sum approximation of unit
+\eqn{L^2} norm (exactly for \code{fpca.ssvd}, approximately for
+\code{fpca2s} with \code{smooth = TRUE}, which smooths the singular
+vectors after normalizing them). If the spacing of \code{argvals}
+deviates by more than 5\% from its mean, the columns are instead scaled to
+\code{sum(efunctions[, k]^2) == 1}, with a warning. \code{evalues} are the
+sample variances of the scores.}
+\item{\code{\link{fpca.face}}}{Orthonormal eigen\emph{vectors}:
+\code{crossprod(efunctions)} is the identity and \code{evalues} are
+eigenvalues of the smoothed covariance \emph{matrix}, whatever the values
+of \code{argvals}.}
+\item{\code{\link{mfpca.face}}, \code{\link{fpca.lfda}}}{With \eqn{J}
+grid points, \code{crossprod(efunctions) / J} is the identity (unit mean
+square), whatever the values of \code{argvals}; this is \eqn{L^2}
+orthonormality for an equidistant grid on a domain of length one.
+\code{evalues} are eigenvalues of the covariance matrix divided by
+\eqn{J}.}
+}
+On an equidistant grid with \eqn{J} points and spacing \eqn{h} the
+conventions differ only by constants: if \code{crossprod(efunctions)} is
+\eqn{a} times the identity (\eqn{a = 1} for \code{fpca.face}, \eqn{a = J}
+for \code{mfpca.face}), then \code{efunctions / sqrt(a * h)},
+\code{scores * sqrt(a * h)} and \code{evalues * a * h} are on the scale
+used by \code{fpca.sc}, up to the difference between a Riemann sum and the
+trapezoidal rule. On non-equidistant grids no such conversion exists,
+because vectors that are orthogonal as vectors are not orthogonal in
+\eqn{L^2}; use \code{fpca.sc} or \code{mfpca.sc} if \eqn{L^2} eigenfunctions
+are needed there.
 }
 
 \examples{

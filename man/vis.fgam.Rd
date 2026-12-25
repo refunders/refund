@@ -17,38 +17,44 @@ vis.fgam(
 )
 }
 \arguments{
-\item{object}{an \code{fgam} object, produced by \code{{fgam}}}
+\item{object}{an \code{fgam} object, produced by \code{\link{fgam}}}
 
 \item{af.term}{character; the name of the functional predictor to be plotted.  Only important
-if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}}
+if multiple \code{af} terms are fit.  Defaults to the first \code{af} term in \code{object$call}.
+If there are several \code{af} terms for the same functional predictor, the first one is plotted}
 
 \item{xval}{a number in the range of functional predictor to be plotted.  The surface will be plotted
-with the first argument of the estimated surface fixed at this value}
+with the first argument of the estimated surface fixed at this value. For terms fit with
+\code{Qtransform = TRUE}, a number in [0, 1] on the quantile scale}
 
 \item{tval}{a number in the domain of the functional predictor to be plotted.  The surface will be
 plotted with the second argument of the estimated surface fixed at this value. Ignored if \code{xval}
 is specified}
 
-\item{deriv2}{logical; if \code{TRUE}, plot the estimated second derivative surface along with
-Bayesian confidence bands.  Only implemented for the "slices" plot from either \code{xval} or
-\code{tval} being specified}
+\item{deriv2}{logical; if \code{TRUE}, plot the estimated second derivative of the surface with
+respect to its first argument along with Bayesian confidence bands.  Only implemented for the
+"slices" plot from either \code{xval} or \code{tval} being specified}
 
-\item{theta}{numeric; viewing angle; see \code{{persp}}}
+\item{theta}{numeric; viewing angle; see \code{\link[graphics]{persp}}}
 
-\item{plot.type}{one of \code{"contour"} (to use \code{{levelplot}}) or \code{"persp"}
-(to use \code{{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
+\item{plot.type}{one of \code{"contour"} (to use \code{\link[lattice]{levelplot}}) or \code{"persp"}
+(to use \code{\link[graphics]{persp}}).  Ignored if either \code{xval} or \code{tval} is specified}
 
 \item{ticktype}{how to draw the tick marks if \code{plot.type="persp"}.  Defaults to \code{"detailed"}}
 
-\item{...}{other options to be passed to \code{{persp}}, \code{{levelplot}}, or
-\code{{plot}}}
+\item{...}{other options to be passed to \code{\link[graphics]{persp}}, \code{\link[lattice]{levelplot}}, or
+\code{\link[base]{plot}}}
 }
 \value{
-Simply produces a plot
+Called for its plots. For \code{plot.type="contour"}, the \code{trellis} object produced by
+\code{\link[lattice]{levelplot}}. Otherwise, the plotted values are returned invisibly: for
+\code{plot.type="persp"} a list with the grid values \code{x} and \code{t} and the matrix
+\code{fit} of surface values (rows correspond to \code{x}); for the "slices" plots a data frame
+with columns \code{x}, \code{t}, \code{fit}, \code{se}, \code{lower} and \code{upper}.
 }
 \description{
-Produces perspective or contour plot views of an estimated surface corresponding to \code{{af}}
-terms fit using \code{{fgam}} or plots \dQuote{slices} of the estimated surface or estimated
+Produces perspective or contour plot views of an estimated surface corresponding to \code{\link{af}}
+terms fit using \code{\link{fgam}} or plots \dQuote{slices} of the estimated surface or estimated
 second derivative surface with one of its arguments fixed and corresponding twice-standard error
 \dQuote{Bayesian} confidence bands constructed using the method in Marra and Wood (2012).  See the details.
 }
@@ -58,6 +64,18 @@ surface are the ones proposed in Marra and Wood (2012).  These are a generalizat
 intervals of Wahba (1983) with an adjustment for the uncertainty about the model intercept. The
 estimated covariance matrix of the model parameters is obtained from assuming a particular Bayesian
 model on the parameters.
+
+What is plotted is the estimate of the surface \eqn{F(x,t)} itself, i.e., without the intercept
+and the other terms of the model. If the integration weights sum to the same value for each
+observation (the default), the term \eqn{\int F(X_i(t),t)dt} is subject to a sum-to-zero
+constraint over the observations, as other smooth terms in \code{\link[mgcv]{gam}}.
+The surface is evaluated over the range of the observed values of the functional predictor and
+its argument. For terms fit with \code{Qtransform = TRUE} in \code{\link{af}}, the first argument
+of the surface is the quantile \eqn{p = G_t(x)} of the functional predictor at \eqn{t}, and the
+surface is plotted for \eqn{p} in [0, 1].
+
+The bands for the second derivative use central second differences of the surface and do not
+include uncertainty about the intercept, which does not affect derivatives.
 }
 \examples{
 ################# DTI Example #####################
@@ -79,20 +97,25 @@ X <- X[!ind,]
 ## third order marginal difference penalties
 ## specifying gamma>1 enforces more smoothing when using GCV
 ## to choose smoothing parameters
-#fit <- fgam(y~af(X,splinepars=list(k=c(8,8),m=list(c(2,3),c(2,3)))),gamma=1.2)
+fit <- fgam(y ~ af(X, k = c(8, 8), m = list(c(2, 3), c(2, 3)), bs = "ps"),
+            gamma = 1.2)
 
-## contour plot of the fitted surface
-#vis.fgam(fit,plot.type='contour')
+## perspective and contour plot of the fitted surface
+vis.fgam(fit)
+if (requireNamespace("lattice", quietly = TRUE)) {
+  vis.fgam(fit, plot.type = 'contour')
+}
 
 ## similar to Figure 5 from McLean et al.
 ## Bands seem too conservative in some cases
-#xval <- runif(1, min(fit$fgam$ft[[1]]$Xrange), max(fit$fgam$ft[[1]]$Xrange))
-#tval <- runif(1, min(fit$fgam$ft[[1]]$xind), max(fit$fgam$ft[[1]]$xind))
-#par(mfrow=c(4, 1))
-#vis.fgam(fit, af.term='X', deriv2=FALSE, xval=xval)
-#vis.fgam(fit, af.term='X', deriv2=FALSE, tval=tval)
-#vis.fgam(fit, af.term='X', deriv2=TRUE, xval=xval)
-#vis.fgam(fit, af.term='X', deriv2=TRUE, tval=tval)
+xval <- runif(1, min(fit$fgam$ft[[1]]$Xrange), max(fit$fgam$ft[[1]]$Xrange))
+tval <- runif(1, min(fit$fgam$ft[[1]]$xind), max(fit$fgam$ft[[1]]$xind))
+op <- par(mfrow = c(2, 2))
+vis.fgam(fit, af.term = 'X', deriv2 = FALSE, xval = xval)
+vis.fgam(fit, af.term = 'X', deriv2 = FALSE, tval = tval)
+vis.fgam(fit, af.term = 'X', deriv2 = TRUE, xval = xval)
+vis.fgam(fit, af.term = 'X', deriv2 = TRUE, tval = tval)
+par(op)
 }
 \references{
 McLean, M. W., Hooker, G., Staicu, A.-M., Scheipl, F., and Ruppert, D. (2014). Functional
@@ -106,8 +129,8 @@ Wabha, G. (1983) "Confidence intervals" for the cross-validated smoothing spline
 Royal Statistical Society, Series B}, \bold{45(1)}, pp. 133--150.
 }
 \seealso{
-\code{{vis.gam}}, \code{{plot.gam}}, \code{{fgam}}, \code{{persp}},
-\code{{levelplot}}
+\code{\link[mgcv]{vis.gam}}, \code{\link[mgcv]{plot.gam}}, \code{\link{fgam}}, \code{\link[graphics]{persp}},
+\code{\link[lattice]{levelplot}}
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}

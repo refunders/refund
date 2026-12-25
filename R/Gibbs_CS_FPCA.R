@@ -39,7 +39,6 @@
 #'   (\code{beta.hat}), credible bounds (\code{beta.UB}, \code{beta.LB}),
 #'   fitted values (\code{Yhat}), and FPC basis functions (\code{psi.pm}).
 #' @importFrom MASS mvrnorm
-#' @importFrom lme4 mkReTrms findbars
 #' @export
 #'
 gibbs_cs_fpca = function(
@@ -72,19 +71,11 @@ gibbs_cs_fpca = function(
     REs[[1]] = names(
       eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
     )
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
     ###
     formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
     newtrmstrings <- attr(tf[-where.re], "term.labels")
     formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
     mf <- model.frame(formula2, data = data)
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
   } else {
     mf_fixed <- model.frame(tf, data = data)
   }
@@ -99,7 +90,7 @@ gibbs_cs_fpca = function(
 
   # x is a matrix of fixed effects
   # automatically adds in intercept
-  W.des = X <- model.matrix(mt_fixed, mf_fixed, contrasts)
+  W.des = X <- model.matrix(mt_fixed, mf_fixed)
 
   ## subject covariates
   I = dim(X)[1]
@@ -204,7 +195,7 @@ gibbs_cs_fpca = function(
     sigma = solve(
       (1 / sig2.me) *
         kronecker(t(c.mat) %*% c.mat, t(Theta) %*% Theta) +
-        kronecker(diag(1 / lambda.psi), P.mat)
+        kronecker(diag(1 / lambda.psi, Kp, Kp), P.mat)
     )
     mu = (1 / sig2.me) *
       sigma %*% t(kronecker(c.mat, Theta)) %*% (Y.vec - mean.cur)

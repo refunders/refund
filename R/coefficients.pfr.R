@@ -62,7 +62,9 @@ coefficients.pfr <- function(object, select=1, coords=NULL, n=NULL,
 
   object$coefficients[is.na(object$coefficients)] <- 0 #Zero out singular coefs
   smooth.i <- object$smooth[[select]]
-  smooth.type <- object$pfr$termtype[object$pfr$termtype != "par"][select]
+  # position of the functional covariate among the arguments of af() terms
+  xpos <- grep("\\.omat$", smooth.i$term)
+  Qtransform <- Qtransform & length(xpos)==1
   first <- smooth.i$first.para
   last  <- smooth.i$last.para
 
@@ -84,8 +86,7 @@ coefficients.pfr <- function(object, select=1, coords=NULL, n=NULL,
       else if (length(n)!=smooth.i$dim)
         stop("length of n must match the number of terms of the smooth")
       coords <- mapply(function(x,y,z) {
-        if (Qtransform & smooth.type=="af" & z==2)
-          #        if (Qtransform & !is.null(smooth.i$QT) & z==2)
+        if (Qtransform && z==xpos)
           seq(0,1,length=y)
         else
           seq(min(x), max(x), length=y)
@@ -124,9 +125,12 @@ coefficients.pfr <- function(object, select=1, coords=NULL, n=NULL,
               else if (length(n) != length(newtrms))
                 stop("length(n) must match the number of arguments not included in coords")
               # Create new coordinates for newtrms based on n
-              newcoords <- mapply(function(x,y) {
-                seq(min(x), max(x), length=y)
-              }, object$model[newtrms], n, SIMPLIFY=FALSE)
+              newcoords <- mapply(function(x,y,nm) {
+                if (Qtransform && nm==smooth.i$term[xpos])
+                  seq(0, 1, length=y)
+                else
+                  seq(min(x), max(x), length=y)
+              }, object$model[newtrms], n, newtrms, SIMPLIFY=FALSE)
               coords <- c(coords, newcoords)
             }
       }
@@ -137,19 +141,21 @@ coefficients.pfr <- function(object, select=1, coords=NULL, n=NULL,
     if (smooth.i$by!="NA")
       coef.i[smooth.i$by] <- 1
 
-    if (Qtransform & smooth.type=="af") {
-      if (is.null(smooth.i$QT)) {
-        x0 <- as.vector(object$model[[smooth.i$term[2]]])
-        t0 <- as.vector(object$model[[smooth.i$term[1]]])
-      } else {
-        tf <- smooth.i$tf[[1]]
-        x0 <- environment(tf)$x0
-        t0 <- environment(tf)$t0
-      }
+    # af_old() terms contain the quantiles themselves
+    is.quantile <- any(unlist(lapply(object$pfr$ft, function(x) {
+      isTRUE(x$Qtransform) && x$xindname %in% smooth.i$term && x$Lname==smooth.i$by
+    })))
+    oldx <- if (Qtransform) coef.i[,xpos]
+    if (Qtransform && !is.null(smooth.i$QT)) {
+      # fit on the quantile scale: no need to transform there and back
+      smooth.i <- untransformed_smooth(smooth.i)
+    } else if (Qtransform && !is.quantile) {
+      x0 <- as.vector(object$model[[smooth.i$term[xpos]]])
+      t0 <- as.vector(object$model[[smooth.i$term[3-xpos]]])
 
       idx <- factor(t0)
-      newidx <- factor(coef.i[,1])
-      oldx = newx <- coef.i[,2]
+      newidx <- factor(coef.i[,3-xpos])
+      newx <- oldx
 
       tmp <- tapply(x0, t0, function(y) y, simplify=F)
       for (lev in levels(newidx)) {
@@ -159,16 +165,16 @@ coefficients.pfr <- function(object, select=1, coords=NULL, n=NULL,
           u1 <- as.numeric(levels(idx))
           idx1 <- which(u1 == max(u1[u1<as.numeric(lev)]))
           idx2 <- which(u1 == min(u1[u1>as.numeric(lev)]))
-          bounds <- sapply(c(idx1, idx2), function(i) {
+          bounds <- matrix(sapply(c(idx1, idx2), function(i) {
             quantile(tmp[[i]], newx[newidx==lev])
-          })
+          }), ncol=2)
           apply(bounds, 1, function(y) {
             approx(as.numeric(levels(idx)[idx1:idx2]), c(y[1], y[2]),
               xout = as.numeric(lev), rule=2)$y
           })
         }
       }
-      coef.i[,2] <- newx
+      coef.i[,xpos] <- newx
     }
 
     pmat <- mgcv::PredictMat(smooth.i, coef.i)
@@ -193,9 +199,9 @@ coefficients.pfr <- function(object, select=1, coords=NULL, n=NULL,
     #}
     names(coef.i)[1:smooth.i$dim] <- sapply(smooth.i$term, modify_nm)
     # Modify coordinate names
-    if (Qtransform & smooth.type=="af") {
-      coef.i[,2] <- oldx
-      names(coef.i)[2] <- paste0(names(coef.i)[2], ".quantile")
+    if (Qtransform) {
+      coef.i[,xpos] <- oldx
+      names(coef.i)[xpos] <- paste0(names(coef.i)[xpos], ".quantile")
     }
   } # end !(random effect)
 

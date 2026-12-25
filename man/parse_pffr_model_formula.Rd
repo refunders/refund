@@ -22,6 +22,8 @@ A list with:
   - `where_specials`: Named list of term indices by type
   - `response_name`: Response variable name
   - `has_intercept`: Logical, whether formula has intercept
+  - `offset`: Call to `offset()` with the sum of all offsets in the formula,
+    `NULL` if there are none
 }
 \description{
 Internal function for pffr() model fitting. Different from the simulation

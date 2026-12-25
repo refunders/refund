@@ -22,6 +22,26 @@
 ##' intercept, this just means the columns of the functional predictor matrix
 ##' are de-meaned); see section 3.2 of Reiss (2006) for details.
 ##'
+##' @section Model:
+##' For 1D predictors \eqn{x_i(t)} observed at \eqn{t_1, \dots, t_d}, the model is
+##' \deqn{g\{E(y_i)\} = \alpha + z_i^\top \delta + \sum_{j=1}^d x_i(t_j) f(t_j),
+##' \qquad f(t) = b(t)^\top V \gamma,}{g(E(y_i)) = alpha + z_i' delta + sum_j
+##' x_i(t_j) f(t_j), f(t) = b(t)' V gamma,}
+##' with scalar covariates \eqn{z_i} (\code{covt}), B-spline basis functions
+##' \eqn{b(t)}, and the leading \code{ncomp} right singular vectors \eqn{V} of the
+##' matrix of decorrelated predictors multiplied by the basis matrix. The
+##' coefficients \eqn{\gamma}{gamma} are penalized by \eqn{\lambda \gamma^\top
+##' V^\top P V \gamma}{lambda gamma' V' P V gamma} with \eqn{P} given by
+##' \code{penmat}; by default this is \eqn{\lambda \int f''(t)^2\,dt}{lambda int
+##' f''(t)^2 dt}. \eqn{\alpha}{alpha} and \eqn{\delta}{delta} are not penalized.
+##'
+##' The functional term is a plain sum without quadrature weights. The returned
+##' \code{fhat} therefore depends on the number of grid points: on an equidistant
+##' grid with spacing \eqn{h}, \code{fhat / h} is comparable to the coefficient
+##' function \eqn{\beta(t)}{beta(t)} in \eqn{\int x_i(t)\beta(t)\,dt}{int x_i(t)
+##' beta(t) dt} that is estimated by \code{\link{pfr}}. \code{fhat} and
+##' \code{undecor.coef} are on the scale of the linear predictor,
+##' \code{fitted.values} on the scale of the response.
 ##' @param y scalar outcome vector.
 ##' @param xfuncs for 1D predictors, an \eqn{n \times d} matrix of
 ##' signals/functional predictors, where \eqn{n} is the length of \code{y} and
@@ -32,8 +52,11 @@
 ##' the functional predictors. Allowed only for 1D functional predictors.
 ##' @param ncomp number of principal components. If \code{NULL}, this is chosen
 ##' by \code{pve}.
-##' @param pve proportion of variance explained: used to choose the number of
-##' principal components.
+##' @param pve used to choose the number of principal components if \code{ncomp}
+##' is \code{NULL}: the smallest number of components that explain more than this
+##' proportion of the variance, i.e. for which the squared singular values add up
+##' to more than this proportion of their sum. The singular values are those of
+##' the matrix of decorrelated predictors multiplied by the basis matrix.
 ##' @param nbasis number(s) of B-spline basis functions: either a scalar, or a
 ##' vector of values to be compared.  For 2D predictors, tensor product
 ##' B-splines are used, with the given basis dimension(s) in each direction;
@@ -87,8 +110,14 @@
 ##' an object of class \code{gam} (see \code{\link[mgcv]{gamObject}} in the
 ##' \pkg{mgcv} package documentation).} \item{fhat}{coefficient function
 ##' estimate.} \item{se}{pointwise Bayesian standard error.}
-##' \item{undecor.coef}{undecorrelated coefficient for covariates.}
-##' \item{argvals}{the supplied value of \code{argvals}.} \item{cv.table}{a
+##' \item{undecor.coef}{undecorrelated coefficient for covariates: the
+##' linear predictor is \code{cbind(1, covt) \%*\% t(undecor.coef) + xfuncs
+##' \%*\% fhat} (with the mean of each signal as second column if
+##' \code{mean.signal.term = TRUE}); see \code{\link{predict.fpcr}}.}
+##' \item{argvals}{the supplied value of \code{argvals}.}
+##' \item{mean.signal.term}{the supplied value of \code{mean.signal.term}.}
+##' \item{family}{the family object (also if \code{store.gam = FALSE}).}
+##' \item{cv.table}{a
 ##' table giving the CV criterion for each combination of \code{nbasis} and
 ##' \code{ncomp}, if \code{store.cv = TRUE}; otherwise, the CV criterion only
 ##' for the optimized combination of these parameters.  Set to \code{NULL} if
@@ -146,6 +175,14 @@
 ##' # to get the same coefficient function values as with Methods 2 & 3.
 ##' }
 ##'
+##' # Predict the octane ratings of samples that were not used for the fit
+##' train = 1:50
+##' gasmod4 = fpcr(gasoline$octane[train], xfuncs = gasoline$NIR[train, ],
+##'                ncomp = 20)
+##' pred = predict(gasmod4, xfuncs = gasoline$NIR[-train, ])
+##' plot(pred, gasoline$octane[-train], xlab = "Predicted", ylab = "Observed")
+##' abline(0, 1)
+##'
 ##' ### 2D functional predictor example ###
 ##'
 ##' n = 200; d = 70
@@ -172,6 +209,7 @@
 ##'       ylab="Number of PCs", xaxp=c(20,40,4), yaxp=c(10,20,2))
 ##'
 ##' }
+##' @seealso \code{\link{predict.fpcr}}, \code{\link{plot.fpcr}}
 ##' @export
 ##' @importFrom mgcv gam
 ##' @importFrom MASS ginv
@@ -233,7 +271,7 @@ fpcr <- function(y, xfuncs = NULL, fdobj = NULL, ncomp=NULL, pve = 0.99, nbasis 
     		X0.tr <- st$X0[idxTrain,]
     		SB.tr <- st$SB[idxTrain,]
     		svdSB <- svd(SB.tr)
-    		if (is.null(ncomp)) ncomp <- min(which(cumsum(svdSB$d) > pve * sum(svdSB$d)))
+    		if (is.null(ncomp)) ncomp <- npc_from_pve(cumsum(svdSB$d^2) / sum(svdSB$d^2), pve)
     		for (incomp in 1 : length(ncomp)) {
     			V.ncomp <- svdSB$v[,1:ncomp[incomp]]
     			X <- cbind(X0.tr, SB.tr %*% V.ncomp)
@@ -287,15 +325,20 @@ fpcr <- function(y, xfuncs = NULL, fdobj = NULL, ncomp=NULL, pve = 0.99, nbasis 
         se <- sqrt(rowSums((BV %*% obje$Vp[-(1:n.unpen.cols), -(1:n.unpen.cols)]) * BV))
         if (!store.gam) {
         	yhat <- obje$fitted.values
+        	fam <- obje$family
         	obje <- list()
         	obje$fitted.values <- yhat
+        	obje$family <- fam
         }
+        # needed by predict.fpcr() to set up the unpenalized columns
+        obje$mean.signal.term <- mean.signal.term
         obje$se <- se
         obje$argvals <- argvals
     	obje$undecor.coef <- matrix(undecor.coef, nrow = 1)
     	colnames(obje$undecor.coef) <- if (is.null(dimnames(covt)) || is.null(dimnames(covt)[[2]]))
                                           paste("X", 0:(n.unpen.cols-1), sep="")
-    	                               else c("Intercept", dimnames(covt)[[2]])
+    	                               else c("Intercept", if (mean.signal.term) "mean.signal",
+    	                                      dimnames(covt)[[2]])
         if (st$dim.sig == 2) dim(fhat) <- c(d1, d2)
         obje$fhat <- fhat
         obje$nbasis <- nbasis
@@ -303,4 +346,128 @@ fpcr <- function(y, xfuncs = NULL, fdobj = NULL, ncomp=NULL, pve = 0.99, nbasis 
     }
     class(obje)="fpcr"
     return(obje)
+}
+
+
+##' Prediction from a functional principal component regression
+##'
+##' Predictions from a model fitted by \code{\link{fpcr}}, for new functional
+##' predictors and scalar covariates or for the data used for the fit.
+##'
+##' The linear predictor for a new observation is \deqn{\hat\eta = x_0^T
+##' \hat\alpha + \sum_j x(t_j) \hat f(t_j),}{eta = x0' alpha + sum_j x(t_j)
+##' fhat(t_j),} where \eqn{x_0} contains 1 for the intercept, the mean of the
+##' signal if the model was fitted with \code{mean.signal.term = TRUE} and the
+##' scalar covariates, \eqn{\hat\alpha}{alpha} is \code{object$undecor.coef},
+##' and \eqn{\hat f}{fhat} is the estimated coefficient function
+##' \code{object$fhat} at the points \code{object$argvals}. As in
+##' \code{\link{fpcr}}, the functional term is the plain sum over these points,
+##' without quadrature weights, so new signals must be given at the same
+##' points. Signals are used as supplied: the decorrelation from the scalar
+##' covariates in \code{\link{fpcr}} is already accounted for in
+##' \code{undecor.coef}.
+##'
+##' @param object an object of class \code{"\link{fpcr}"}.
+##' @param xfuncs new functional predictors, evaluated at the same points as
+##' those used for the fit: for 1D predictors a matrix with one row per new
+##' observation (or a vector for a single one), for 2D predictors an
+##' \eqn{n \times d1 \times d2} array. If the model was fitted with
+##' \code{fdobj}, the points are \code{object$argvals}.
+##' @param fdobj new functional predictors as a functional data object (class
+##' \code{"\link[fda]{fd}"}), as an alternative to \code{xfuncs}; only for 1D
+##' predictors. It is evaluated at \code{object$argvals}.
+##' @param covt new values of the scalar covariates, with one row per new
+##' observation and the columns in the same order as for the fit. Required if
+##' the model has scalar covariates.
+##' @param type \code{"response"} (the default) for predictions on the scale of
+##' the response, \code{"link"} for the linear predictor.
+##' @param \dots not used.
+##' @return A numeric vector of predictions. If neither \code{xfuncs} nor
+##' \code{fdobj} is given, the fitted values for the data used for the fit.
+##' Standard errors are not available.
+##' @seealso \code{\link{fpcr}}, which includes an example.
+##' @examples
+##' \donttest{
+##' require(fda)
+##' # Predict the latitude of a weather station from its temperature curve
+##' basis = create.fourier.basis(c(0, 365), 9)
+##' temp.train = Data2fd(1:365, CanadianWeather$dailyAv[, 1:25, 1], basis)
+##' temp.test = Data2fd(1:365, CanadianWeather$dailyAv[, 26:35, 1], basis)
+##' y = CanadianWeather$coordinates[, 1]
+##' mod = fpcr(y[1:25], fdobj = temp.train, ncomp = 5)
+##' predict(mod, fdobj = temp.test)
+##' }
+##' @export
+##' @importFrom fda eval.fd
+predict.fpcr <- function(object, xfuncs = NULL, fdobj = NULL, covt = NULL,
+                         type = c("response", "link"), ...) {
+    type <- match.arg(type)
+    if (is.null(object$fhat) || is.null(object$undecor.coef))
+        stop("'object' does not contain the estimates needed for prediction.")
+    family <- object$family
+    if (is.null(xfuncs) && is.null(fdobj)) {
+        if (!is.null(covt))
+            stop("'covt' was supplied without new functional predictors: ",
+                 "supply 'xfuncs' or 'fdobj' as well.")
+        yhat <- as.vector(object$fitted.values)
+        if (type == "response") return(yhat)
+        if (is.null(family))
+            stop("type = \"link\" needs a model fitted by the current ",
+                 "version of refund or with store.gam = TRUE.")
+        return(family$linkfun(yhat))
+    }
+    if (!is.null(xfuncs) && !is.null(fdobj))
+        stop("Supply only one of 'xfuncs' and 'fdobj'.")
+    dim.sig <- if (is.list(object$argvals)) 2 else 1
+    if (!is.null(fdobj)) {
+        if (dim.sig == 2)
+            stop("'fdobj' is not supported for 2D predictors: supply 'xfuncs'.")
+        if (!inherits(fdobj, "fd")) stop("'fdobj' must be of class \"fd\".")
+        xfuncs <- t(eval.fd(object$argvals, fdobj))
+    }
+    if (dim.sig == 1) {
+        if (is.null(dim(xfuncs))) xfuncs <- matrix(xfuncs, nrow = 1)
+        if (length(dim(xfuncs)) != 2 || ncol(xfuncs) != length(object$fhat))
+            stop("For this model, 'xfuncs' must be a matrix with ",
+                 length(object$fhat), " columns: the signals evaluated at the ",
+                 "points used for the fit (see object$argvals).")
+    } else {
+        if (length(dim(xfuncs)) != 3 ||
+            !all(dim(xfuncs)[2:3] == dim(object$fhat)))
+            stop("For this model, 'xfuncs' must be an array of dimension n x ",
+                 paste(dim(object$fhat), collapse = " x "), ".")
+        dim(xfuncs) <- c(dim(xfuncs)[1], prod(dim(xfuncs)[2:3]))
+    }
+    xfuncs <- unclass(xfuncs)
+    n.new <- nrow(xfuncs)
+    n.unpen.cols <- length(object$undecor.coef)
+    n.covt <- if (is.null(covt)) 0 else {
+        covt <- as.matrix(covt)
+        if (n.new == 1 && ncol(covt) == 1 && nrow(covt) > 1) covt <- t(covt)
+        ncol(covt)
+    }
+    mean.signal.term <- object$mean.signal.term
+    if (is.null(mean.signal.term)) {
+        # fitted by an earlier version of refund, which did not store this
+        if (n.unpen.cols == 1 + n.covt) mean.signal.term <- FALSE
+        else stop("'object' was fitted by an earlier version of refund and ",
+                  "does not record whether it has a mean signal term; ",
+                  "please refit the model.")
+    }
+    if (n.unpen.cols != 1 + mean.signal.term + n.covt)
+        stop("The model has ", n.unpen.cols - 1 - mean.signal.term,
+             " scalar covariate(s), but 'covt' has ", n.covt, " column(s).")
+    if (n.covt > 0 && nrow(covt) != n.new)
+        stop("'covt' must have one row for each new functional predictor.")
+    X0 <- matrix(1, n.new, 1)
+    if (mean.signal.term) X0 <- cbind(X0, rowMeans(xfuncs))
+    if (n.covt > 0) X0 <- cbind(X0, covt)
+    eta <- as.vector(X0 %*% as.vector(object$undecor.coef) +
+                     xfuncs %*% as.vector(object$fhat))
+    if (type == "link") return(eta)
+    if (is.null(family)) {
+        stop("type = \"response\" needs a model fitted by the current ",
+             "version of refund or with store.gam = TRUE.")
+    }
+    family$linkinv(eta)
 }

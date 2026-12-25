@@ -13,6 +13,19 @@ NULL
 # Step 1: Argument Validation
 #--------------------------------------
 
+# The family object for a `family` argument given as an object, a family
+# function or its name; NULL if it cannot be resolved (the fitter then reports
+# the problem).
+pffr_resolve_family <- function(family) {
+  if (is.character(family) && length(family) == 1) {
+    family <- get0(family, envir = asNamespace("mgcv"), mode = "function")
+  }
+  if (is.function(family)) {
+    family <- tryCatch(family(), error = function(e) NULL)
+  }
+  if (is.list(family)) family else NULL
+}
+
 #' Validate pffr arguments and process dots
 #'
 #' Validates the arguments passed to pffr() and processes the `...` arguments.
@@ -54,12 +67,18 @@ pffr_validate_dots <- function(call, algorithm, dots, check_ar = TRUE) {
 
   # Check for gaulss family
   if (!is.null(dots$family)) {
-    if (
-      (is.character(dots$family) && dots$family == "gaulss") ||
-        (is.list(dots$family) && dots$family$family == "gaulss")
-    ) {
+    family <- pffr_resolve_family(dots$family)
+    if (identical(family$family, "gaulss")) {
       valid_dots <- c(valid_dots, "varformula")
       gaulss <- TRUE
+    } else if (isTRUE((family$nlp %||% 1L) > 1L)) {
+      stop(
+        "pffr() does not support family \"",
+        family$family,
+        "\", which has more than one linear predictor. The only such family ",
+        "that is supported is gaulss().",
+        call. = FALSE
+      )
     }
   }
 
@@ -561,6 +580,8 @@ pffr_build_call <- function(
 #' @param ffpc_terms Processed ffpc terms.
 #' @param formula_env Formula environment.
 #' @param yindex_vec_name Y-index vector name.
+#' @param par_design Design information for the parametric terms, see
+#'   [pffr_build_par_design()].
 #' @returns The label_map list.
 #' @keywords internal
 pffr_build_label_map <- function(
@@ -572,7 +593,8 @@ pffr_build_label_map <- function(
   where_specials,
   ffpc_terms,
   formula_env,
-  yindex_vec_name
+  yindex_vec_name,
+  par_design = NULL
 ) {
   term_map <- new_term_strings
   names(term_map) <- names(terms)
@@ -582,21 +604,11 @@ pffr_build_label_map <- function(
   lbls <- sapply(m_smooth, \(x) x$label)
 
   if (length(c(where_specials$par, where_specials$ffpc))) {
-    # Handle parametric terms
-    if (length(where_specials$par)) {
-      for (w in where_specials$par) {
-        if (is.factor(get(names(label_map)[w], envir = formula_env))) {
-          where <- sapply(m_smooth, \(x) x$by) == names(label_map)[w]
-          label_map[[w]] <- sapply(m_smooth[where], \(x) x$label)
-        } else {
-          label_map[[w]] <- paste0(
-            "s(",
-            yindex_vec_name,
-            "):",
-            names(label_map)[w]
-          )
-        }
-      }
+    # Handle parametric terms: one varying coefficient per design column
+    for (k in seq_along(where_specials$par)) {
+      label_map[[where_specials$par[k]]] <- par_design$labels[
+        par_design$term == k
+      ]
     }
 
     # Handle ffpc terms
@@ -928,6 +940,7 @@ pffr_expand_variables <- function(
     where_specials$par,
     where_specials$s,
     where_specials$te,
+    where_specials$ti,
     where_specials$t2
   )
 
@@ -2257,31 +2270,30 @@ pffr_prepare <- function(
     pcre_terms <- NULL
   }
 
-  if (length(c(where_specials$s, where_specials$te, where_specials$t2))) {
-    new_term_strings[c(
-      where_specials$s,
-      where_specials$te,
-      where_specials$t2
-    )] <-
-      sapply(
-        terms[c(where_specials$s, where_specials$te, where_specials$t2)],
-        \(x)
-          transform_smooth_term(
-            x,
-            yindex_vec_name,
-            bs_yindex,
-            tensortype,
-            algorithm
-          )
-      )
-  }
-
-  if (length(where_specials$par)) {
-    new_term_strings[where_specials$par] <- sapply(
-      terms[where_specials$par],
-      \(x) transform_par_term(x, yindex_vec_name, bs_yindex)
+  where_smooth <- c(
+    where_specials$s,
+    where_specials$te,
+    where_specials$ti,
+    where_specials$t2
+  )
+  if (length(where_smooth)) {
+    new_term_strings[where_smooth] <- sapply(
+      terms[where_smooth],
+      \(x)
+        transform_smooth_term(
+          x,
+          yindex_vec_name,
+          bs_yindex,
+          tensortype,
+          algorithm
+        )
     )
   }
+
+  pffr_check_unconstrained_smooths(
+    terms[where_specials$ti],
+    has_intercept = parsed$has_intercept
+  )
 
   if (!is.null(data)) {
     var_env <- list2env(data, envir = new.env(parent = frml_env))
@@ -2299,10 +2311,42 @@ pffr_prepare <- function(
     formula_env = formula_env
   )
 
+  if (!is.null(parsed$offset)) {
+    pffr_expand_variables(
+      terms = list(parsed$offset),
+      where_specials = list(par = 1),
+      is_sparse = is_sparse,
+      nyindex = nyindex,
+      nobs = nobs,
+      obs_indices = obs_indices,
+      eval_env = var_env,
+      formula_env = formula_env
+    )
+  }
+
+  par_design <- NULL
+  if (length(where_specials$par)) {
+    par_result <- pffr_build_par_design(
+      par_terms = term_strings[where_specials$par],
+      has_intercept = parsed$has_intercept,
+      formula_env = formula_env,
+      frml_env = frml_env,
+      yind_vec_name = yindex_vec_name,
+      bs_yindex = bs_yindex,
+      const_terms = new_term_strings[where_specials$c],
+      algorithm = algorithm
+    )
+    new_term_strings[where_specials$par] <- par_result$term_strings
+    par_design <- par_result$design
+  }
+
   new_formula <- build_mgcv_formula(
     response_name = response_name,
     intercept_string = if (add_f_int) int_string else NULL,
-    term_strings = new_term_strings,
+    term_strings = c(
+      new_term_strings[nzchar(new_term_strings)],
+      if (!is.null(parsed$offset)) safeDeparse(parsed$offset)
+    ),
     has_intercept = add_f_int,
     formula_env = formula_env
   )
@@ -2364,6 +2408,8 @@ pffr_prepare <- function(
     ff_terms = ff_terms,
     ffpc_terms = ffpc_terms,
     pcre_terms = pcre_terms,
+    par_design = par_design,
+    offset_vars = all.vars(parsed$offset),
     missing_indices = missing_indices,
     ydata = ydata,
     yindex_vec_name = yindex_vec_name,

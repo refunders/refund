@@ -1,9 +1,9 @@
 #' Construct a VDFR regression term
 #'
 #' This function defines the a variable-domain functional regression term
-#' for inclusion in an \code{[mgcv]{gam}}-formula (or \code{[mgcv]{bam}} or
-#' \code{[mgcv]{gamm}} or \code{gamm4::gamm} as constructed by
-#' \code{{pfr}}. These are functional predictors for which each function is
+#' for inclusion in an \code{\link[mgcv]{gam}}-formula (or \code{\link[mgcv]{bam}} or
+#' \code{\link[mgcv]{gamm}} or \code{gamm4::gamm} as constructed by
+#' \code{\link{pfr}}. These are functional predictors for which each function is
 #' observed over a domain of different width.
 #' The default is the term \eqn{1/T_i\int_0^{T_i}X_i(t)\beta(t,T_i)dt},
 #' where \eqn{X_i(t)} is a functional predictor of length \eqn{T_i} and \eqn{\beta(t,T_i)}
@@ -11,7 +11,7 @@
 #' are available, such as lagging or domain-standardizing the coordinates, or
 #' parameterizing the interactions; these often result in improved model fit.
 #' Basis choice is fully customizable using the options of
-#' \code{[mgcv]{s}} and \code{[mgcv]{te}}.
+#' \code{\link[mgcv]{s}} and \code{\link[mgcv]{te}}.
 #'
 #' @param X matrix containing variable-domain functions. Should be \eqn{N x J},
 #'    where \eqn{N} is the number of subjects and \eqn{J} is the maximum number of time
@@ -24,9 +24,14 @@
 #' @param vd vector of values of containing the variable-domain width (\eqn{T_i}
 #'    above). Defaults to the \code{argvals} value corresponding to the last
 #'    non-\code{NA} element of \eqn{X_i(t)}.
-#' @param integration method used for numerical integration. Defaults to \code{"simpson"}'s rule
-#'   for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-#'   \code{"trapezoidal"} or \code{"riemann"}.
+#' @param integration Numerical integration method. The default \code{"simpson"}
+#'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+#'   on the last three intervals for even grid sizes of at least four.
+#'   For curves with a grid on their observed domain that is not equally spaced,
+#'   the trapezoidal rule is used instead, with a message.
+#'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
+#'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
+#'   Computed weights sum to one on each observed domain.
 #' @param L an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 #'   integration over \code{t}. If present, overrides \code{integration}.
 #' @param basistype character string indicating type of bivariate basis used.
@@ -40,8 +45,12 @@
 #'    block-diagonal penalty matrix (with one smoothing parameter).
 #' @param ... optional arguments for basis and penalization to be passed to the
 #'   function indicated by \code{basistype}. These could include, for example,
-#'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{{te}} or
-#'   \code{{s}} for details.
+#'   \code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
+#'   \code{\link[mgcv]{s}} for details.
+#'   With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+#'   (weighted) least squares, and has as many effective degrees of freedom as
+#'   coefficients. A vector with one entry per margin fixes some of the margins
+#'   of a tensor product only.
 #'
 #' @details The variable-domain functional regression model uses the term
 #'    \eqn{\frac1{T_i}\int_0^{T_i}X_i(t)\beta(t,T_i)dt} to incorporate a
@@ -69,7 +78,7 @@
 #'      \item \code{"noInteraction"}: first transforms the domain as in
 #'        \code{"standardized"}, then reduces the bivariate basis to univariate
 #'        with no effect of \code{vd}. This would be equivalent to using
-#'        \code{{lf}} on the domain-standardized predictor functions.
+#'        \code{\link{lf}} on the domain-standardized predictor functions.
 #'    }
 #'
 #'    The practical effect of using the \code{"lagged"} basis is to increase
@@ -81,8 +90,8 @@
 #'    These basis transformations rely on the basis constructors
 #'    available in the \code{mgcvTrans} package. For more specific control over
 #'    the transformations, you can use \code{bs="dt"} and/or \code{bs="pi"};
-#'    see \code{{smooth.construct.dt.smooth.spec}} or
-#'    \code{{smooth.construct.pi.smooth.spec}} for an explanation of the
+#'    see \code{\link{smooth.construct.dt.smooth.spec}} or
+#'    \code{\link{smooth.construct.pi.smooth.spec}} for an explanation of the
 #'    options (entered through the \code{xt} argument of \code{lf.vd}/\code{s}).
 #'
 #'    Note that tensor product bases are only recommended when a standardized
@@ -104,6 +113,10 @@
 #'      used by \code{mgcv::gam}}
 #'    \item{LXname}{the name of the \code{by} variable used by \code{s} or \code{te}
 #'      in the \code{formula} for \code{mgcv::gam}}
+#'    \item{argvals, integration, vd.expr, L.user}{the common grid of the
+#'      curves (\code{NULL} for subject-specific \code{argvals}), the
+#'      integration rule, the unevaluated \code{vd} argument and whether
+#'      \code{L} was supplied; used by \code{\link{predict.pfr}} for new data}
 #' @export
 #' @author Jonathan E. Gellar <JGellar@@mathematica-mpr.com>
 #' @references Gellar, Jonathan E., Elizabeth Colantuoni, Dale M. Needham, and
@@ -154,19 +167,125 @@
 #'   }
 #' }
 #'
-#' @seealso \code{{pfr}}, \code{{lf}}, mgcv's
-#'    \code{{linear.functional.terms}}.
+#' @seealso \code{\link{pfr}}, \code{\link{lf}}, mgcv's
+#'    \code{\link[mgcv]{linear.functional.terms}}.
 
-lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
-                  integration = c("simpson", "trapezoidal", "riemann"), L=NULL,
-                  basistype=c("s","te","t2"),
-                  transform=NULL, mp=TRUE, ...
+lf.vd <- function(
+  X,
+  argvals = seq(0, 1, l = ncol(X)),
+  vd = NULL,
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
+  L = NULL,
+  basistype = c("s", "te", "t2"),
+  transform = NULL,
+  mp = TRUE,
+  ...
 ) {
-
-  integration <- match.arg(integration)
+  stop_if_fd(X, "lf.vd")
+  integration <- match_pfr_integration(integration)
   basistype <- match.arg(basistype)
 
-  # Set up functions
+  # Coordinates, weights and weighted curves
+  vd.expr <- if (is.null(vd)) NULL else substitute(vd)
+  L.user <- !is.null(L)
+  argvals.common <- if (is.null(dim(argvals))) {
+    as.vector(argvals)
+  } else if (isTRUE(all(t(argvals) == argvals[1, ]))) {
+    argvals[1, ]
+  }
+  vd.data <- lf.vd_data(X, argvals, vd, L, integration)
+  argvals <- vd.data$argvals
+  vd <- vd.data$vd
+  L <- vd.data$L
+  if (!L.user) {
+    # the rule itself is chosen for each curve in lf.vd_data()
+    irregular_grid_rule(
+      integration,
+      vd.data$irregular,
+      deparse(substitute(X)),
+      which = paste0(
+        " for ", sum(vd.data$irregular), " of ", nrow(X), " curves"
+      )
+    )
+  }
+  LX <- vd.data$LX
+
+  # Term names for basis construction
+  argname <- paste(deparse(substitute(X)), ".arg", sep = "")
+  vdname <- paste(deparse(substitute(X)), ".vd", sep = "")
+  LXname <- paste("L.", deparse(substitute(X)), sep = "")
+
+  # Set up transformations
+  dots <- list(...)
+  bs0 <- dots$bs
+  xt0 <- dots$xt
+  if (!is.null(transform)) {
+    # Set up dt basis call
+    dots$bs <- "dt"
+    if (transform == "lagged") {
+      dots$xt <- list(tf = list("s-t"))
+      if (!is.null(bs0)) dots$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt = xt0
+    } else if (transform == "standardized") {
+      dots$xt <- list(tf = list("s/t", "linear01"))
+      if (!is.null(bs0)) dots$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt = xt0
+    } else if (transform == "noInteraction") {
+      dots$xt <- list(tf = "s/t", bs = "pi", xt = list(g = "none"))
+      if (!is.null(bs0)) dots$xt$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt$xt = xt0
+    } else if (transform == "linear") {
+      dots$xt <- list(tf = "s/t", bs = "pi", xt = list(g = "linear", mp = mp))
+      if (!is.null(bs0)) dots$xt$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt$xt = xt0
+    } else if (transform == "quadratic") {
+      dots$xt <- list(
+        tf = "s/t",
+        bs = "pi",
+        xt = list(g = "quadratic", mp = mp)
+      )
+      if (!is.null(bs0)) dots$xt$xt$bs = bs0
+      if (!is.null(xt0)) dots$xt$xt$xt = xt0
+    }
+    if (basistype != "s") {
+      # dt basis call must go through s to allow bivariate transformations
+      # (te would split the coordinates up)
+      dots$xt$basistype <- basistype
+      basistype <- "s"
+    }
+  }
+
+  # Set up basis
+  data <- list(argvals, vd, LX)
+  names(data) <- c(argname, vdname, LXname)
+  #splinefun <- as.symbol(basistype)
+  call <- as.call(c(
+    list(as.symbol(basistype)),
+    as.symbol(substitute(argname)),
+    as.symbol(substitute(vdname)),
+    by = as.symbol(substitute(LXname)),
+    dots
+  ))
+
+  res <- list(
+    call = unpenalized_call(call),
+    data = data,
+    L = L,
+    argname = argname,
+    vdname = vdname,
+    LXname = LXname,
+    # needed by predict.pfr() to set up the term for new curves
+    argvals = argvals.common,
+    integration = integration,
+    vd.expr = vd.expr,
+    L.user = L.user
+  )
+  return(res)
+}
+
+# Coordinates (argvals, vd), integration weights and weighted curves of a
+# variable-domain term; used by lf.vd() and, for new curves, by predict.pfr().
+lf.vd_data <- function(X, argvals, vd = NULL, L = NULL, integration) {
   n = nrow(X)
   J = ncol(X)
   J.i <- apply(X, 1, function(x) max(which(!is.na(x))))
@@ -182,7 +301,7 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
   }
   if (is.null(vd))
     # Defaults to the last non-NA value of argvals for that function
-    vd <- sapply(1:nrow(X), function(i) argvals[i,J.i[i]])
+    vd <- sapply(1:nrow(X), function(i) argvals[i, J.i[i]])
   if (is.null(dim(vd))) {
     vd <- t(vd)
     stopifnot(ncol(vd) == n)
@@ -193,108 +312,66 @@ lf.vd <- function(X, argvals = seq(0, 1, l = ncol(X)), vd=NULL,
   }
 
   # Process Functional Predictor
+  irregular <- NULL
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == J)
   } else {
-    L <- getL(argvals, integration=integration, n.int=J.i)
+    # Simpson's rule needs an equidistant grid on the observed domain. This only
+    # depends on the curve, so that new curves are treated as in the fit.
+    irregular <- vapply(
+      seq_len(n),
+      function(i) is_irregular_grid(argvals[i, seq_len(J.i[i]), drop = FALSE]),
+      NA
+    )
+    integration <- rep(integration, n)
+    integration[irregular & integration == "simpson"] <- "trapezoidal"
+    L <- getL(argvals, integration = integration, n.int = J.i)
   }
-  LX <- L*X
+  LX <- L * X
 
   # Zero-out unused coordinates. For argvals and vd, this means we set them to
   # any other (used) coordinate combination. This ensures they won't affect the
   # range of values used to set up the basis.
   # For LX, we set the weight to 0.
   argvals[is.na(LX)] <- argvals[!is.na(LX)][1]
-  vd[is.na(LX)]      <- vd[!is.na(LX)][1]
-  LX[is.na(LX)]      <- 0
+  vd[is.na(LX)] <- vd[!is.na(LX)][1]
+  LX[is.na(LX)] <- 0
 
-  # Term names for basis construction
-  argname <- paste(deparse(substitute(X)), ".arg", sep = "")
-  vdname  <- paste(deparse(substitute(X)), ".vd",  sep = "")
-  LXname <- paste("L.", deparse(substitute(X)), sep = "")
-
-  # Set up transformations
-  dots <- list(...)
-  bs0 <- dots$bs
-  xt0 <- dots$xt
-  if (!is.null(transform)) {
-    # Set up dt basis call
-    dots$bs <- "dt"
-    if (transform=="lagged") {
-      dots$xt <- list(tf=list("s-t"))
-      if (!is.null(bs0)) dots$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt=xt0
-    } else if (transform=="standardized") {
-      dots$xt <- list(tf=list("s/t", "linear01"))
-      if (!is.null(bs0)) dots$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt=xt0
-    } else if (transform=="noInteraction") {
-      dots$xt <- list(tf="s/t", bs="pi", xt=list(g="none"))
-      if (!is.null(bs0)) dots$xt$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt$xt=xt0
-    } else if (transform=="linear") {
-      dots$xt <- list(tf="s/t", bs="pi", xt=list(g="linear", mp=mp))
-      if (!is.null(bs0)) dots$xt$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt$xt=xt0
-    } else if (transform=="quadratic") {
-      dots$xt <- list(tf="s/t", bs="pi", xt=list(g="quadratic", mp=mp))
-      if (!is.null(bs0)) dots$xt$xt$bs=bs0
-      if (!is.null(xt0)) dots$xt$xt$xt=xt0
-    }
-    if (basistype!="s") {
-      # dt basis call must go through s to allow bivariate transformations
-      # (te would split the coordinates up)
-      dots$xt$basistype <- basistype
-      basistype <- "s"
-    }
-  }
-
-  # Set up basis
-  data <- list(argvals, vd, LX)
-  names(data) <- c(argname, vdname, LXname)
-  #splinefun <- as.symbol(basistype)
-  call <- as.call(c(list(as.symbol(basistype)),
-                    as.symbol(substitute(argname)),
-                    as.symbol(substitute(vdname)),
-                    by=as.symbol(substitute(LXname)),
-                    dots
-  ))
-
-  res <- list(call = call, data = data, L = L,
-              argname = argname, vdname=vdname, LXname = LXname)
-  return(res)
+  list(argvals = argvals, vd = vd, L = L, LX = LX, irregular = irregular)
 }
 
 
 #' @importFrom stats filter
 #' @keywords internal
-# Get the weight matrix for a linear functional term
-getL <- function(tind, integration, n.int=NULL) {
+# Get the weight matrix for a linear functional term; `integration` is one rule
+# for all curves or one for each curve
+getL <- function(tind, integration, n.int = NULL) {
   nt <- ncol(tind)
-  if (is.null(n.int)) {n.int=rep(nt,nrow(tind))}
+  if (is.null(n.int)) {
+    n.int = rep(nt, nrow(tind))
+  }
+  integration <- rep_len(integration, nrow(tind))
   L <- t(sapply(1:nrow(tind), function(i) {
     # L <- t(sapply(1:2, function(i) {
     nt.i <- n.int[i]
-    if (nt.i==1) {
-      c(1,rep(0,nt-1))
+    if (nt.i == 1) {
+      c(1, rep(0, nt - 1))
     } else {
-      tind.i <- tind[i,1:nt.i]
-      L.i <- switch(integration, simpson = {
-        ((tind.i[nt.i] - tind.i[1])/nt.i)/3 * c(1, rep(c(4,
-                                                         2), length = nt.i - 2), 1)
-      }, trapezoidal = {
-        diffs <- diff(tind.i)
-        if (length(diffs)>1) {
-          0.5 * c(diffs[1], filter(diffs, filter=c(1,1))[-(nt.i-1)],
-                  diffs[(nt.i-1)])
-        } else {
-          rep(0.5*diffs,2)
+      tind.i <- tind[i, 1:nt.i]
+      L.i <- switch(
+        integration[i],
+        simpson = ,
+        simpson_legacy = as.vector(compute_integration_weights(
+          t(tind.i),
+          integration[i]
+        )),
+        trapezoidal = quadWeights(tind.i, method = "trapezoidal"),
+        riemann = {
+          diffs <- diff(tind.i)
+          c(mean(diffs), diffs)
         }
-      }, riemann = {
-        diffs <- diff(tind.i)
-        c(mean(diffs), diffs)
-      })
-      c(L.i, rep(0,nt-nt.i))/sum(L.i)
+      )
+      c(L.i, rep(0, nt - nt.i)) / sum(L.i)
     }
   }))
   L

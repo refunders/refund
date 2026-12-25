@@ -3,15 +3,16 @@
 #' Implements an iterative algorithm for function-on-scalar regression with variable selection
 #' by alternatively updating the coefficients and covariance structure.
 #'
-#' @param formula an object of class "\code{{formula}}": an expression of the model to be fitted.
+#' @param formula an object of class "\code{\link[stats]{formula}}": an expression of the model to be fitted.
 #' @param data a data frame that contains the variables in the model.
-#' @param nbasis number of B-spline basis functions used.
-#' @param method group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation.
+#' @param nbasis number of cubic B-spline basis functions used for each coefficient function. Must be at least 4;
+#' smaller values are set to 4 with a warning.
+#' @param method group variable selection method to be used ("grLasso", "grMCP", "grSCAD" refer to group Lasso, group MCP and group SCAD, respectively) or "\code{ls}" for least squares estimation. Defaults to "\code{ls}". The group selection methods need package \code{grpreg}.
 #' @param epsilon the convergence criterion.
 #' @param max.iter_num maximum number of iterations.
 #'
 #' @return A fitted fosr.vs-object, which is a list with the following elements:
-#' \item{formula}{an object of class "\code{{formula}}": an expression of the model to be fitted.}
+#' \item{formula}{an object of class "\code{\link[stats]{formula}}": an expression of the model to be fitted.}
 #' \item{coefficients}{the estimated coefficient functions.}
 #' \item{fitted.values}{the fitted curves.}
 #' \item{residuals}{the residual curves.}
@@ -22,8 +23,7 @@
 #' Variable selection in function-on-scalar regression. \emph{Stat} 5 88-101
 #'
 #' @author Yakuan Chen \email{yc2641@@cumc.columbia.edu}
-#' @seealso \code{{grpreg}}
-#' @importFrom grpreg grpreg cv.grpreg
+#' @seealso \code{\link[grpreg]{grpreg}}
 #' @importFrom splines bs
 #' @importFrom stats terms.formula
 #' @export
@@ -69,6 +69,10 @@
 #'
 fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP", "grSCAD"), epsilon=1e-5, max.iter_num = 100){
 	cl = match.call()
+	method = match.arg(method)
+	if (method != "ls") check_suggested("grpreg", paste0("method = \"", method, "\""))
+	if (!is.numeric(nbasis) || length(nbasis) != 1 || is.na(nbasis))
+		stop("'nbasis' must be a single number.")
 	mf = match.call(expand.dots = FALSE)
 	m = match(c("formula", "data"), names(mf), 0)
 	mf = mf[c(1,m)]
@@ -83,7 +87,14 @@ fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP",
 	N = dim(Y)[1]
 	D = dim(Y)[2]
 	K = dim(W.des)[2]
+	if (nbasis < 4) {
+		# a cubic B-spline basis with intercept has at least 4 basis functions
+		warning("'nbasis' must be at least 4 for the cubic B-spline basis; using nbasis = 4.")
+		nbasis = 4
+	}
 	Theta = bs(1:D, df=nbasis, intercept=TRUE, degree=3)
+	# coefficient blocks and penalty groups must match the basis actually used
+	nbasis = ncol(Theta)
 	Z = kronecker(W.des,Theta)
 
 	Y.vec = as.vector(t(Y))
@@ -114,7 +125,7 @@ fosr.vs <- function(formula, data, nbasis=10, method=c("ls", "grLasso", "grMCP",
 	    ls <- lm(Y.vecnew~Z_new)
 	    f <- as.vector(coef(ls))[-1]
 	  } else {
-	    cvlam <- cv.grpreg(Z_new, Y.vecnew, group=switch(colnames(W.des)[1], "(Intercept)" = c(rep(1:K,each=nbasis))-1, c(rep(1:K,each=nbasis))), penalty = method, max.iter=5000)
+	    cvlam <- grpreg::cv.grpreg(Z_new, Y.vecnew, group=switch(colnames(W.des)[1], "(Intercept)" = c(rep(1:K,each=nbasis))-1, c(rep(1:K,each=nbasis))), penalty = method, max.iter=5000)
 	    f <- as.vector(coef(cvlam))[-1]
 	  }
 	  a <- matrix(Y.vec-Z%*%f,nrow=N,ncol=D,byrow=T)

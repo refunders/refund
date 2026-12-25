@@ -19,10 +19,40 @@ This function only generates plots (and invisibly returns
 Plot a fitted pffr-object. Simply dispatches to \code{\link[mgcv]{plot.gam}}.
 Its standard-error bands use the fit's covariance: the CL2 sandwich for
 fits with \code{sandwich = TRUE} (the default), the model-based covariance
-otherwise. They are mgcv's bands of \eqn{\pm 2}{+/- 2} standard errors (see
-argument \code{se} of \code{\link[mgcv]{plot.gam}}), not intervals with
-Satterthwaite critical values; use \code{\link{coef.pffr}} with
-\code{ci = "pointwise"} for those.
+otherwise. They are mgcv's bands (see argument \code{se} of
+\code{\link[mgcv]{plot.gam}}): \eqn{\pm 2}{+/- 2} standard errors for
+one-dimensional effects in \pkg{mgcv} versions before 1.9-4, pointwise 95\%
+intervals from normal quantiles, i.e. \eqn{\pm 1.96}{+/- 1.96} standard
+errors, since then. They are not intervals with Satterthwaite critical values;
+use \code{\link{coef.pffr}} with \code{ci = "pointwise"} for those.
+}
+\details{
+\strong{Using the returned plot data.} \code{plot.gam} evaluates
+one-dimensional effects, e.g. coefficient functions \eqn{\beta(t)}, on its own
+grid of \code{n = 100} \emph{equidistant} points over the range of the
+response index, not at the points in \code{yind}. If \code{yind} is not
+equidistant, the returned \code{fit} has to be plotted against the returned
+\code{x}, not against \code{yind}, and a larger \code{n} may be needed to
+show details in regions where \code{yind} is dense. The entries of the
+returned list are in the order of \code{x$smooth}, usually starting with the
+functional intercept if there is one. Note that
+\itemize{
+  \item the returned \code{se} is already multiplied by the width of the
+    bands, which is the entry \code{se.mult} of the returned data, i.e. for
+    one-dimensional effects it is 2 or 1.96 \emph{times} the standard error by
+    default: use \code{fit -/+ se}, not \code{fit -/+ 1.96 * se}, and
+    \code{se / se.mult} for standard errors.
+  \item the functional intercept is centred, i.e. it is plotted without its
+    level \code{(Intercept)}, see \code{\link{coef.pffr}}. For a numeric
+    covariate \code{z} in \code{~ z}, the coefficient function is not centred.
+  \item by default, all one-dimensional effects are plotted with a common
+    y-axis. Use \code{scale = 0} for separate ones and \code{select} to plot
+    only some of the terms.
+}
+\code{\link{coef.pffr}} returns the same estimates with unscaled standard
+errors in a more convenient form. For fits with \code{sandwich = FALSE} its
+standard errors include smoothing parameter uncertainty, those of
+\code{plot} only do so with \code{unconditional = TRUE}.
 }
 \author{
 Fabian Scheipl

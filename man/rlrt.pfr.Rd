@@ -30,6 +30,7 @@ parameters being tested as fit with mgcv::gam}
 }
 \description{
 NOTE: this function is designed to work with pfr_old() rather than pfr().
+It needs package \code{RLRsim}.
 Given a pfr object of family="gaussian", tests whether the function is
 identically equal to its mean (constancy), or whether the functional
 predictor significantly improves the model (inclusion).  Based on

@@ -2,7 +2,7 @@
 % Please edit documentation in R/pffr-utilities.R
 \name{compute_integration_weights}
 \alias{compute_integration_weights}
-\title{Compute integration weights for ff/sff terms}
+\title{Compute integration weights for functional regression terms}
 \usage{
 compute_integration_weights(xind, integration = "simpson")
 }
@@ -18,7 +18,7 @@ Matrix of integration weights (n x nxgrid).
 }
 \description{
 Computes numerical integration weights using Simpson's rule, trapezoidal
-rule, or Riemann sums. Used by [ff()] and [sff()] for constructing
+rule, or Riemann sums. Used by [ff()], [sff()], [lf()], [af()] and related
 functional regression terms.
 }
 \details{
@@ -39,11 +39,19 @@ are rescaled by the reciprocal of that factor. This option is retained
 deprecated; do not use it for new analyses.
 
 `integration = "trapezoidal"` is exact for constants (its weights sum to
-`b - a`) and is the recommended rule for non-equidistant grids.
+`b - a`) and is the recommended rule for non-equidistant grids. It is
+computed by [quadWeights()], the same helper that [fpca.sc()] and
+[mfpca.sc()] use, so regression terms and FPCA share one implementation of
+this rule.
 `integration = "riemann"` (used whenever `limits` is specified) attaches a
 rectangle to every grid point including the left endpoint, so its weights
 sum to `b - a` plus one mean grid spacing; this is inherent to a first-order
 rule that gives all `nxgrid` points positive weight and is left unchanged
 because the truncated-domain (`limits`) behaviour depends on it.
+The mean spacing is taken over all rows of `xind`. Two related rules in
+the package differ from this one and are deliberately kept separate:
+`quadWeights(method = "midpoint")` has first weight zero, and
+[lf.vd()] computes its Riemann and trapezoidal weights separately for each
+curve's own domain and then rescales them to sum to one.
 }
 \keyword{internal}

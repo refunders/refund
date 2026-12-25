@@ -101,6 +101,118 @@ list2df <- function(l) {
 
 
 #--------------------------------------
+# Variable lookup for pfr() and fgam()
+#--------------------------------------
+
+#' Evaluate the `...` arguments of pfr() and fgam()
+#'
+#' As in mgcv, `weights`, `subset`, `offset` and `AR.start` can refer to variables
+#' in `data`, which take precedence over those of the caller.
+#'
+#' @param args List of unevaluated arguments.
+#' @param caller_env Environment `pfr()` or `fgam()` was called from.
+#' @returns List of values, named like `args`.
+#' @noRd
+eval_fitter_args <- function(args, caller_env) {
+  if (is.null(names(args))) names(args) <- rep("", length(args))
+  data <- eval(args[["data"]], caller_env)
+  use_data <- names(args) %in% c("weights", "subset", "offset", "AR.start")
+  values <- args
+  values[use_data] <- lapply(args[use_data], eval, data, caller_env)
+  use_caller <- !use_data & names(args) != "data"
+  values[use_caller] <- lapply(args[use_caller], eval, caller_env)
+  if ("data" %in% names(args)) values["data"] <- list(data)
+  values
+}
+
+#' Environment in which to look up the variables of a model formula
+#'
+#' Variables are taken from `data` first, then from the formula environment.
+#' Neither is modified. If `data` is an environment, it is used as it is.
+#'
+#' @param data The `data` argument: a data frame, list, environment or `NULL`.
+#' @param frml_env The formula environment.
+#' @returns An environment.
+#' @noRd
+make_var_env <- function(data, frml_env) {
+  if (is.null(data)) return(frml_env)
+  if (is.environment(data)) return(data)
+  data <- as.list(data)
+  # list2env() would use the last of several elements with the same name
+  data <- data[nzchar(names(data)) & !duplicated(names(data))]
+  list2env(data, envir = new.env(parent = frml_env))
+}
+
+#' Environment for the formula passed to the fitter
+#'
+#' A child of `var_env`, so that the fitter finds everything the terms refer to.
+#' Functions called in the terms that are otherwise only available inside refund,
+#' e.g. `bs()` if splines is not attached, are added.
+#'
+#' @param terms List of calls or symbols.
+#' @param var_env See `make_var_env()`.
+#' @returns An environment.
+#' @noRd
+make_fit_env <- function(terms, var_env) {
+  fit_env <- new.env(parent = var_env)
+  # not names of variables: a function must not hide e.g. a variable called `s`
+  fun_names <- lapply(terms, \(x) setdiff(all.names(x), all.vars(x)))
+  for (nm in unique(unlist(fun_names))) {
+    if (exists(nm, envir = var_env, mode = "function")) next
+    fun <- get0(nm, envir = topenv(), mode = "function")
+    if (!is.null(fun)) assign(nm, fun, envir = fit_env)
+  }
+  fit_env
+}
+
+#' Is `x` a covariate, with one entry or row per observation?
+#' @noRd
+is_covariate <- function(x, nobs) {
+  is.atomic(x) && NROW(x) == nobs && length(dim(x)) <= 2
+}
+
+#' Copy the covariates used in model terms into the model data
+#'
+#' Covariates are copied whichever argument of a term they appear in. Anything
+#' else, e.g. `K` in `s(x, k = K)`, is left for the fitter to look up.
+#'
+#' @param terms List of calls or symbols.
+#' @param var_env See `make_var_env()`.
+#' @param nobs Number of observations.
+#' @param model_env Environment to assign to. Existing variables are kept.
+#' @returns `NULL`, invisibly. Called for its side effects.
+#' @noRd
+assign_covariates <- function(terms, var_env, nobs, model_env) {
+  var_names <- unique(unlist(lapply(terms, all.vars)))
+  for (nm in setdiff(var_names, ls(model_env, all.names = TRUE))) {
+    # not every name is a variable, e.g. `k` in `s(x, k = opts$k)`
+    value <- tryCatch(get(nm, envir = var_env), error = \(e) NULL)
+    if (is_covariate(value, nobs)) assign(nm, value, envir = model_env)
+  }
+  invisible(NULL)
+}
+
+#' Add the remaining variables in `data` to the model data
+#'
+#' gamm() and gamm4() look for the variables of `random`, `correlation` etc. only
+#' in their `data`.
+#'
+#' @param model_data Data frame.
+#' @param data The `data` argument.
+#' @returns `model_data` with additional columns.
+#' @noRd
+add_unused_variables <- function(model_data, data) {
+  data <- as.list(data, all.names = TRUE)
+  for (nm in setdiff(names(data), c("", names(model_data)))) {
+    if (is_covariate(data[[nm]], nrow(model_data))) {
+      model_data[[nm]] <- data[[nm]]
+    }
+  }
+  model_data
+}
+
+
+#--------------------------------------
 # Matrix Window Operations for ff() Terms with Limits
 #--------------------------------------
 
@@ -218,10 +330,10 @@ simpson_pattern <- function(nxgrid) {
   pattern
 }
 
-#' Compute integration weights for ff/sff terms
+#' Compute integration weights for functional regression terms
 #'
 #' Computes numerical integration weights using Simpson's rule, trapezoidal
-#' rule, or Riemann sums. Used by [ff()] and [sff()] for constructing
+#' rule, or Riemann sums. Used by [ff()], [sff()], [lf()], [af()] and related
 #' functional regression terms.
 #'
 #' @details
@@ -242,12 +354,20 @@ simpson_pattern <- function(nxgrid) {
 #' deprecated; do not use it for new analyses.
 #'
 #' `integration = "trapezoidal"` is exact for constants (its weights sum to
-#' `b - a`) and is the recommended rule for non-equidistant grids.
+#' `b - a`) and is the recommended rule for non-equidistant grids. It is
+#' computed by [quadWeights()], the same helper that [fpca.sc()] and
+#' [mfpca.sc()] use, so regression terms and FPCA share one implementation of
+#' this rule.
 #' `integration = "riemann"` (used whenever `limits` is specified) attaches a
 #' rectangle to every grid point including the left endpoint, so its weights
 #' sum to `b - a` plus one mean grid spacing; this is inherent to a first-order
 #' rule that gives all `nxgrid` points positive weight and is left unchanged
 #' because the truncated-domain (`limits`) behaviour depends on it.
+#' The mean spacing is taken over all rows of `xind`. Two related rules in
+#' the package differ from this one and are deliberately kept separate:
+#' `quadWeights(method = "midpoint")` has first weight zero, and
+#' [lf.vd()] computes its Riemann and trapezoidal weights separately for each
+#' curve's own domain and then rescales them to sum to one.
 #'
 #' @param xind Matrix of x-index values (n x nxgrid). Each row contains the
 #'   evaluation points for one observation.
@@ -283,14 +403,13 @@ compute_integration_weights <- function(xind, integration = "simpson") {
         )
     },
     trapezoidal = {
-      # Trapezoidal rule
-      diffs <- t(apply(xind, 1, diff))
-      0.5 *
-        cbind(
-          diffs[, 1],
-          t(apply(diffs, 1, filter, filter = c(1, 1)))[, -(nxgrid - 1)],
-          diffs[, nxgrid - 1]
-        )
+      # Trapezoidal rule, row by row; see quadWeights()
+      matrix(
+        apply(xind, 1, quadWeights, method = "trapezoidal"),
+        nrow = n,
+        ncol = nxgrid,
+        byrow = TRUE
+      )
     },
     riemann = {
       # Simple Riemann sums
@@ -306,6 +425,141 @@ compute_integration_weights <- function(xind, integration = "simpson") {
   )
 }
 
+
+#' Detect non-equidistant grids
+#'
+#' Simpson's rule in [compute_integration_weights()] requires equidistant grids.
+#' A grid counts as non-equidistant if its spacings differ by more than 0.05\%
+#' of its range or 5\% of their mean, whichever is smaller. This tolerates
+#' rounding error and very small irregularities.
+#'
+#' @param xind Matrix of grid points, one grid per row.
+#' @returns Logical vector with one element per row of `xind`.
+#' @keywords internal
+is_irregular_grid <- function(xind) {
+  if (ncol(xind) < 3) {
+    return(rep(FALSE, nrow(xind)))
+  }
+  apply(xind, 1, function(x) {
+    if (anyNA(x)) {
+      return(FALSE)
+    }
+    steps <- diff(x)
+    span <- abs(sum(steps))
+    max(steps) - min(steps) > span * min(5e-4, 0.05 / length(steps))
+  })
+}
+
+#' Functional covariates given as `fd` objects
+#'
+#' Used by the term constructors for [pfr()] and [fgam()] and by their `predict()`
+#' methods, which work with matrices of evaluations.
+#'
+#' * `fd_argvals()`: default grid on the domain of `X`, with as many points as
+#'   there are names for the evaluation points in `X$fdnames`. If there are none
+#'   (`fd()` only stores the label `"time"`), 401 points as in [fpcr()].
+#' * `eval_fd_curves()`: evaluations of `X`, one row per curve.
+#' * `eval_fd_newdata()`: replaces `fd` objects in `newdata` by their evaluations
+#'   on the grid used for the fit.
+#'
+#' @param X An `fd` object.
+#' @param argvals Vector of evaluation points, or matrix with one row per curve.
+#' @param newdata,type See [predict.pfr()].
+#' @param info The `pfr` or `fgam` element of the fitted model.
+#' @noRd
+fd_argvals <- function(X) {
+  n_grid <- length(X$fdnames[[1]])
+  seq(
+    X$basis$rangeval[1],
+    X$basis$rangeval[2],
+    length.out = if (n_grid > 1) n_grid else 401
+  )
+}
+
+#' @importFrom fda eval.fd
+eval_fd_curves <- function(X, argvals) {
+  # eval.fd() expects curve-specific evaluation points in columns
+  t(eval.fd(if (is.matrix(argvals)) t(argvals) else argvals, X))
+}
+
+eval_fd_newdata <- function(newdata, info, type) {
+  for (cov in names(newdata)[vapply(newdata, is, NA, "fd")]) {
+    if (!cov %in% all.vars(info$formula)) {
+      newdata[[cov]] <- NULL
+      next
+    }
+    # peer() and fpc() use syntactically valid versions of the names
+    tindnames <- paste0(c(cov, make.names(cov)), ".tmat")
+    term <- Find(\(x) isTRUE(x$tindname %in% tindnames), info$ft)
+    if (is.null(term)) {
+      stop(
+        "newdata contains an fd object for ",
+        cov,
+        ", but the model has no lf(), af(), fpc() or peer() term for ",
+        cov,
+        " itself."
+      )
+    }
+    if (type == "lpmatrix" && !is.null(attr(newdata, "tmat"))) {
+      stop(
+        "Attribute tmat of newdata cannot be used with fd objects: they are ",
+        "evaluated at the argument values used for the fit."
+      )
+    }
+    newdata[[cov]] <- eval_fd_curves(newdata[[cov]], term$xind)
+  }
+  newdata
+}
+
+# For term constructors that only accept matrices
+stop_if_fd <- function(X, constructor) {
+  if (is(X, "fd")) {
+    stop(
+      constructor,
+      "() does not accept fd objects. Supply a matrix of evaluations with one ",
+      "row per curve, e.g. t(eval.fd(argvals, X)).",
+      call. = FALSE
+    )
+  }
+}
+
+#' Integration rule for terms with functional covariates in pfr()
+#'
+#' As in [ff()], Simpson's rule is replaced by the trapezoidal rule if any curve
+#' has a non-equidistant grid. `"simpson_legacy"`, which only exists to
+#' reproduce old results, is kept with a warning.
+#'
+#' @param integration Integration rule.
+#' @param irregular Logical, for each curve: is its grid non-equidistant?
+#' @param name Name of the functional covariate, for the message.
+#' @param which Curves for which the rule is changed, for the message.
+#' @returns The integration rule to use for non-equidistant grids.
+#' @keywords internal
+irregular_grid_rule <- function(integration, irregular, name, which = "") {
+  if (!any(irregular)) {
+    return(integration)
+  }
+  if (integration == "simpson") {
+    message(
+      "Non-equidistant grid detected for ",
+      name,
+      ".\n Changing to trapezoidal rule for integration",
+      which,
+      "."
+    )
+    return("trapezoidal")
+  }
+  if (integration == "simpson_legacy") {
+    warning(
+      "Non-equidistant grid detected for ",
+      name,
+      ": the weights for integration = \"simpson_legacy\" are only valid for ",
+      "equidistant grids.",
+      call. = FALSE
+    )
+  }
+  integration
+}
 
 #' Validate and expand xind to matrix form
 #'
@@ -400,6 +654,8 @@ build_limits_function <- function(limits) {
 #' @param yind_name Name of the y-index variable.
 #' @param where_specials List indicating which terms are which type (par, ff, ffpc, etc.).
 #' @param family The model family object (used to detect location-scale families).
+#' @param par_design Design information for the parametric terms, see
+#'   [pffr_build_par_design()].
 #' @returns Named character vector: names are mgcv smooth labels, values are short labels.
 #' @keywords internal
 create_shortlabels <- function(
@@ -407,7 +663,8 @@ create_shortlabels <- function(
   m_smooth,
   yind_name,
   where_specials,
-  family = NULL
+  family = NULL,
+  par_design = NULL
 ) {
   # Build result: one short label per smooth in m_smooth
 
@@ -445,16 +702,12 @@ create_shortlabels <- function(
       }
 
       # Generate short label based on term type
-      if (is_par && length(mgcv_labels) > 1) {
-        # Factor varying coefficient: extract factor level from smooth
-        if (!is.null(sm) && !is.null(sm$by.level)) {
-          short <- paste0(sm$by, sm$by.level, "(", yind_name, ")")
-        } else {
-          short <- paste0(term_name, "(", yind_name, ")")
-        }
-      } else if (is_par) {
-        # Scalar varying coefficient
-        short <- paste0(term_name, "(", yind_name, ")")
+      if (is_par) {
+        # Varying coefficient: named like the column of the design matrix of
+        # the parametric terms, e.g. "x", "gb" or "x:gb"
+        column <- par_design$columns[match(mgcv_label, par_design$labels)]
+        if (!length(column) || is.na(column)) column <- term_name
+        short <- paste0(column, "(", yind_name, ")")
       } else if (is_ffpc) {
         # ffpc: extract PC number and variable name
         # mgcv_label looks like "s(yindex.vec):X.PC1"
@@ -1058,17 +1311,32 @@ ff_presets <- list(
   }
 )
 
+#' Smooth effect preset "beta" for a given covariate range
+#'
+#' The shape of the preset depends on the covariate rescaled to \[0, 1\]. The
+#' range used for this is that of the simulated covariate, not that of the
+#' points at which the effect is evaluated later on.
+#'
+#' @param x_range Range of the simulated covariate.
+#' @returns Function(x, t) returning a matrix. Values of `x` outside of
+#'   `x_range` are moved to its boundary.
+#' @keywords internal
+make_beta_smooth <- function(x_range) {
+  force(x_range)
+  function(x, t) {
+    x_scaled <- (x - x_range[1]) / (x_range[2] - x_range[1] + 1e-10)
+    x_scaled <- pmin(pmax(x_scaled, 0), 1)
+    outer(x_scaled, t, function(xi, ti) dbeta(ti, 2 + 3 * xi, 2))
+  }
+}
+
 #' Smooth effect presets for s() terms
 #'
 #' Named list of preset f(x,t) surfaces for smooth varying coefficient terms.
 #' Each function takes arguments (x, t) and returns a matrix.
 #' @keywords internal
 smooth_presets <- list(
-  beta = function(x, t) {
-    # Rescale x to [0,1] for beta density
-    x_scaled <- (x - min(x)) / (max(x) - min(x) + 1e-10)
-    outer(x_scaled, t, function(xi, ti) dbeta(ti, 2 + 3 * xi, 2))
-  },
+  beta = function(x, t) make_beta_smooth(range(x))(x, t),
   dnorm = function(x, t) {
     outer(x, t, function(xi, ti) dnorm(ti, mean = 0.5, sd = 0.2) * xi)
   },
@@ -1323,11 +1591,13 @@ simpson_weights <- function(
   drop(compute_integration_weights(matrix(xind, nrow = 1), integration))
 }
 
-#' Center beta(s,t) surface for ff identifiability
+#' Center beta(s,t) surface over s
 #'
 #' Centers beta so that weighted sum over s equals 0 for each t:
 #' sum_s w(s) * beta(s, t) = 0 for all t.
-#' This matches pffr's identifiability constraint for ff terms.
+#' This is a property of the simulated surfaces, not a constraint imposed by
+#' [pffr()], which leaves the coefficient surfaces of [ff()] terms
+#' unconstrained.
 #' Uses Simpson weights to be consistent with pffr's default integration.
 #'
 #' @param beta_st Numeric matrix (n_xind x n_yind) coefficient surface.
@@ -1485,6 +1755,45 @@ compute_intercept <- function(mu_t, n) {
 }
 
 
+# Evaluators for simulated effects as functions of a list of covariates and t,
+# see identify_sim_truth().
+
+# Effects varying over t. Functions with enough arguments are called as
+# f(x1, x2, ..., t), 2-argument functions with the product of the covariates.
+sim_eval_smooth <- function(f, n_vars) {
+  force(f)
+  if (n_vars > 1 && length(formals(f)) >= n_vars + 1) {
+    \(covs, t) do.call(f, c(unname(covs), list(t)))
+  } else {
+    \(covs, t) f(Reduce(`*`, covs), t)
+  }
+}
+
+# Effects constant over t
+sim_eval_const <- function(f) {
+  force(f)
+  \(covs, t) do.call(
+    compute_const_effect,
+    c(unname(covs), list(f_x = f, n_yind = length(t)))
+  )
+}
+
+# Effect curves on yind for given factor codes
+sim_eval_factor <- function(f, yind) {
+  force(yind)
+  if (!is.function(f)) {
+    # Default factor effect
+    \(codes) 2 * codes + sin(2 * outer(codes, yind))
+  } else if (length(formals(f)) >= 2) {
+    # Custom 2-arg function: f(factor_numeric, t)
+    \(codes) f(codes, yind)
+  } else {
+    # Linear preset (1-arg): use beta(t) * factor_level
+    \(codes) outer(codes, f(yind))
+  }
+}
+
+
 #--------------------------------------=
 # Phase 1: Covariate Generation Functions (Section 1.3)
 #--------------------------------------=
@@ -1637,6 +1946,54 @@ scenario_to_formula <- function(scenario, nxgrid, nygrid, limits = NULL) {
 }
 
 
+# Covariates of a s(), te(), ti() or t2() call, without the variables in its
+# named arguments
+sim_term_vars <- function(call) {
+  args <- as.list(call)[-1]
+  if (!is.null(names(args))) args <- args[names(args) == ""]
+  unique(unlist(lapply(args, all.vars)))
+}
+
+# Stop for terms that pffr_simulate() would misinterpret. s() terms with several
+# covariates are simulated like te() terms.
+check_sim_terms <- function(terms, formula) {
+  unsupported <- function(label, hint) {
+    stop("pffr_simulate() does not support ", label, ": ", hint, call. = FALSE)
+  }
+  if (!is.null(attr(terms.formula(formula), "offset"))) {
+    unsupported("offset() terms", "add the offset to the simulated response.")
+  }
+  for (label in names(terms)) {
+    term <- terms[[label]]
+    expr <- str2lang(label)
+    if (is.call(expr) && identical(expr[[1]], quote(c)) && length(expr) != 2) {
+      unsupported(label, "c() must contain a single term.")
+    }
+    if (term$type == "linear" && !is.name(str2lang(term$varname))) {
+      unsupported(
+        label,
+        if (is.numeric(str2lang(term$varname))) {
+          "use the argument `intercept` for constants."
+        } else {
+          paste(
+            "linear terms must be names of covariates. Supply interactions and",
+            "transformations as additional covariates in `data`."
+          )
+        }
+      )
+    }
+    if (term$type %in% c("s", "te", "ti", "t2")) {
+      if (!is.null(term$call$by)) {
+        unsupported(label, "`by`-variables are not implemented.")
+      }
+      if (term$type == "s" && length(sim_term_vars(term$call)) > 1) {
+        terms[[label]]$type <- "te"
+      }
+    }
+  }
+  terms
+}
+
 #' Generate data from formula specification
 #'
 #' Internal function that generates simulated data based on a pffr formula.
@@ -1677,6 +2034,8 @@ pffrSim_formula <- function(
 
   # Parse the formula
   parsed <- parse_pffr_formula(formula)
+
+  parsed$terms <- check_sim_terms(parsed$terms, formula)
 
   # Check if formula requests intercept (respects Y ~ 0 + ... or Y ~ -1 + ...)
   has_intercept <- attr(terms(formula), "intercept") == 1L
@@ -1757,7 +2116,7 @@ pffrSim_formula <- function(
     } else if (term_type == "te" || term_type == "ti" || term_type == "t2") {
       # Tensor product terms
       if (!is.null(term_info$call)) {
-        vars <- all.vars(term_info$call)
+        vars <- sim_term_vars(term_info$call)
       } else {
         vars <- varname
       }
@@ -1819,6 +2178,9 @@ pffrSim_formula <- function(
   # ---------------------------------------------------------------------------
   etaTerms <- list()
   beta_coefs <- list()
+  # information needed to impose pffr()'s constraints on the returned truth,
+  # see identify_sim_truth()
+  specs <- list()
 
   # Compute intercept only if formula includes it
   if (has_intercept) {
@@ -1902,8 +2264,11 @@ pffrSim_formula <- function(
         limit_mask <- outer(xind, yind, limits)
         beta_st <- beta_st * limit_mask
       }
-      # Center beta surface for pffr identifiability constraint
-      beta_st <- center_ff_beta(beta_st, xind)
+      # Centering would make beta(s, t) nonzero outside of the limits, where
+      # ff(limits = ) terms are zero, and "historical" effects nonzero for s >= t
+      if (is.null(limits) && !identical(effect_spec, "historical")) {
+        beta_st <- center_ff_beta(beta_st, xind)
+      }
 
       etaTerms[[term_label]] <- compute_ff_effect(X_centered, beta_st, xind)
       beta_coefs[[term_label]] <- beta_st
@@ -1917,14 +2282,27 @@ pffrSim_formula <- function(
         yind = yind,
         random_generator = random_generator
       )
+      if (identical(effect_spec, "beta")) {
+        f_xt <- make_beta_smooth(range(x_centered))
+      }
       effect_raw <- compute_smooth_effect(x_centered, f_xt, yind)
       # Center effect column-wise for pffr identifiability constraint
       etaTerms[[term_label]] <- center_smooth_effect(effect_raw)
-      beta_coefs[[term_label]] <- f_xt
+      beta_coefs[[term_label]] <- if (is.function(f_xt)) {
+        f_xt
+      } else {
+        f_xt - colMeans(effect_raw)
+      }
+      specs[[term_label]] <- list(
+        kind = "smooth",
+        margins = list(varname),
+        x_eval = list(x_centered),
+        fun = if (is.function(f_xt)) sim_eval_smooth(f_xt, 1)
+      )
     } else if (term_type == "te" || term_type == "ti" || term_type == "t2") {
       # Tensor product term - extract variable names from call
       if (!is.null(term_info$call)) {
-        vars <- all.vars(term_info$call)
+        vars <- sim_term_vars(term_info$call)
       } else {
         vars <- varname
       }
@@ -1949,6 +2327,15 @@ pffrSim_formula <- function(
           c(cov_list, list(f_x = f_x, n_yind = nygrid))
         )
         beta_coefs[[term_label]] <- f_x
+        specs[[term_label]] <- c(
+          sim_smooth_margins(term_info$call, vars),
+          list(
+            kind = "smooth",
+            wrapped = TRUE,
+            x_eval = cov_list,
+            fun = if (is.function(f_x)) sim_eval_const(f_x)
+          )
+        )
       } else {
         # Varying over t - use all variables in the effect
         for (v in vars) {
@@ -1963,26 +2350,21 @@ pffrSim_formula <- function(
           random_generator = random_generator
         )
 
-        if (is.function(f_xt)) {
-          # Check if function accepts multiple x variables
-          n_args <- length(formals(f_xt))
-          if (n_args >= length(vars) + 1) {
-            # Multi-variable function: f(x1, x2, ..., t)
-            cov_vals <- lapply(vars, \(v) data[[v]])
-            etaTerms[[term_label]] <- do.call(f_xt, c(cov_vals, list(yind)))
-          } else {
-            # Standard 2-arg function: combine covariates via product
-            combined_x <- Reduce(`*`, lapply(vars, \(v) data[[v]]))
-            etaTerms[[term_label]] <- f_xt(combined_x, yind)
-          }
+        cov_list <- unname(lapply(vars, \(v) data[[v]]))
+        if (identical(effect_spec, "beta")) {
+          f_xt <- make_beta_smooth(range(Reduce(`*`, cov_list)))
+        }
+        eval_te <- if (is.function(f_xt)) sim_eval_smooth(f_xt, length(vars))
+        etaTerms[[term_label]] <- if (is.function(f_xt)) {
+          eval_te(cov_list, yind)
         } else {
           # Matrix effect - use first variable (for backward compat)
-          etaTerms[[term_label]] <- compute_smooth_effect(
-            data[[vars[1]]],
-            f_xt,
-            yind
-          )
+          compute_smooth_effect(cov_list[[1]], f_xt, yind)
         }
+        specs[[term_label]] <- c(
+          sim_smooth_margins(term_info$call, vars),
+          list(kind = "smooth", x_eval = cov_list, fun = eval_te)
+        )
         beta_coefs[[term_label]] <- f_xt
       }
     } else if (wrapped || term_type == "c") {
@@ -1996,20 +2378,36 @@ pffrSim_formula <- function(
         yind = yind,
         random_generator = random_generator
       )
-      if (is.function(f_x)) {
-        etaTerms[[term_label]] <- compute_const_effect(
-          data[[varname]],
-          f_x = f_x,
-          n_yind = nygrid
-        )
-      } else {
-        etaTerms[[term_label]] <- compute_const_effect(
-          data[[varname]],
-          f_x = f_x,
-          n_yind = nygrid
-        )
-      }
       beta_coefs[[term_label]] <- f_x
+      if (term_type != "s") {
+        # a number is the slope of c(x), as for the varying coefficient of x
+        if (is.numeric(f_x) && length(f_x) == 1) {
+          f_x <- local({
+            slope <- f_x
+            \(x) slope * x
+          })
+        }
+        # presets and slopes use the codes of the levels, as for ~ g
+        if (is.factor(data[[varname]]) && !is.function(effect_spec)) {
+          f_x <- local({
+            f_codes <- f_x
+            \(x) f_codes(as.numeric(x))
+          })
+          beta_coefs[[term_label]] <- f_x
+        }
+      }
+      etaTerms[[term_label]] <- compute_const_effect(
+        data[[varname]],
+        f_x = f_x,
+        n_yind = nygrid
+      )
+      specs[[term_label]] <- list(
+        kind = if (term_type == "s") "smooth" else "const",
+        wrapped = TRUE,
+        margins = list(varname),
+        x_eval = list(data[[varname]]),
+        fun = if (is.function(f_x)) sim_eval_const(f_x)
+      )
     } else if (term_type == "ffpc") {
       # TODO: implement ffpc() simulation support. Needs:
       #   - generate functional covariate on xind grid
@@ -2034,7 +2432,7 @@ pffrSim_formula <- function(
       }
 
       if (is.factor(data[[varname]])) {
-        # Factor term - varying effect by level (no centering for factors)
+        # Factor term - varying effect by level
         fac <- data[[varname]]
         fac_effect <- resolve_effect(
           effect_spec,
@@ -2042,24 +2440,13 @@ pffrSim_formula <- function(
           yind = yind,
           random_generator = random_generator
         )
-        if (is.function(fac_effect)) {
-          # Check if function expects 2 args (custom) or 1 arg (preset)
-          n_args <- length(formals(fac_effect))
-          if (n_args >= 2) {
-            # Custom 2-arg function: f(factor_numeric, t)
-            etaTerms[[term_label]] <- fac_effect(as.numeric(fac), yind)
-          } else {
-            # Linear preset (1-arg): use beta(t) * factor_level
-            beta_vec <- fac_effect(yind)
-            etaTerms[[term_label]] <- outer(as.numeric(fac), beta_vec)
-          }
-        } else {
-          # Default factor effect
-          etaTerms[[term_label]] <- 2 *
-            as.numeric(fac) +
-            sin(2 * outer(as.numeric(fac), yind))
-        }
-        beta_coefs[[term_label]] <- "factor"
+        eval_factor <- sim_eval_factor(fac_effect, yind)
+        etaTerms[[term_label]] <- eval_factor(as.numeric(fac))
+        specs[[term_label]] <- list(
+          kind = "factor",
+          var = varname,
+          fun = eval_factor
+        )
       } else {
         # Numeric linear term with varying coefficient
         # Center scalar covariate for identifiability (recommended by pffr docs)
@@ -2142,45 +2529,42 @@ pffrSim_formula <- function(
   # Create result structure
   result_data <- as.data.frame(data, row.names = seq_len(n))
 
-  if (propmissing == 0) {
-    result <- structure(
-      result_data,
-      xindex = xind,
-      yindex = yind,
-      truth = list(
-        eta = eta,
-        etaTerms = etaTerms,
-        beta = beta_coefs,
-        epsilon = epsilon
-      )
-    )
-  } else {
-    # Handle missing data
-    n_total <- n * nygrid
-    n_missing <- round(propmissing * n_total)
-    missing <- rep(FALSE, n_total)
-    missing[sample(n_total, n_missing)] <- TRUE
+  n_total <- n * nygrid
+  missing <- rep(FALSE, n_total)
+  if (propmissing != 0) {
+    missing[sample(n_total, round(propmissing * n_total))] <- TRUE
+  }
 
-    ydata <- data.frame(
-      .obs = rep(seq_len(n), each = nygrid)[!missing],
-      .index = rep(yind, times = n)[!missing],
-      .value = as.vector(t(result_data[[resp_name]]))[!missing]
-    )
+  # Return the terms as pffr() identifies them. This only redistributes the
+  # terms, it does not change their sum `eta`.
+  truth <- identify_sim_truth(
+    etaTerms,
+    beta = beta_coefs,
+    specs = specs,
+    data = data,
+    yind = yind,
+    # pffr() centres over all observed points of the response
+    weights = colSums(matrix(!missing, nrow = nygrid))
+  )
+  truth <- list(
+    eta = eta,
+    etaTerms = truth$etaTerms,
+    beta = truth$beta,
+    epsilon = epsilon
+  )
 
-    result <- structure(
-      list(data = result_data, ydata = ydata),
-      xindex = xind,
-      yindex = yind,
-      truth = list(
-        eta = eta,
-        etaTerms = etaTerms,
-        beta = beta_coefs,
-        epsilon = epsilon
+  if (propmissing != 0) {
+    result_data <- list(
+      data = result_data,
+      ydata = data.frame(
+        .obs = rep(seq_len(n), each = nygrid)[!missing],
+        .index = rep(yind, times = n)[!missing],
+        .value = as.vector(t(result_data[[resp_name]]))[!missing]
       )
     )
   }
 
-  result
+  structure(result_data, xindex = xind, yindex = yind, truth = truth)
 }
 
 
@@ -2260,6 +2644,8 @@ get_default_effect <- function(term_type, varname, wrapped = FALSE) {
   if (term_type %in% c("te", "ti", "t2")) {
     return(if (wrapped) "gaussian_2d" else "sine")
   }
+  # c(x), c(s(x)): only const_presets are available
+  if (wrapped) return("linear")
   switch(
     term_type,
     ff = "cosine",

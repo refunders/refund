@@ -1,36 +1,48 @@
 #' Prediction from a fitted pfr model
 #'
-#' Takes a fitted \code{pfr}-object produced by \code{{pfr}} and produces predictions given a
+#' Takes a fitted \code{pfr}-object produced by \code{\link{pfr}} and produces predictions given a
 #' new set of values for the model covariates or the original values used for the model fit.
 #' Predictions can be accompanied by standard errors, based on the posterior distribution of the
-#' model coefficients. This is a wrapper function for \code{{predict.gam}}()
-#' @param object a fitted \code{pfr} object as produced by \code{{pfr}}
+#' model coefficients. This is a wrapper function for \code{\link[mgcv]{predict.gam}}()
+#' @param object a fitted \code{pfr} object as produced by \code{\link{pfr}}
 #' @param newdata a named list containing the values of the model covariates at which predictions
 #' are required. If this is not provided then predictions corresponding to the original data are
-#' returned. All variables provided to newdata should be in the format supplied to \code{{pfr}},
+#' returned. All variables provided to newdata should be in the format supplied to \code{\link{pfr}},
 #' i.e., functional predictors must be supplied as matrices with each row corresponding to one
-#' observed function. Index variables for the functional covariates are reused from the fitted model
-#' object or alternatively can be supplied as attributes of the matrix of functional predictor values.
+#' observed function, or as \code{fd} objects, which are evaluated at the argument values used for
+#' the fit. Index variables for the functional covariates are reused from the fitted model
+#' object. For \code{type = "lpmatrix"} only, functional predictors can be observed on another grid
+#' if matrices of the argument values and of the integration weights with the dimensions of the
+#' functional predictor are supplied as attributes \code{"tmat"} and \code{"L"} of \code{newdata}.
 #' Any variables in the model not specified in newdata are set to their average values from the data
-#' supplied during fitting the model
+#' supplied during fitting the model. For \code{\link{lf.vd}} terms, new curves
+#' must be padded with \code{NA} beyond the end of their domain as for the fit,
+#' and \code{newdata} must also contain the variable given as \code{vd}, if any;
+#' terms with subject-specific \code{argvals} or user-defined weights \code{L}
+#' cannot be predicted for new data.
 #'
-#' @param type character; see \code{{predict.gam}} for details
-#' @param se.fit logical; see \code{{predict.gam}} for details
-#' @param terms character see \code{{predict.gam}} for details
+#' @param type character; see \code{\link[mgcv]{predict.gam}} for details. The default
+#' \code{"link"} returns predictions on the scale of the linear predictor, use
+#' \code{type = "response"} for the scale of the response.
+#' @param se.fit logical; see \code{\link[mgcv]{predict.gam}} for details
+#' @param terms character see \code{\link[mgcv]{predict.gam}} for details. For
+#' \code{type = "terms"}, the name of a functional covariate can be used instead
+#' of the labels of its terms.
 #' @param PredOutOfRange logical; if this argument is true then any functional predictor values in
 #' newdata corresponding to \code{pfr} terms that are greater[less] than the maximum[minimum] of the
 #' domain of the marginal basis for the rows of the tensor product smooth are set to the maximum[minimum]
 #' of the domain.  If this argument is false, attempting to predict a value of the functional predictor
 #' outside the range of this basis produces an error
-#' @param ... additional arguments passed on to \code{{predict.gam}}
+#' @param ... additional arguments passed on to \code{\link[mgcv]{predict.gam}}
 #'
-#' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values in long
-#' format. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
+#' @return If \code{type == "lpmatrix"}, the design matrix for the supplied covariate values with one
+#' row per observation, which yields the values of the linear predictor when postmultiplied by the
+#' coefficient vector. If \code{se == TRUE}, a list with entries fit and se.fit containing fits and standard errors,
 #' respectively. If \code{type == "terms" or "iterms"} each of these lists is a list of matrices of the
 #' same dimension as the response for newdata containing the linear predictor and its se for each term
 #'
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com} and Fabian Scheipl
-#' @seealso \code{{pfr}}, \code{[mgcv]{predict.gam}}
+#' @seealso \code{\link{pfr}}, \code{\link[mgcv]{predict.gam}}
 #' @export
 #' @examples
 #' ######### Octane data example #########
@@ -51,7 +63,7 @@
 predict.pfr <- function(
   object,
   newdata,
-  type = "response",
+  type = "link",
   se.fit = FALSE,
   terms = NULL,
   PredOutOfRange = FALSE,
@@ -66,8 +78,8 @@ predict.pfr <- function(
   }
 
   call <- match.call()
-  string <- NULL
   if (!missing(newdata)) {
+    newdata <- eval_fd_newdata(newdata, object$pfr, type)
     nobs <- nrow(as.matrix(newdata[[1]]))
 
     stopifnot(
@@ -84,20 +96,31 @@ predict.pfr <- function(
       simplify = FALSE
     )
     for (cov in names(newdata)) {
-      trms <- which(sapply(
-        varmap,
-        function(x) any(grep(paste("^", cov, "$", sep = ""), x))
-      ))
+      trms <- which(sapply(varmap, function(x) cov %in% x))
+      newX <- newdata[[cov]]
       J <- ncol(as.matrix(newdata[[cov]]))
       if (length(trms) != 0) {
         for (trm in trms) {
+          # processing for the previous term may have changed the curves
+          newdata[[cov]] <- newX
           is.af <- object$pfr$termtype[trm] == "af"
-          is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer")
+          is.lf <- object$pfr$termtype[trm] %in% c("lf", "peer", "fpc")
+          is.vd <- object$pfr$termtype[trm] == "lf.vd"
+          if (is.vd) {
+            vdterm <- object$pfr$ft[[object$pfr$termnames[trm]]]
+            # other variables of the term, e.g. `vd`, are used with its curves
+            if (vdterm$argname == paste0(cov, ".arg")) {
+              termdata <- lf.vd_newdata(
+                vdterm,
+                newX,
+                newdata,
+                environment(object$pfr$formula)
+              )
+              gamdata <- add_term_data(gamdata, termdata, cov)
+            }
+          }
           if (is.af) {
-            af <- object$pfr$ft[[grep(
-              paste(cov, "[,\\)]", sep = ""),
-              names(object$pfr$ft)
-            )]]
+            af <- object$pfr$ft[[object$pfr$termnames[trm]]]
 
             if (J != length(af$xind) & type != 'lpmatrix') {
               stop(paste(
@@ -107,9 +130,11 @@ predict.pfr <- function(
                 sep = ''
               ))
             }
-            L <- matrix(af$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(af$xind, nobs, J, byrow = TRUE)
-            if (grepl(paste(cov, "\\.[ot]mat", sep = ""), deparse(af$call$x))) {
+            # the weights and argument values of the fit only apply to its grid
+            samegrid <- J == length(af$xind)
+            L <- if (samegrid) matrix(af$L[1, ], nobs, J, byrow = T)
+            tmat <- if (samegrid) matrix(af$xind, nobs, J, byrow = TRUE)
+            if (af$xindname == paste0(cov, ".omat")) {
               if (length(attr(newdata, "L"))) {
                 if (type != 'lpmatrix') {
                   warning(
@@ -130,7 +155,7 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    L <- as.vector(attr(newdata, "L"))
+                    L <- as.matrix(attr(newdata, "L"))
                   }
                 }
               }
@@ -154,11 +179,11 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    tmat <- as.vector(attr(newdata, "tmat"))
+                    tmat <- as.matrix(attr(newdata, "tmat"))
                   }
                 }
               }
-              if (PredOutOfRange) {
+              if (PredOutOfRange && !isTRUE(af$Qtransform)) {
                 newdata[[cov]][newdata[[cov]] > af$Xrange[2]] <- af$Xrange[2]
                 newdata[[cov]][newdata[[cov]] < af$Xrange[1]] <- af$Xrange[1]
               }
@@ -182,30 +207,34 @@ predict.pfr <- function(
                 }
               }
 
-              #if (af$Qtransform) {
-              #  if(type=='lpmatrix' & J!=length(af$xind)){
-              #    stop('Prediction with quantile transformation only implemented for when new data observation times match original data observation times')
-              #  }
-              #  for (i in 1:nobs) {
-              #    newdata[[cov]][i, ] <- mapply(function(tecdf,
-              #                                           x) {
-              #      tecdf(x)
-              #    }, tecdf = af$ecdflist, x = newdata[[cov]][i,
-              #                                               ])
-              #  }
-              #}
-              if (type == 'lpmatrix')
-                newdata[[cov]] <- as.vector(newdata[[cov]])
-              gamdata[[paste(cov, ".omat", sep = "")]] <- newdata[[cov]]
-              gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[paste("L.", cov, sep = "")]] <- L
+              # only af_old() terms transform the curves themselves; af() terms
+              # leave this to the "dt" smooth and its Predict.matrix method
+              if (isTRUE(af$Qtransform)) {
+                if (!samegrid) {
+                  stop(
+                    'Prediction with quantile transformation only implemented for when new data observation times match original data observation times'
+                  )
+                }
+                newdata[[cov]] <- af_old_newdata(af, newdata[[cov]])
+              }
+              if (is.null(L) || is.null(tmat)) {
+                stop(
+                  "Functional covariate ",
+                  cov,
+                  " is not observed at the same times as the original data: ",
+                  "supply attributes L and tmat of newdata"
+                )
+              }
+              termdata <- list(newdata[[cov]], tmat, L)
+              names(termdata) <- c(
+                paste0(cov, c(".omat", ".tmat")),
+                paste0("L.", cov)
+              )
+              gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
           if (is.lf) {
-            lf <- object$pfr$ft[[grep(
-              paste(cov, "[,\\)]", sep = ""),
-              names(object$pfr$ft)
-            )]]
+            lf <- object$pfr$ft[[object$pfr$termnames[trm]]]
             if (J != length(lf$xind) & type != 'lpmatrix') {
               stop(paste(
                 'Provided data for functional covariate',
@@ -214,19 +243,37 @@ predict.pfr <- function(
                 sep = ''
               ))
             }
-            if (object$pfr$termtype[trm] == "peer") {
-              # L and tmat below are those of the first curve
+            if (object$pfr$termtype[trm] %in% c("peer", "fpc")) {
+              # L and tmat below are those of the first curve used for the fit;
+              # curves can be dropped because of missing values or `subset`
+              used <- as.integer(rownames(object$model))
               tmat.fit <- as.matrix(object$model[[lf$tindname]])
-              if (any(tmat.fit != tmat.fit[rep(1, nrow(tmat.fit)), ])) {
+              lf$xind <- tmat.fit[1, ]
+              lf$L <- lf$L[used, , drop = FALSE]
+              if (!isTRUE(all(t(tmat.fit) == lf$xind))) {
                 stop(
-                  "Prediction for new data is not implemented for peer() ",
-                  "terms with subject-specific argvals."
+                  "Prediction for new data is not implemented for ",
+                  object$pfr$termtype[trm],
+                  "() terms with subject-specific argvals."
+                )
+              }
+              # only fpc() accepts integration weights
+              if (
+                object$pfr$termtype[trm] == "fpc" &&
+                  !isTRUE(all(t(lf$L) == lf$L[1, ]))
+              ) {
+                stop(
+                  "Prediction for new data is not implemented for fpc() ",
+                  "terms with subject-specific integration weights."
                 )
               }
             }
-            L <- matrix(lf$L[1, ], nobs, J, byrow = T)
-            tmat <- matrix(lf$xind, nobs, J, byrow = TRUE)
-            if (grepl(paste(cov, "\\.[t]mat", sep = ""), deparse(lf$call$x))) {
+            # the weights and argument values of the fit only apply to its grid
+            samegrid <- J == length(lf$xind)
+            L <- if (samegrid) matrix(lf$L[1, ], nobs, J, byrow = T)
+            tmat <- if (samegrid) matrix(lf$xind, nobs, J, byrow = TRUE)
+            # peer() and fpc() use syntactically valid versions of the names
+            if (lf$tindname %in% paste0(c(cov, make.names(cov)), ".tmat")) {
               if (length(attr(newdata, "L"))) {
                 if (type != 'lpmatrix') {
                   warning(
@@ -247,7 +294,7 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    L <- as.vector(attr(newdata, "L"))
+                    L <- as.matrix(attr(newdata, "L"))
                   }
                 }
               }
@@ -271,7 +318,7 @@ predict.pfr <- function(
                       sep = ''
                     ))
                   } else {
-                    tmat <- as.vector(attr(newdata, "tmat"))
+                    tmat <- as.matrix(attr(newdata, "tmat"))
                   }
                 }
               }
@@ -294,14 +341,20 @@ predict.pfr <- function(
                   newdata[[cov]] <- lf$prep.func(newX = newdata[[cov]])
                 }
               }
-              if (type == 'lpmatrix')
-                newdata[[cov]] <- as.vector(newdata[[cov]])
-              gamdata[[paste(cov, ".tmat", sep = "")]] <- tmat
-              gamdata[[lf$LXname]] <- L *
-                newdata[[cov]]
+              if (is.null(L) || is.null(tmat)) {
+                stop(
+                  "Functional covariate ",
+                  cov,
+                  " is not observed at the same times as the original data: ",
+                  "supply attributes L and tmat of newdata"
+                )
+              }
+              termdata <- list(tmat, L * newdata[[cov]])
+              names(termdata) <- c(lf$tindname, lf$LXname)
+              gamdata <- add_term_data(gamdata, termdata, cov)
             }
           }
-          if (!(is.af || is.lf)) {
+          if (!(is.af || is.lf || is.vd)) {
             gamdata[[cov]] <- drop(newdata[[cov]])
           }
         }
@@ -324,25 +377,91 @@ predict.pfr <- function(
     ))
     on.exit(suppressMessages(try(untrace(splines::spline.des), silent = TRUE)))
   }
-  oterms <- terms
-  if (
-    type %in%
-      c("terms", "iterms") &
-      !all(
-        terms %in% c(names(object$smooth), attr(object$pterms, "term.labels"))
+  labels <- c(names(object$smooth), attr(object$pterms, "term.labels"))
+  if (type %in% c("terms", "iterms") && !all(terms %in% labels)) {
+    # the name of a functional covariate selects all terms that use its data
+    terms <- unique(unlist(lapply(terms, function(trm) {
+      if (trm %in% labels) return(trm)
+      vars <- c(
+        outer(unique(c(trm, make.names(trm))), c(".tmat", ".omat", ".arg", ".vd"), paste0),
+        outer(c("L.", "L_fpc.", "L_peer."), unique(c(trm, make.names(trm))), paste0)
       )
-  ) {
-    if (terms %in% unlist(varmap)) {
-      tnames <- c(names(object$smooth), attr(object$pterms, "term.labels"))
-      terms <- tnames[grep(paste(string, "[,\\.\\)]", sep = ""), tnames)]
-    } else {
-      stop("Invalid terms specified")
-    }
+      found <- names(object$smooth)[sapply(object$smooth, function(sm) {
+        any(c(sm$term, sm$by) %in% vars)
+      })]
+      if (!length(found)) stop("Invalid terms specified: ", trm)
+      found
+    })))
   }
   call[[1]] <- mgcv::predict.gam
   call$object <- as.name("object")
   call$terms <- terms
   res <- eval(call)
-  if (type %in% c("terms", "iterms")) colnames(res) <- oterms
   return(res)
+}
+
+# Data of an lf.vd() term for new curves: the coordinates and weighted curves
+# are set up as for the fit, with the settings stored by lf.vd().
+lf.vd_newdata <- function(term, X, newdata, env) {
+  if (is.null(term$integration)) {
+    stop(
+      "Prediction for new data needs an lf.vd() term set up by the current ",
+      "version of refund; please refit the model."
+    )
+  }
+  if (is.null(term$argvals) || term$L.user) {
+    stop(
+      "Prediction for new data is not implemented for lf.vd() terms with ",
+      "subject-specific argvals or user-supplied integration weights L."
+    )
+  }
+  X <- as.matrix(X)
+  if (ncol(X) != length(term$argvals)) {
+    stop(
+      "Provided data for the functional covariate of an lf.vd() term does ",
+      "not have the same observation times as the original data"
+    )
+  }
+  vd <- NULL
+  if (!is.null(term$vd.expr)) {
+    vd <- tryCatch(
+      eval(term$vd.expr, as.list(newdata), env),
+      error = function(e) NULL
+    )
+    if (
+      !is.numeric(vd) ||
+        !(length(vd) == nrow(X) || identical(dim(vd), dim(X)))
+    ) {
+      stop(
+        "newdata must contain the variable(s) in the vd argument of the ",
+        "lf.vd() term, <",
+        deparse1(term$vd.expr),
+        ">, with one value per new curve."
+      )
+    }
+  }
+  vd.data <- lf.vd_data(X, term$argvals, vd, NULL, term$integration)
+  termdata <- vd.data[c("argvals", "vd", "LX")]
+  names(termdata) <- c(term$argname, term$vdname, term$LXname)
+  termdata
+}
+
+# Add the data of one term to the data for predict.gam(). Terms for the same
+# covariate can share variables, but only if they need the same values.
+add_term_data <- function(gamdata, termdata, cov) {
+  for (nm in intersect(names(termdata), names(gamdata))) {
+    if (!isTRUE(all.equal(c(gamdata[[nm]]), c(termdata[[nm]])))) {
+      stop(
+        "Prediction for new data is not possible: several terms for covariate ",
+        cov,
+        " use different data under the same name ",
+        nm,
+        ", so the fit itself is unreliable as well. Refit the model with a differently named copy of ",
+        cov,
+        " in each of these terms."
+      )
+    }
+  }
+  gamdata[names(termdata)] <- termdata
+  gamdata
 }

@@ -8,28 +8,28 @@ fgam(formula, fitter = NA, tensortype = c("te", "t2"), ...)
 }
 \arguments{
 \item{formula}{a formula with special terms as for gam, with additional special terms
-\code{{af}}(), \code{{lf}}(), \code{{re}}().}
+\code{\link{af}}(), \code{\link{lf}}(), \code{\link{re}}().}
 
-\item{fitter}{the name of the function used to estimate the model. Defaults to \code{[mgcv]{gam}}
+\item{fitter}{the name of the function used to estimate the model. Defaults to \code{\link[mgcv]{gam}}
 if the matrix of functional responses has less than 2e5 data points and to
-\code{[mgcv]{bam}} if not. "gamm" (see \code{[mgcv]{gamm}}) and "gamm4"
-(see \code{[gamm4]{gamm4}}) are valid options as well.}
+\code{\link[mgcv]{bam}} if not. "gamm" (see \code{\link[mgcv]{gamm}}) and "gamm4"
+(see \code{\link[gamm4]{gamm4}}, needs package \code{gamm4}) are valid options as well.}
 
-\item{tensortype}{defaults to \code{[mgcv]{te}}, other valid option is \code{[mgcv]{t2}}}
+\item{tensortype}{defaults to \code{\link[mgcv]{te}}, other valid option is \code{\link[mgcv]{t2}}}
 
-\item{...}{additional arguments that are valid for \code{[mgcv]{gam}} or \code{[mgcv]{bam}}; for example,
+\item{...}{additional arguments that are valid for \code{\link[mgcv]{gam}} or \code{\link[mgcv]{bam}}; for example,
 specify a \code{gamma} > 1 to increase amount of smoothing when using GCV to choose smoothing
 parameters or \code{method="REML"} to change to REML for estimation of smoothing parameters
 (default is GCV).}
 }
 \value{
-a fitted fgam-object, which is a \code{{gam}}-object with some additional information
+a fitted fgam-object, which is a \code{\link[mgcv]{gam}}-object with some additional information
 in a fgam-entry. If fitter is "gamm" or "gamm4", only the $gam part of the
 returned list is modified in this way.
 }
 \description{
 Implements functional generalized additive models for functional and scalar covariates and scalar responses.
-Additionally implements functional linear models.  This function is a wrapper for mgcv's \code{[mgcv]{gam}}
+Additionally implements functional linear models.  This function is a wrapper for mgcv's \code{\link[mgcv]{gam}}
 and its siblings to fit models of the general form
 \deqn{g(E(Y_i)) = \beta_0 + \int_{T_1} F(X_{i1},t)dt+ \int_{T_2} \beta(t)X_{i2}dt + f(z_{i1}) + f(z_{i2}, z_{i3}) + \ldots}
 with a scalar (but not necessarily continuous) response Y, and link function g
@@ -62,19 +62,21 @@ N <- length(y)
 ## order marginal difference penalties
 ## specifying gamma > 1 enforces more smoothing when using
 ## GCV to choose smoothing parameters
-#fit <- fgam(y ~ af(X, k = c(8, 8), m = list(c(2, 3), c(2, 3))), gamma = 1.2)
-
+fit <- fgam(y ~ af(X, k = c(8, 8), m = list(c(2, 3), c(2, 3)), bs = "ps"),
+            gamma = 1.2)
+vis.fgam(fit)
 
 ## fgam term for the cca measurements plus an flm term for the rcst measurements
 ## leave out 10 samples for prediction
 test <- sample(N, 10)
-#fit <- fgam(y ~ af(X, k = c(7, 7), m = list(c(2, 2), c(2, 2))) +
- #      lf(X_2, k=7, m = c(2, 2)), subset=(1:N)[-test])
-#plot(fit)
+fit <- fgam(y ~ af(X, k = c(7, 7), m = list(c(2, 2), c(2, 2)), bs = "ps") +
+              lf(X_2, k = 7, m = c(2, 2), bs = "ps"), subset = (1:N)[-test])
+plot(fit, pages = 1)
 ## predict the ten left outs samples
-#pred <- predict(fit, newdata = list(X=X[test, ], X_2 = X_2[test, ]), type='response',
- #               PredOutOfRange = TRUE)
-#sqrt(mean((y[test] - pred)^2))
+pred <- predict(fit, newdata = list(X = X[test, ], X_2 = X_2[test, ]), type = 'response',
+                PredOutOfRange = TRUE)
+sqrt(mean((y[test] - pred)^2))
+
 ## Try to predict the binary response disease status (case or control)
 ##   using the quantile transformed measurements from the rcst tract
 ##   with a smooth component for a scalar covariate that is pure noise
@@ -91,10 +93,12 @@ X_2 <- X_2[!(ind | ind2), ]
 z1 <- rnorm(length(y))
 
 ## select=TRUE allows terms to be zeroed out of model completely
-#fit <- fgam(y ~ s(z1, k = 10) + af(X_2, k=c(7,7), m = list(c(2, 1), c(2, 1)),
- #           Qtransform=TRUE), family=binomial(), select=TRUE)
-#plot(fit)
-
+fit <- fgam(y ~ s(z1, k = 10) + af(X_2, k = c(7, 7), m = list(c(2, 1), c(2, 1)),
+                                    bs = "ps", Qtransform = TRUE),
+            family = binomial(), select = TRUE)
+plot(fit, pages = 1)
+## the estimated surface on the quantile scale
+vis.fgam(fit, af.term = "X_2", plot.type = "contour")
 }
 \references{
 McLean, M. W., Hooker, G., Staicu, A.-M., Scheipl, F., and Ruppert, D. (2014). Functional
@@ -102,7 +106,7 @@ generalized additive models. \emph{Journal of Computational and Graphical Statis
 pp. 249-269.
 }
 \seealso{
-\code{{af}}, \code{{lf}}, \code{{predict.fgam}}, \code{{vis.fgam}}
+\code{\link{af}}, \code{\link{lf}}, \code{\link{predict.fgam}}, \code{\link{vis.fgam}}
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com} and Fabian Scheipl

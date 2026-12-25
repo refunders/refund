@@ -9,7 +9,7 @@ af(
   argvals = NULL,
   xind = NULL,
   basistype = c("te", "t2", "s"),
-  integration = c("simpson", "trapezoidal", "riemann"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
   L = NULL,
   presmooth = NULL,
   presmooth.opts = NULL,
@@ -20,27 +20,33 @@ af(
 }
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-where \code{N} is the number of columns and \code{J} is the number of
-evaluation points. May include missing/sparse functions, which are
-indicated by \code{NA} values. Alternatively, can be an object of class
-\code{"fd"}; see \code{[fda]{fd}}.}
+where \code{N} is the number of rows and \code{J} is the number of
+evaluation points. Curves with missing values (\code{NA}) are dropped from
+the fit unless they are completed first, e.g. by \code{presmooth =
+"fpca.sc"}. Alternatively, can be an object of class
+\code{"fd"}; see \code{\link[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 as a matrix allows for different observations times for each subject. If
 \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-\code{X$basis$rangeval} if \code{X} is a \code{fd} object.)}
+\code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)}
 
 \item{xind}{same as argvals. It will not be supported in the next version of refund.}
 
 \item{basistype}{defaults to \code{"te"}, i.e. a tensor product spline to represent \eqn{F(x,t)} Alternatively,
-use \code{"s"} for bivariate basis functions (see \code{{s}}) or \code{"t2"} for an alternative
-parameterization of tensor product splines (see \code{{t2}})}
+use \code{"s"} for bivariate basis functions (see \code{\link[mgcv]{s}}) or \code{"t2"} for an alternative
+parameterization of tensor product splines (see \code{\link[mgcv]{t2}})}
 
-\item{integration}{method used for numerical integration. Defaults to \code{"simpson"}'s rule
-for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-\code{"trapezoidal"} or \code{"riemann"}.}
+\item{integration}{Numerical integration method. The default \code{"simpson"}
+uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+on the last three intervals for even grid sizes of at least four.
+If any curve has a grid that is not equally spaced, the trapezoidal rule is
+used instead, with a message.
+The deprecated \code{"simpson_legacy"} reproduces the weights used through
+refund 0.1-40. A supplied \code{L} overrides the integration rule.}
 
 \item{L}{an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 integration over \code{t}. If present, overrides \code{integration}.}
@@ -48,10 +54,10 @@ integration over \code{t}. If present, overrides \code{integration}.}
 \item{presmooth}{string indicating the method to be used for preprocessing functional predictor prior
 to fitting. Options are \code{fpca.sc}, \code{fpca.face}, \code{fpca.ssvd}, \code{fpca.bspline}, and
 \code{fpca.interpolate}. Defaults to \code{NULL} indicateing no preprocessing. See
-\code{{create.prep.func}}.}
+\code{\link{create.prep.func}}.}
 
 \item{presmooth.opts}{list including options passed to preprocessing method
-\code{{create.prep.func}}.}
+\code{\link{create.prep.func}}.}
 
 \item{Xrange}{numeric; range to use when specifying the marginal basis for the \emph{x}-axis.  It may
 be desired to increase this slightly over the default of \code{range(X)} if concerned about predicting
@@ -62,8 +68,12 @@ applying a quantile transformation on each column of \code{X} prior to fitting?}
 
 \item{...}{optional arguments for basis and penalization to be passed to the
 function indicated by \code{basistype}. These could include, for example,
-\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{{te}} or
-\code{{s}} for details.}
+\code{"bs"}, \code{"k"}, \code{"m"}, etc. See \code{\link[mgcv]{te}} or
+\code{\link[mgcv]{s}} for details.
+With \code{fx = TRUE}, the term is not penalized, i.e. it is estimated by
+(weighted) least squares, and has as many effective degrees of freedom as
+coefficients. A vector with one entry per margin fixes some of the margins
+of a tensor product only.}
 }
 \value{
 A list with the following entries:
@@ -77,18 +87,64 @@ A list with the following entries:
   \item{\code{presmooth}}{the \code{presmooth} argument supplied to \code{af}}
   \item{\code{Xrange}}{the \code{Xrange} argument supplied to \code{af}}
   \item{\code{prep.func}}{a function that preprocesses data based on the preprocessing method specified in \code{presmooth}. See
-    \code{{create.prep.func}}}
+    \code{\link{create.prep.func}}}
 }
 \description{
 Defines a term \eqn{\int_{T}F(X_i(t),t)dt} for inclusion in an \code{mgcv::gam}-formula (or
-\code{{bam}} or \code{{gamm}} or \code{gamm4:::gamm}) as constructed by
-\code{{pfr}}, where \eqn{F(x,t)} is an unknown smooth bivariate function and \eqn{X_i(t)}
-is a functional predictor on the closed interval \eqn{T}. See \code{{smooth.terms}}
+\code{\link[mgcv]{bam}} or \code{\link[mgcv]{gamm}} or \code{gamm4:::gamm}) as constructed by
+\code{\link{pfr}}, where \eqn{F(x,t)} is an unknown smooth bivariate function and \eqn{X_i(t)}
+is a functional predictor on the closed interval \eqn{T}. See \code{\link[mgcv]{smooth.terms}}
 for a list of bivariate basis and penalty options; the default is a tensor
 product basis with marginal cubic regression splines for estimating \eqn{F(x,t)}.
 }
+\section{Model}{
+
+The term contributes
+\deqn{\int_T F\{X_i(t), t\}\,dt \approx \sum_{j=1}^J l_{ij} F\{X_i(t_{ij}),
+t_{ij}\}}{int_T F(X_i(t), t) dt ~ sum_j l_ij F(X_i(t_ij), t_ij)}
+to the linear predictor, with quadrature weights \eqn{l_{ij}}{l_ij} given by
+\code{integration} or \code{L}. The functional linear model
+(\code{\link{lf}}) is the special case \eqn{F(x, t) = x\beta(t)}{F(x, t) = x
+beta(t)}. For the default tensor product basis there is one roughness penalty
+in the direction of \eqn{t} (first margin, i.e. the first entries of
+\code{k}, \code{bs} and \code{m}) and one in the direction of \eqn{x} (second
+margin).
+}
+
+\section{Identifiability}{
+
+If the grid and the weights are the same for all curves, adding any function
+\eqn{g(t)} to \eqn{F} does not change the model, because
+\eqn{\int g(t)\,dt}{int g(t) dt} is a constant that can be moved to the
+intercept. Only differences \eqn{F(x, t) - F(x', t)} for the same \eqn{t}
+are identified. For the default tensor product basis, functions of \eqn{t}
+only are therefore removed from the basis, i.e. \eqn{\hat F}{the estimate of F}
+is subject to
+\deqn{\sum_{i,j} g(t_{ij}) \hat F\{X_i(t_{ij}), t_{ij}\} = 0}{sum_ij g(t_ij)
+F(X_i(t_ij), t_ij) = 0}
+for all functions \eqn{g} in the span of the marginal basis for \eqn{t}.
+This means that the least squares fit of this basis to the average of
+\eqn{\hat F\{X_i(t), t\}}{F(X_i(t), t)} over the observed curves is zero:
+\eqn{\hat F(x, t)}{F(x, t)} is to be read as a deviation from a smooth
+version of this average. The average itself is only zero as far as it can be
+represented by the marginal basis for \eqn{t}, i.e. not if the mean curve
+varies on a finer scale.
+The constraints do not restrict the model: for given smoothing parameters,
+fitted values and their standard errors are the same as without them.
+
+For \code{basistype = "s"} and \code{"t2"}, and if the penalty in the
+direction of \eqn{x} also penalizes functions of \eqn{t} only (e.g.
+\code{bs = "cs"}), only the unpenalized functions of \eqn{t} (by default the
+linear ones) are removed. The other ones are not identified by the data,
+either, but determined by the penalty. Functions of \eqn{t} that are identified
+because grids or weights differ between the curves are not removed.
+
+Up to refund 0.1-40 there was only the sum-to-zero constraint for constant
+\eqn{g}. With the default second order penalties, linear functions of
+\eqn{t} were then undetermined, with extremely large standard errors.
+}
+
 \examples{
-\dontrun{
 data(DTI)
 ## only consider first visit and cases (no PASAT scores for controls)
 DTI1 <- DTI[DTI$visit==1 & DTI$case==1,]
@@ -106,6 +162,7 @@ fit1 <- pfr(pasat ~ af(cca, k=c(8,8), m=list(c(2,3), c(2,3)),
 plot(fit1, scheme=2)
 vis.pfr(fit1)
 
+\donttest{
 ## af term for the cca measurements plus an lf term for the rcst measurements
 ## leave out 10 samples for prediction
 test <- sample(nrow(DTI2), 10)
@@ -118,6 +175,7 @@ plot(fit2, scheme=2, rug=FALSE)
 vis.pfr(fit2, select=1, xval=.6)
 pred <- predict(fit2, newdata = DTI2[test,], type='response', PredOutOfRange = TRUE)
 sqrt(mean((DTI2$pasat[test] - pred)^2))
+}
 
 ## Try to predict the binary response disease status (case or control)
 ##   using the quantile transformed measurements from the rcst tract
@@ -146,7 +204,6 @@ plot(fit3, select=1, scheme=2, Qtransform=TRUE, main="QT=TRUE", rug=FALSE,
      zlim=zlms, xlab="t", ylab="p(rcst)")
 
 vis.pfr(fit3, select=1, plot.type="contour")
-}
 
 }
 \references{
@@ -155,8 +212,8 @@ generalized additive models. \emph{Journal of Computational and Graphical Statis
 pp. 249-269.
 }
 \seealso{
-\code{pfr}, \code{lf}, mgcv's \code{linear.functional.terms},
-\code{pfr} for examples
+\code{\link{pfr}}, \code{\link{lf}}, mgcv's \code{\link[mgcv]{linear.functional.terms}},
+\code{\link{pfr}} for examples
 }
 \author{
 Mathew W. McLean \email{mathew.w.mclean@gmail.com}, Fabian Scheipl,

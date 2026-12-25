@@ -67,19 +67,11 @@ gibbs_cs_wish = function(
     REs[[1]] = names(
       eval(parse(text = attr(tf[where.re], "term.labels")), envir = data)$data
     )
-    REs[[2]] = paste0("(1|", REs[[1]], ")")
     ###
     formula2 <- paste(responsename, "~", REs[[1]], sep = "")
-    newfrml <- paste(responsename, "~", REs[[2]], sep = "")
     newtrmstrings <- attr(tf[-where.re], "term.labels")
     formula2 <- formula(paste(c(formula2, newtrmstrings), collapse = "+"))
-    newfrml <- formula(paste(c(newfrml, newtrmstrings), collapse = "+"))
     mf <- model.frame(formula2, data = data)
-    if (length(data) == 0) {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = mf)$Zt
-    } else {
-      Z = lme4::mkReTrms(lme4::findbars(newfrml), fr = data)$Zt
-    }
   } else {
     mf_fixed <- model.frame(tf, data = data)
   }
@@ -90,7 +82,7 @@ gibbs_cs_wish = function(
 
   # x is a matrix of fixed effects
   # automatically adds in intercept
-  X <- model.matrix(mt_fixed, mf_fixed, contrasts)
+  X <- model.matrix(mt_fixed, mf_fixed)
 
   if (!is.null(SEED)) {
     set.seed(SEED)
@@ -182,7 +174,7 @@ gibbs_cs_wish = function(
 
     sigma = solve(
       Xt_siginv_X(tx = t.designmat.X, siginv = inv.sig) +
-        kronecker(diag(lambda.bw), P.mat)
+        kronecker(diag(lambda.bw, p, p), P.mat)
     )
     mu = sigma %*% Xt_siginv_X(tx = t.designmat.X, siginv = inv.sig, y = Y.vec)
 

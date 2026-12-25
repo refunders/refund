@@ -16,17 +16,18 @@ peer(
 }
 \arguments{
 \item{X}{functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-where \code{N} is the number of columns and \code{J} is the number of
-evaluation points. May include missing/sparse functions, which are
-indicated by \code{NA} values. Alternatively, can be an object of class
-\code{"fd"}; see \code{[fda]{fd}}.}
+where \code{N} is the number of rows and \code{J} is the number of
+evaluation points. Curves with missing values (\code{NA}) are dropped from
+the fit. Alternatively, can be an object of class
+\code{"fd"}; see \code{\link[fda]{fd}}.}
 
 \item{argvals}{indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 as a matrix allows for different observations times for each subject. If
 \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-\code{X$basis$rangeval} if \code{X} is a \code{fd} object.)}
+\code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)}
 
 \item{pentype}{the type of penalty to apply, one of \code{"RIDGE"}, \code{"D"},
 \code{"DECOMP"}, or \code{"USER"}; see Details.}
@@ -53,11 +54,11 @@ A list suitable for use as a term in a \code{\link{pfr}} formula,
 }
 \description{
 Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in a
-\code{{pfr}} formula, where \eqn{\beta(t)} is estimated with
+\code{\link{pfr}} formula, where \eqn{\beta(t)} is estimated with
 structured penalties (Randolph et al., 2012).
 }
 \details{
-\code{peer} is a wrapper for \code{{lf}}, which defines linear
+\code{peer} is a wrapper for \code{\link{lf}}, which defines linear
 functional predictors for any type of basis. It simply calls \code{lf}
 with the appropriate options for the \code{peer} basis and penalty construction.
 The type of penalty is determined by the \code{pentype} argument. There
@@ -66,9 +67,9 @@ are four types of penalties available:
   \item \code{pentype=="RIDGE"} for a ridge penalty, the default
   \item \code{pentype=="D"} for a difference penalty. The order of the
     difference penalty may be specified by supplying an \code{m} argument
-    (default is 2).
-  \item \code{pentype=="DECOMP"} for a decomposition-based penalty,
-    \eqn{bP_Q + a(I-P_Q)}, where \eqn{P_Q = Q^t(QQ^t)^{-1}Q}. The \eqn{Q}
+    (default is 2). See the section on the model for the boundary.
+  \item \code{pentype=="DECOMP"} for a decomposition-based penalty with
+    \eqn{L = P_Q + a(I-P_Q)}, where \eqn{P_Q = Q^t(QQ^t)^{-1}Q}. The \eqn{Q}
     matrix must be specified by \code{Q}, and the scalar \eqn{a} by
     \code{phia}. The number of columns of \code{Q} must be equal to the
     length of the data. Each row represents a basis function where the
@@ -78,8 +79,47 @@ are four types of penalties available:
 }
 
 The original stand-alone implementation by Madan Gopal Kundu is available in
-\code{{peer_old}}.
+\code{\link{peer_old}}.
 }
+\section{Model}{
+
+The term contributes \eqn{\int X_i(t)\beta(t)\,dt \approx \sum_j l_j X_i(t_j)
+\beta(t_j)}{int X_i(t) beta(t) dt ~ sum_j l_j X_i(t_j) beta(t_j)} to the
+linear predictor, as in \code{\link{lf}}. By default there is one coefficient
+for each grid point, \eqn{\beta = (\beta(t_1), \dots, \beta(t_J))^\top}{beta =
+(beta(t_1), ..., beta(t_J))'}, with penalty
+\deqn{\lambda \|L\beta\|^2 = \lambda \beta^\top L^\top L \beta.}{lambda ||L
+beta||^2 = lambda beta' L'L beta.}
+\eqn{L} is the identity matrix for \code{"RIDGE"}, \eqn{P_Q + a(I - P_Q)} for
+\code{"DECOMP"} (the component of \eqn{\beta}{beta} outside of the row space
+of \eqn{Q} is penalized \eqn{a^2} times as much), and the argument \code{L}
+for \code{"USER"}. For \code{"D"}, \eqn{L} contains the \eqn{m}th order
+differences of \eqn{(\beta(t_1), \dots, \beta(t_J), 0, \dots, 0)}{(beta(t_1),
+..., beta(t_J), 0, ..., 0)}, with \eqn{m} zeros added at the end. For
+\eqn{m = 2}, the last two rows of \eqn{L\beta}{L beta} are
+\eqn{\beta(t_{J-1}) - 2\beta(t_J)}{beta(t_(J-1)) - 2 beta(t_J)} and
+\eqn{\beta(t_J)}{beta(t_J)}. The \eqn{m} additional rows make \eqn{L}
+invertible, as required by the PEER decomposition, which uses
+\eqn{L^{-1}}{L^-1}; \code{\link{peer_old}} and \code{\link{lpeer}} use the
+same matrix for \code{pentype = "D2"}. As a consequence, this is not a pure
+difference penalty: unlike for P-splines, strong penalization shrinks
+\eqn{\beta}{beta} to zero, not to a polynomial of degree \eqn{m - 1}, and
+\eqn{\beta(t)}{beta(t)} is pulled towards zero (value and first \eqn{m - 1}
+differences) at the right, but not at the left end of the domain. Use
+\code{\link{lf}} with \code{bs = "ps"} for a pure difference penalty.
+
+If \code{k} is smaller than \eqn{J}, \eqn{\beta}{beta} is restricted to the
+span of the columns of \eqn{L^{-1}V_k}{L^-1 V_k}, where \eqn{V_k} contains the
+first \code{k} right singular vectors of \eqn{ZL^{-1}}{Z L^-1} and \eqn{Z} is
+the matrix of weighted curves \eqn{l_j X_i(t_j)} used in the fit. If \code{k}
+is at least the rank of \eqn{Z}, e.g. the number of curves, this is no
+restriction: for any \eqn{\lambda}{lambda}, the penalized estimate is the same
+as for \eqn{k = J}. For smaller \code{k} it is an approximation.
+
+\code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)},
+interpolated linearly between grid points.
+}
+
 \examples{
 
 \dontrun{
@@ -117,7 +157,7 @@ Kundu, M. G., Harezlak, J., and Randolph, T. W. (2012). Longitudinal
 functional models with structured penalties (arXiv:1211.4763 [stat.AP]).
 }
 \seealso{
-\code{{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
+\code{\link{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
 }
 \author{
 Jonathan Gellar \email{JGellar@mathematica-mpr.com} and

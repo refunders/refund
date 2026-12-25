@@ -30,23 +30,33 @@ fpca.face(
 )
 }
 \arguments{
-\item{Y, ydata}{the user must supply either \code{Y}, a matrix of functions
-observed on a regular grid, or a data frame \code{ydata} representing
-irregularly observed functions. See Details.}
+\item{Y}{a numeric matrix of functions observed on a common grid, one
+function per row. Missing values (\code{NA}) are allowed and are imputed,
+see Details.}
+
+\item{ydata}{not supported: \code{fpca.face} only handles functions
+observed on a common grid, and supplying \code{ydata} is an error. The
+argument is kept so that the \code{fpca.*} functions share one interface.
+For sparse or irregularly observed functions use \code{\link{fpca.sc}}, or
+\code{face::face.sparse} in the \pkg{face} package.}
 
 \item{Y.pred}{if desired, a matrix of functions to be approximated using
-the FPC decomposition.}
+the FPC decomposition. It must be observed on the same grid as \code{Y} and
+must not contain missing values.}
 
-\item{argvals}{numeric; function argument.}
+\item{argvals}{numeric vector of length \code{ncol(Y)}; the grid on which
+the functions are observed. Defaults to the midpoints of \code{ncol(Y)}
+intervals of equal length in \eqn{[0, 1]}. See Details for the (limited)
+role it plays.}
 
 \item{pve}{proportion of variance explained: used to choose the number of
 principal components.}
 
-\item{npc}{how many smooth SVs to try to extract, if \code{NA} (the
-default) the hard thresholding rule of Gavish and Donoho (2014) is used (see
-Details, References).}
+\item{npc}{number of principal components to return. If \code{NULL} (the
+default), the number is chosen by \code{pve}.}
 
-\item{var}{logical; should an estimate of standard error be returned?}
+\item{var}{logical; should the error variance and an estimate of the
+covariance of the fitted curves be returned? See Details.}
 
 \item{simul}{logical; if \code{TRUE} curves will we simulated using
 Monte Carlo to obtain an estimate of the \code{sim.alpha} quantile at each
@@ -55,17 +65,22 @@ Monte Carlo to obtain an estimate of the \code{sim.alpha} quantile at each
 \item{sim.alpha}{numeric; if \code{simul==TRUE}, quantile to estimate at
 each \code{argval}; ignored if \code{var == FALSE}}
 
-\item{center}{logical; center \code{Y} so that its column-means are 0? Defaults to
-\code{TRUE}}
+\item{center}{logical; center \code{Y} by subtracting a smooth estimate of
+the mean function? Defaults to \code{TRUE}}
 
-\item{knots}{number of knots to use or the vectors of knots; defaults to 35}
+\item{knots}{either the number of equally wide knot intervals spanning the
+range of \code{argvals} (giving \code{knots + p} basis functions), or the
+complete vector of knots, including the \code{p} outer knots needed on
+each side; defaults to 35. \code{knots + p} must be smaller than
+\code{ncol(Y)}.}
 
 \item{p}{integer; the degree of B-splines functions to use}
 
 \item{m}{integer; the order of difference penalty to use}
 
 \item{lambda}{smoothing parameter; if not specified smoothing parameter is
-chosen using \code{\link[stats]{optim}} or a grid search}
+chosen by generalized cross validation, using a grid search or
+\code{\link[stats]{optim}} (see \code{search.grid})}
 
 \item{alpha}{numeric; tuning parameter for GCV; see parameter \code{gamma}
 in \code{\link[mgcv]{gam}}}
@@ -87,24 +102,32 @@ Otherwise, \code{\link[stats]{optim}} is used}
 \item{periodicity}{Option for a periodic spline basis. Defaults to FALSE.}
 }
 \value{
-A list with components
+An object of class \code{fpca}, a list with components
 \enumerate{
 \item \code{Yhat} - If \code{Y.pred} is specified, the smooth version of
 \code{Y.pred}.   Otherwise, if \code{Y.pred=NULL}, the smooth version of \code{Y}.
-\item \code{scores} - matrix of scores
-\item \code{mu} - mean function
+\item \code{Y} - the data used for the fit: \code{Y} after subtracting the
+estimated mean function and imputing missing values (unlike
+\code{\link{fpca.sc}}, which returns the data as supplied)
+\item \code{scores} - matrix of scores, one row per row of \code{Yhat}
+\item \code{mu} - estimated mean function, a vector of zeros if
+\code{center = FALSE}
+\item \code{efunctions} - matrix of eigenvectors, one per column, scaled
+so that \code{crossprod(efunctions)} is the identity matrix
+\item \code{evalues} - vector of eigenvalues of the smoothed covariance
+matrix; these are the variances of the scores before shrinkage
 \item \code{npc} - number of principal components
-\item \code{efunctions} - matrix of eigenvectors
-\item \code{evalues} - vector of eigenvalues
-\item \code{pve} - The percent variance explained by the returned number of PCs
+\item \code{argvals} - the grid on which the functions were observed
+\item \code{pve} - The proportion of variance explained by the returned number of PCs
 }
 if \code{var == TRUE} additional components are returned
 \enumerate{
 \item \code{sigma2} - estimate of the error variance
-\item \code{VarMats} - list of covariance function estimate for each
-subject
+\item \code{VarMats} - list with the estimated covariance matrix of the
+fitted curve for each row of \code{Y}
 \item \code{diag.var} - matrix containing the diagonals of each matrix in
-\item \code{crit.val} - list of estimated quantiles; only returned if
+\code{VarMats}, one row per row of \code{Y}
+\item \code{crit.val} - vector of estimated quantiles; only returned if
 \code{simul == TRUE}
 }
 }
@@ -113,6 +136,147 @@ A fast implementation of the sandwich smoother (Xiao et al., 2013)
 for covariance matrix smoothing. Pooled generalized cross validation
 at the data level is used for selecting the smoothing parameter.
 }
+\details{
+\strong{Data.} \code{Y} is an \eqn{I \times J} matrix whose \eqn{i}th row
+holds the function \eqn{Y_i(t_j) = \mu(t_j) + X_i(t_j) + \epsilon_{ij}}{Y_i(t_j) = mu(t_j) + X_i(t_j) + e_ij}
+evaluated on the grid \code{argvals}, with i.i.d. errors of variance
+\eqn{\sigma^2}{sigma^2}. Sparse or irregularly observed functions in the
+\code{ydata} format of \code{\link{fpca.sc}} are not handled.
+
+\strong{What is estimated.} If \code{center = TRUE} the mean function is
+estimated by a smoothing spline (\code{\link[stats]{smooth.spline}}) through
+the column means of \code{Y} and subtracted. The sample covariance matrix
+of the centered data is then smoothed with the sandwich smoother of Xiao et
+al. (2013, 2016), i.e. it is replaced by \eqn{S \hat K S}{S K S}, where \eqn{S} is
+the smoother matrix of a penalized B-spline (P-spline) fit along the grid.
+The smoothed covariance is never formed explicitly: all computations
+are done on the \code{knots + p} spline coefficients, which is what makes
+the method fast for large \eqn{J}. \code{efunctions} and \code{evalues}
+are the leading eigenvectors and eigenvalues of that smoothed covariance
+matrix.
+
+\strong{Smoothing.} \code{knots} and \code{p} define the B-spline basis,
+\code{m} is the order of the difference penalty on its coefficients, and
+\code{lambda} is the single smoothing parameter. If \code{lambda} is
+\code{NULL} it minimizes the pooled generalized cross validation criterion
+of Xiao et al. (2016), either over the grid
+\code{exp(seq(lower, upper, length = search.length))} (\code{search.grid =
+TRUE}, the default) or with \code{\link[stats]{optim}} started at
+\code{lambda = 1}. \code{alpha} inflates the effective degrees of freedom
+in that criterion; values above 1 give smoother estimates.
+
+\strong{Number of components.} With \code{npc = NULL}, the smallest number
+of components whose eigenvalues add up to more than the proportion
+\code{pve} of the sum of all positive eigenvalues of the smoothed
+covariance is returned. A non-\code{NULL} \code{npc} overrides \code{pve}.
+
+\strong{Scores and fitted curves.} With the error variance
+\eqn{\sigma^2}{sigma^2} estimated as the mean square of the centered data minus the
+average variance of the smoothed covariance (truncated at zero), the scores
+are the best linear unbiased predictors \eqn{\hat\xi_{ik} = \hat\lambda_k
+/ (\hat\lambda_k + \hat\sigma^2) \, \phi_k^\top (Y_i - \hat\mu)}{xi_ik =
+lambda_k / (lambda_k + sigma^2) * phi_k' (Y_i - mu)}, where
+\eqn{\phi_k}{phi_k} and \eqn{\hat\lambda_k}{lambda_k} are the returned
+\code{efunctions} and \code{evalues}, and \code{Yhat} is \code{mu} plus
+\code{scores \%*\% t(efunctions)}.
+
+\strong{Missing data.} Missing values in \code{Y} are first imputed curve
+by curve with a smoothing spline (using the mean of the curve's observed
+values outside the range of its observed points, and limited to the range of
+its observed values), so every curve needs enough observed points for
+\code{\link[stats]{smooth.spline}}. The imputed values are then replaced by
+their predictions from the fitted FPCA model and the model is refitted, until
+the smoothed data change by at most 2\% in Frobenius norm or 100 iterations
+are reached; the smoothing parameter is kept at its value from the first
+iteration.
+
+This works well for values missing at random points and for short gaps, but
+not for long gaps: the iterations change the initial imputations only slowly
+and stop early, so the covariance is partly estimated from arbitrary values.
+In simulations with contiguous gaps in half of the curves, the mean squared
+error of the fitted curves in the gaps was about 0.4 times the variance of
+the curves for gaps of 30\% of the grid, and larger than that variance (i.e.
+worse than imputing the mean function) for gaps of 60\%. There is a warning
+if more than 10\% of the curves have gaps longer than 40\% of the grid, if
+the fitted model has a variance that is more than 25\% larger than that of the
+observed data, or if the iterations do not
+converge. Use \code{\link{fpca.sc}} or \code{face::face.sparse} (package
+\pkg{face}) for such data, which only use the observed values.
+
+\strong{Variability estimates.} If \code{var = TRUE}, \code{VarMats}
+contains the conditional covariance of each fitted curve given its observed
+values, \eqn{\hat\sigma^2 \Phi (\Phi_i^\top\Phi_i + \hat\sigma^2
+\Lambda^{-1})^{-1} \Phi^\top}{sigma^2 Phi (Phi_i'Phi_i + sigma^2
+Lambda^-1)^-1 Phi'}, with \eqn{\Lambda}{Lambda} the diagonal matrix of
+\code{evalues} and \eqn{\Phi_i}{Phi_i} the rows of \code{efunctions} at
+the grid points where the \eqn{i}th curve was observed, as in
+\code{\link{fpca.sc}}. This matrix is the same for all completely observed
+curves, and has larger variances for curves with missing values. If
+\code{Y.pred} is given, it is the covariance for a completely observed
+curve, since \code{Y.pred} has no missing values. \code{VarMats} treats the estimated
+mean, eigenfunctions, eigenvalues and error variance as known, and is too
+small if these are estimated poorly, e.g. if most values are missing.
+If additionally \code{simul = TRUE}, \code{crit.val} holds critical values
+for simultaneous bands of the form \code{Yhat +/- crit.val *
+sqrt(diag.var)}, obtained from 2500 draws from that covariance.
+
+\strong{Scaling.} \code{argvals} is used to place the knots and to smooth
+the mean function, but not as a quadrature grid: the columns of
+\code{efunctions} are orthonormal \emph{vectors} (\code{crossprod(efunctions)}
+is the identity) and \code{evalues} are eigenvalues of the \eqn{J \times J}
+covariance \emph{matrix}, whatever the values in \code{argvals}. Other
+FPCA functions use other conventions, see the section on scaling.
+}
+\section{Scaling of eigenfunctions, eigenvalues and scores}{
+
+For every FPCA function in \pkg{refund} the returned components fit
+together: \code{Yhat} equals \code{mu} plus \code{scores \%*\%
+t(efunctions)} (for the multilevel functions: plus the visit means
+\code{eta} and with one such term per level), and \code{evalues} are on
+the scale of the variances of the columns of \code{scores}. The functions
+differ, however, in how the product of scores and eigenfunctions is split
+into its two factors, i.e. in the normalization of \code{efunctions}:
+\describe{
+\item{\code{\link{fpca.sc}}, \code{\link{mfpca.sc}}}{Evaluations of
+eigen\emph{functions} that are orthonormal in \eqn{L^2}: with \code{w} the
+trapezoidal quadrature weights for \code{argvals},
+\code{crossprod(efunctions * w, efunctions)} is the identity, also on
+non-equidistant grids. \code{evalues} are eigenvalues of the covariance
+operator. Scores and \code{evalues} change with the units of
+\code{argvals}: for a domain that is \eqn{c} times as long, \code{evalues}
+are multiplied by \eqn{c}.}
+\item{\code{\link{fpca.ssvd}}, \code{\link{fpca2s}}}{On an equidistant
+grid with spacing \eqn{h}, each column of \code{efunctions} satisfies
+\code{h * sum(efunctions[, k]^2) == 1}, a Riemann sum approximation of unit
+\eqn{L^2} norm (exactly for \code{fpca.ssvd}, approximately for
+\code{fpca2s} with \code{smooth = TRUE}, which smooths the singular
+vectors after normalizing them). If the spacing of \code{argvals}
+deviates by more than 5\% from its mean, the columns are instead scaled to
+\code{sum(efunctions[, k]^2) == 1}, with a warning. \code{evalues} are the
+sample variances of the scores.}
+\item{\code{\link{fpca.face}}}{Orthonormal eigen\emph{vectors}:
+\code{crossprod(efunctions)} is the identity and \code{evalues} are
+eigenvalues of the smoothed covariance \emph{matrix}, whatever the values
+of \code{argvals}.}
+\item{\code{\link{mfpca.face}}, \code{\link{fpca.lfda}}}{With \eqn{J}
+grid points, \code{crossprod(efunctions) / J} is the identity (unit mean
+square), whatever the values of \code{argvals}; this is \eqn{L^2}
+orthonormality for an equidistant grid on a domain of length one.
+\code{evalues} are eigenvalues of the covariance matrix divided by
+\eqn{J}.}
+}
+On an equidistant grid with \eqn{J} points and spacing \eqn{h} the
+conventions differ only by constants: if \code{crossprod(efunctions)} is
+\eqn{a} times the identity (\eqn{a = 1} for \code{fpca.face}, \eqn{a = J}
+for \code{mfpca.face}), then \code{efunctions / sqrt(a * h)},
+\code{scores * sqrt(a * h)} and \code{evalues * a * h} are on the scale
+used by \code{fpca.sc}, up to the difference between a Riemann sum and the
+trapezoidal rule. On non-equidistant grids no such conversion exists,
+because vectors that are orthogonal as vectors are not orthogonal in
+\eqn{L^2}; use \code{fpca.sc} or \code{mfpca.sc} if \eqn{L^2} eigenfunctions
+are needed there.
+}
+
 \examples{
 #### settings
 I <- 50 # number of subjects
@@ -141,9 +305,10 @@ Y <- X + sigma*matrix(rnorm(I*J),I,J)
 
 results <- fpca.face(Y,center = TRUE, argvals=t,knots=100,pve=0.99)
 
-# calculate percent variance explained by each PC
+# calculate percent variance explained by each PC: results$pve is the
+# proportion explained by all returned PCs together
  evalues = results$evalues
- pve_vec = evalues * results$npc/sum(evalues)
+ pve_vec = 100 * results$pve * evalues/sum(evalues)
 
 ###################################################
 ####               FACE                ########

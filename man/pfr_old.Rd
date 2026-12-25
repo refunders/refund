@@ -105,6 +105,20 @@ are principal component and spline bases.  Increasing values of
 \code{nbasis}, \code{kz}, and \code{kb} in relation to each other may
 need to be adjusted in application-specific ways.
 }
+\details{
+The penalty on each coefficient function is a first-order difference
+penalty on its B-spline coefficients, so the estimate is shrunk towards a
+constant function. If the data contain little information about the shape
+of a coefficient function, e.g. after adjusting for scalar covariates, the
+estimated smoothing parameter can become so large that the estimate is
+constant. \code{\link{pfr}} with \code{\link{lf}} uses a second-order
+penalty by default, which shrinks towards a linear function instead; use
+e.g. \code{lf(X, bs = "ps", m = c(2, 1))} for a first-order penalty.
+Functional predictors are centered and the functional term is the plain sum
+of predictor times coefficient function over the grid, so \code{BetaHat} is
+the coefficient function of \code{\link{pfr}} (which integrates over the
+domain) times the grid spacing, and the intercepts differ.
+}
 \section{Warning}{
 
   Binomial responses should be specified as a numeric vector rather than as a

@@ -17,7 +17,7 @@ called.}
 \item{Kt}{number of spline basis functions used to estimate coefficient functions}
 
 \item{basis}{basis type; options are "bs" for b-splines and "pbs" for periodic
-b-splines}
+b-splines (needs package \code{pbs})}
 
 \item{verbose}{logical defaulting to \code{TRUE} -- should updates on progress be printed?}
 }

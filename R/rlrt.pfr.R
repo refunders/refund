@@ -2,6 +2,7 @@
 ##' functional predictors
 ##'
 ##' NOTE: this function is designed to work with pfr_old() rather than pfr().
+##' It needs package \code{RLRsim}.
 ##' Given a pfr object of family="gaussian", tests whether the function is
 ##' identically equal to its mean (constancy), or whether the functional
 ##' predictor significantly improves the model (inclusion).  Based on
@@ -48,7 +49,6 @@
 ##' @seealso \code{\link{pfr}}, \code{\link{predict.pfr}}, package
 ##' \code{RLRsim}
 ##' @export
-##' @importFrom RLRsim RLRTSim LRTSim
 ##' @importFrom mgcv summary.gam gam
 ##' @references Goldsmith, J., Bobb, J., Crainiceanu, C., Caffo, B., and Reich,
 ##' D. (2011). Penalized functional regression. \emph{Journal of Computational
@@ -166,6 +166,7 @@
 ##' }
 rlrt.pfr <- function (pfr.obj=pfr.obj, test=NULL, ...)
 {
+  check_suggested("RLRsim", "rlrt.pfr()")
   
   warning("rlrt.pfr() is designed to be used with pfr_old() rather than pfr(). ")
   
@@ -266,7 +267,7 @@ rlrt.pfr <- function (pfr.obj=pfr.obj, test=NULL, ...)
     fixed.mat <- fixed.mat[,c(1:(p+1),ncol(fixed.mat))]
     rand.mat  <- rand.mat[,(ncol(rand.mat)-kb+2):ncol(rand.mat)]
     rand.pen  <- D.m[[1]][-1*c(1:(2+p)),-1*c(1:(2+p))]
-    sample = RLRTSim(fixed.mat, rand.mat, qrX=qr(X), sqrt.Sigma = chol(cov2cor(rand.pen)),
+    sample = RLRsim::RLRTSim(fixed.mat, rand.mat, qrX=qr(X), sqrt.Sigma = chol(cov2cor(rand.pen)),
       seed = NA, nsim = 10000, log.grid.hi = 8, log.grid.lo = -10, gridlength = 200)
     test.stat <- rlrt.obs
     (p.val = mean(rlrt.obs < sample))
@@ -341,7 +342,7 @@ rlrt.pfr <- function (pfr.obj=pfr.obj, test=NULL, ...)
     fixed.mat <- fixed.mat[,c(1:(p+1),ncol(fixed.mat))]
     rand.mat  <- rand.mat[,(ncol(rand.mat)-kb+2):ncol(rand.mat)]
     rand.pen  <- D.m[[1]][-1*c(1:(2+p)),-1*c(1:(2+p))]
-    sample = LRTSim(fixed.mat, rand.mat, q=1, sqrt.Sigma = chol(cov2cor(rand.pen)),
+    sample = RLRsim::LRTSim(fixed.mat, rand.mat, q=1, sqrt.Sigma = chol(cov2cor(rand.pen)),
       seed = NA, nsim = 10000, log.grid.hi = 8, log.grid.lo = -10, gridlength = 200)
     test.stat <- lrt.obs
     (p.val = mean(lrt.obs < sample))

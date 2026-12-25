@@ -35,24 +35,29 @@
 #'@param upper.alpha upper limit for smoothing parameter if \code{!gridsearch}
 #'@param verbose generate graphical summary of progress and diagnostic messages?
 #'  defaults to \code{FALSE}
-#' @param integration ignored, see Details.
+#' @param integration ignored: no quadrature rule is used, see Details.
 #'@details Note that \code{fpca.ssvd} computes smoothed orthonormal eigenvectors
 #'  of the supplied function evaluations (and associated scores), not (!)
 #'  evaluations of the smoothed orthonormal eigenfunctions. The smoothed
-#'  orthonormal eigenvectors are then rescaled by the length of the domain
-#'  defined by \code{argvals} to have a quadratic integral approximately equal
-#'  to one (instead of crossproduct equal to one), so they approximate the behavior
-#'  of smooth eigenfunctions. If \code{argvals} is not equidistant,
+#'  eigenvectors are then divided by the square root of the mean grid spacing
+#'  \code{h = mean(diff(argvals))}, so that \code{h * sum(efunctions[, k]^2)}
+#'  is one (instead of \code{sum(efunctions[, k]^2)}) and they approximate
+#'  evaluations of eigenfunctions with unit \eqn{L^2} norm; the scores are
+#'  multiplied by the same factor. If \code{argvals} is not equidistant
+#'  (spacings deviating by more than 5\% from their mean),
 #'  \code{fpca.ssvd} will simply return the smoothed eigenvectors without rescaling,
-#'  with a warning.
+#'  with a warning. The returned \code{evalues} are the sample variances of
+#'  the scores.
 #'@return an \code{fpca} object like that returned from \code{\link{fpca.sc}},
 #'  with entries \code{Yhat}, the smoothed trajectories, \code{Y}, the observed
 #'  data, \code{scores}, the estimated FPC loadings, \code{mu}, the column means
 #'  of \code{Y} (or a vector of zeroes if \code{!center}),  \code{efunctions},
 #'  the estimated smooth FPCs (note that these are orthonormal vectors, not
 #'  evaluations of orthonormal functions if \code{argvals} is not equidistant),
-#'  \code{evalues}, their associated eigenvalues, and \code{npc}, the number of
-#'  smooth components that were extracted.
+#'  \code{evalues}, their associated eigenvalues (the sample variances of the
+#'  scores), \code{npc}, the number of
+#'  smooth components that were extracted, and \code{argvals}.
+#' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 #'@seealso  \code{\link{fpca.sc}} and \code{\link{fpca.face}} for FPCA based on
 #'  smoothing a covariance estimate; \code{\link{fpca2s}} for a faster SVD-based
 #'  approach.
@@ -265,7 +270,8 @@ fpca.ssvd <- function(Y=NULL, ydata = NULL, argvals = NULL, npc = NA, center = T
     efunctions = V,
     #FIXME: this should be d^2 but the scaling is way off....
     evalues = diag(var(scores)),
-    npc = npc)
+    npc = npc,
+    argvals = argvals)
   class(ret) = "fpca"
   return(ret)
 

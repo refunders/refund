@@ -1,0 +1,394 @@
+---
+title: "Function-on-scalar and function-on-function regression with pffr()"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Function-on-scalar and function-on-function regression with pffr()}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE,
+                      fig.width = 7, fig.height = 3.5)
+```
+
+`pffr()` fits additive regression models for functional responses. This vignette states
+the model, describes which term in the formula corresponds to which term in the model, and checks the
+correspondence numerically. It then explains why the dependence of the errors within a curve
+matters for inference and what `pffr()` does about it.
+
+The response is the fractional anisotropy along the corpus callosum (`cca`) at the
+first visit of the subjects in the `DTI` data. To keep the fits small, we only use every fourth grid point.
+
+```{r}
+library(refund)
+data(DTI)
+first <- DTI[DTI$visit == 1 & complete.cases(DTI$cca), ]
+keep <- seq(1, 93, by = 4)
+tt <- seq(0, 1, length.out = 93)[keep]
+D <- length(tt)
+
+dat <- data.frame(group = factor(first$case, labels = c("control", "MS")),
+                  sex = first$sex)
+dat$Y <- unclass(first$cca)[, keep]     # one curve per row
+
+# stops if two results do not agree
+agree <- function(x, y, tol = 1e-8) {
+  stopifnot(isTRUE(all.equal(as.vector(x), as.vector(y), tolerance = tol)))
+  TRUE
+}
+```
+
+## Model
+
+For responses $Y_i(t)$, $i = 1,\dots,n$, scalar covariates $x_{i1}, x_{i2}, \dots$ and a functional covariate
+$X_i(s)$, $s \in \mathcal S$, the model is
+
+$$
+Y_i(t) = \beta_0(t) + \sum_j f_j(x_{ij}, t) + \int_{\mathcal S} X_i(s)\beta(s, t)\,ds + E_i(t).
+$$
+
+With a `family` other than Gaussian, the right hand side without $E_i(t)$ is the linear predictor $g[E\{Y_i(t)\}]$. All unknown functions
+are represented by penalized splines. The model is fitted in long format, with one row per
+observed value $Y_i(t_l)$, as a (generalized) additive model with mgcv: the coefficients minimize
+a penalized negative log-likelihood, and the smoothing parameters are estimated by REML by default.
+Both steps treat the values $Y_i(t_l)$ as independent given the covariates.
+
+| Term in the formula | Term in the model | Effect |
+|---|---|---|
+| (always included) | $\beta_0(t)$ | functional intercept; removed by `~ 0 + ...` |
+| `x` | $x_i\beta(t)$ | linear in $x$, varies over $t$ |
+| `g` (factor) | $I(g_i = k)\beta_k(t)$ for every level $k$ except the reference | differences to the reference level |
+| `x * g` | $x_i\beta_1(t) + I(g_i = k)\beta_{2k}(t) + x_i I(g_i = k)\beta_{3k}(t)$ | interaction |
+| `s(z)` | $f(z_i, t)$ | smooth in $z$ and $t$ |
+| `c(x)`, `c(s(z))` | $x_i\beta$, $f(z_i)$ | constant over $t$ |
+| `ff(X, xind = s)` | $\int X_i(s)\beta(s,t)\,ds$ | linear function-on-function effect |
+| `s(g, bs = "re")` | $B_{g_i}(t)$ | functional random intercept, spline basis |
+| `pcre(g, ...)` | $B_{g_i}(t) = \sum_m \delta_{g_i m}\phi_m(t)$ | functional random intercept, principal component basis |
+
+The default bases for the direction of $t$ are cubic P-splines with first order
+difference penalties (`bs.yindex`: 5 basis functions; `bs.int` for $\beta_0$: 20). Strong
+penalization shrinks an effect towards one that is constant over $t$. Increase `k` in `bs.yindex` if the effects may be more
+complex.
+
+## Linear terms, factors and interactions
+
+```{r}
+fit <- pffr(Y ~ group * sex, yind = tt, data = dat)
+```
+
+Linear terms are set up as in `lm()`: the formula is expanded with
+`model.matrix()`, and each column $x_j$ of the model matrix gets a coefficient function. With the default treatment contrasts
+
+$$
+E\{Y_i(t)\} = \beta_0(t) + I(\text{MS}_i)\beta_1(t) + I(\text{female}_i)\beta_2(t)
+  + I(\text{MS}_i)I(\text{female}_i)\beta_3(t),
+$$
+
+so $\beta_0$ is the mean curve of male controls, $\beta_1$ is the difference between male patients and
+male controls, and $\beta_3$ is the difference between the group differences of women and men. (Up to version 0.1-40, `pffr()` coded factors
+differently and centered the curves for each level; see `NEWS.md`.)
+
+`coef()` returns the estimated functions on an equidistant grid. $\hat\beta_0$ is split into its average level, the
+`(Intercept)` in `pterms`, and a curve centered around zero, `Intercept(yindex)` in `smterms`:
+
+```{r}
+cf <- coef(fit, n1 = D)      # the grid of D points is the same as tt here
+names(cf$smterms)
+beta <- sapply(cf$smterms, function(term) term$coef[, "value"])
+sum(beta[, 1])               # centered
+beta[, 1] <- beta[, 1] + cf$pterms["(Intercept)", "value"]
+```
+
+The coefficient functions combine to the fitted curves:
+
+```{r}
+M <- model.matrix(~ group * sex, data = dat)
+agree(fitted(fit), M %*% t(beta))
+# mean curve of female patients
+new <- data.frame(group = "MS", sex = "female")
+agree(predict(fit, newdata = new), rowSums(beta))
+```
+
+```{r, fig.height = 5.5, fig.alt = "Estimated intercept and coefficient functions."}
+plot(fit, pages = 1)
+```
+
+`plot()` shows the centered curve for the intercept, and bands of $\pm 2$ standard errors.
+
+## Smooth, constant and function-on-function terms
+
+For the patients there are test scores (`pasat`) and a second functional covariate, the fractional anisotropy along the corticospinal tract
+(`rcst`). We include a smooth effect of the score and a linear effect of the second
+tract:
+
+$$
+Y_i(t) = \beta_0(t) + I(\text{female}_i)\beta_1(t) + f(\text{pasat}_i, t) +
+  \int_0^1 \{X_i(s) - \bar X(s)\}\beta(s,t)\,ds + E_i(t).
+$$
+
+```{r}
+ms <- first[first$case == 1 & complete.cases(first$rcst), ]
+sgrid <- seq(1, 55, by = 3)
+ss <- seq(0, 1, length.out = 55)[sgrid]
+X <- unclass(ms$rcst)[, sgrid]
+dat_ms <- data.frame(sex = ms$sex, pasat = ms$pasat)
+dat_ms$Y <- unclass(ms$cca)[, keep]
+dat_ms$X <- sweep(X, 2, colMeans(X))
+n <- nrow(dat_ms)
+
+fit_ms <- pffr(Y ~ sex + s(pasat) + ff(X, xind = ss), yind = tt, data = dat_ms)
+terms_ms <- predict(fit_ms, type = "terms")    # one n x D matrix per term
+names(terms_ms)
+```
+
+### The `ff()` term
+
+The integral is replaced by a sum with quadrature weights $l_k$, by default those of the composite Simpson rule:
+
+$$
+\int X_i(s)\beta(s,t)\,ds \approx \sum_k l_k X_i(s_k)\beta(s_k, t).
+$$
+
+```{r}
+S <- length(ss)
+l <- (ss[2] - ss[1]) / 3 * c(1, rep(c(4, 2), length.out = S - 2), 1)
+sm <- fit_ms$smooth[[4]]
+st <- expand.grid(X.smat = ss, X.tmat = tt)
+beta_st <- mgcv::PredictMat(sm, cbind(st, L.X = 1)) %*%
+  coef(fit_ms, raw = TRUE)[sm$first.para:sm$last.para]
+beta_st <- matrix(beta_st, S, D)               # beta(s_k, t_l)
+agree(terms_ms[[4]], dat_ms$X %*% (l * beta_st))
+```
+
+`coef(fit_ms)$smterms[["ff(X)"]]` contains $\hat\beta(s,t)$ on a grid that is chosen by the arguments `n1`
+and `n2`, with standard errors. How much can be learned about $\beta(s, t)$ depends on the variability of the curves $X_i$; see the vignette
+`ff-identifiability`.
+
+### Constraints and the meaning of the intercept
+
+In a sum of smooth functions, $f(z, t) + \beta_0(t)$ is unchanged if a function of $t$ is moved from one term to the
+other. `pffr()` therefore requires for smooth effects
+
+$$
+\sum_{i=1}^n \hat f(z_i, t) = 0 \quad \text{for every } t,
+$$
+
+instead of mgcv's single constraint $\sum_{i,l}\hat f(z_i, t_l) = 0$, which would leave the average effect at each $t$ in
+$\hat f$. A smooth effect then is a deviation from the average over the sample at the same $t$. Linear terms
+$x\beta(t)$ and `ff()` terms are not constrained. We have centered $X_i(s)$ for every $s$, which implies
+$\sum_i\int X_i(s)\hat\beta(s,t)\,ds = 0$:
+
+```{r}
+max(abs(colMeans(terms_ms[[3]]))) < 1e-10      # s(pasat)
+max(abs(colMeans(terms_ms[[4]]))) < 1e-10      # ff(X)
+```
+
+Hence, $\hat\beta_0(t)$ is the predicted curve for a male patient with an average contribution of `pasat` and
+an average covariate curve. The average of all fitted curves is $\hat\beta_0(t)$ plus the average of the linear term, and it is
+equal to $\hat\beta_0(t)$ only if all covariates with linear effects are centered as well:
+
+```{r}
+beta0 <- coef(fit_ms, raw = TRUE)[1] + terms_ms[[1]][1, ]
+beta1 <- terms_ms[[2]][which(dat_ms$sex == "female")[1], ]
+agree(colMeans(fitted(fit_ms)), beta0 + mean(dat_ms$sex == "female") * beta1)
+```
+
+These constraints are only available for the default `tensortype = "ti"`, not for `algorithm = "gamm4"`.
+
+### Terms that are constant over $t$
+
+Wrapping a term in `c()` removes the dependence on $t$:
+
+```{r}
+fit_c <- pffr(Y ~ c(sex) + c(s(pasat)), yind = tt, data = dat_ms)
+terms_c <- predict(fit_c, type = "terms")
+# largest range over t within a curve, for each term
+sapply(terms_c, function(term) max(apply(term, 1, function(x) diff(range(x)))))
+```
+
+## Inference: dependence within curves
+
+The errors $E_i(t)$ of a functional response are usually correlated along $t$, because they
+contain all smooth deviations of a curve from its expectation:
+
+```{r}
+R <- residuals(fit_ms)
+round(cor(R)[10, 10:16], 2)    # residuals at t_10 and t_10, t_11, ...
+```
+
+`pffr()` estimates the coefficients as if the errors were independent
+("working independence"). Under dependence this is still a sensible least squares criterion (although REML then tends to
+smooth too little), but model-based standard errors treat the
+$D$ values of one curve as $D$ independent observations. For positively correlated errors they are too small.
+
+By default (`sandwich = TRUE`), standard errors are therefore based on a covariance estimate that only assumes
+that different *curves* are independent. For a Gaussian response, let $Z$ be the design matrix
+of all $nD$ rows with blocks $Z_i$ for the curves, $r_i$ the residuals of curve $i$, $V_p$ and $V_e$ the model-based Bayesian and frequentist covariance matrices
+of the coefficients from mgcv, $P = V_p / \hat\sigma^2$, and $H = ZPZ^\top$ the hat matrix. The covariance is
+
+$$
+\hat V = \frac{n}{n-1}\sum_{i=1}^n P Z_i^\top A_i r_i r_i^\top A_i Z_i P + (V_p - V_e), \qquad
+A_i = \bigl[\{(I - H)^2\}_{ii}\bigr]^{-1/2}.
+$$
+
+The matrices $A_i$ compensate for the fact that residuals are smaller than errors ("CL2", the
+adjustment of Bell and McCaffrey), and $V_p - V_e$ accounts for the smoothing bias as in the Bayesian covariance of a
+penalized spline fit.
+
+```{r}
+Z <- predict(fit_ms, type = "lpmatrix", reformat = FALSE)
+P <- fit_ms$Vp / fit_ms$sig2
+ZtZ <- crossprod(Z)
+meat <- 0
+for (i in seq_len(n)) {
+  Zi <- Z[(i - 1) * D + seq_len(D), ]
+  # block i of (I - H)^2 = I - 2 H + H H
+  block <- diag(D) - 2 * Zi %*% P %*% t(Zi) + Zi %*% P %*% ZtZ %*% P %*% t(Zi)
+  e <- eigen(block, symmetric = TRUE)
+  A <- e$vectors %*% (t(e$vectors) / sqrt(e$values))
+  meat <- meat + tcrossprod(t(Zi) %*% A %*% R[i, ])
+}
+V <- n / (n - 1) * P %*% meat %*% P + fit_ms$Vp - fit_ms$Ve
+agree(V, vcov(fit_ms), tol = 1e-6)
+```
+
+The difference to the model-based standard errors (`sandwich = FALSE`) is large, here
+in particular for the effect of a covariate that does not vary within curves:
+
+```{r}
+se <- function(sandwich) {
+  cf <- coef(fit_ms, sandwich = sandwich, n1 = D)
+  sapply(cf$smterms, function(term) mean(term$coef[, "se"]))
+}
+round(se(TRUE) / se(FALSE), 1)
+```
+
+A sum over $n$ curves is a noisy estimate of a covariance if $n$ is not large. Pointwise intervals
+therefore use quantiles of a $t$ distribution whose degrees of freedom are computed separately
+for every evaluation point with Satterthwaite's method, assuming independent
+errors for this step:
+
+```{r}
+ci <- coef(fit_ms, ci = "pointwise", n1 = D)$smterms[["sexfemale(yindex)"]]$coef
+head(ci, 3)
+agree(ci$upper, ci$value + qt(0.975, ci$df) * ci$se)
+```
+
+`predict(se.fit = TRUE)` returns the matching critical values and degrees of freedom, and `pffr_predict_ci()` the intervals for
+linear predictors. The latter is also the way to obtain intervals for the complete functional intercept, i.e. for
+a curve for which all other terms are zero:
+
+```{r}
+reference <- data.frame(group = "control", sex = "male")
+beta0_ci <- pffr_predict_ci(fit, newdata = reference)
+agree(beta0_ci$fit, beta[, 1])
+head(beta0_ci[, c(".index", "fit", "lower", "upper")], 3)
+```
+
+Limitations, see the section "Inference" in `?pffr`:
+
+* The coverage of these intervals was evaluated in simulations with 20 to 100 curves. `pffr()` warns if there are fewer than 40
+  curves. The intervals for coefficient surfaces $\beta(s,t)$ are wide.
+* The intervals are pointwise and conditional on the estimated smoothing parameters.
+* For binary responses, intervals for the intercept and for effects of scalar covariates can be too short.
+* Curves have to be independent. If there are several curves per subject, supply the subjects as `cluster`
+  (only for responses on a common grid).
+* The tests in `summary()` are mgcv's model-based tests, which assume independent errors.
+
+## Functional random effects: `pcre()`
+
+For several curves per subject, the dependence between the curves of a subject can be modeled with functional
+random intercepts. For curve $j$ of subject $i$
+
+$$
+Y_{ij}(t) = \beta_0(t) + B_i(t) + E_{ij}(t), \qquad B_i(t) = \sum_{m=1}^M \delta_{im}\phi_m(t), \qquad
+\delta_{im} \sim N(0, \tau^2\lambda_m).
+$$
+
+`pcre()` takes the functions $\phi_m$ and the relative variances $\lambda_m$ as given and estimates only $\tau^2$. Usually
+$(\lambda_m, \phi_m)$ are estimated in a first step by a functional principal component analysis of the residuals from a model without
+random effects. We use the subject level of a multilevel FPCA (see the vignette `fpca`) for 20 patients with 3 visits each:
+
+```{r}
+visits <- DTI[DTI$case == 1 & DTI$visit <= 3 & complete.cases(DTI$cca), ]
+complete <- names(which(table(visits$ID) == 3))[1:20]
+visits <- visits[visits$ID %in% complete, ]
+dat_long <- data.frame(id = factor(visits$ID))
+dat_long$Y <- unclass(visits$cca)[, keep]
+
+fit_0 <- pffr(Y ~ 1, yind = tt, data = dat_long, sandwich = FALSE)
+fpc <- mfpca.sc(unclass(residuals(fit_0)), id = dat_long$id, argvals = tt, npc = 2,
+                nbasis = 8)
+phi <- fpc$efunctions$level1
+lambda <- fpc$evalues$level1
+fit_re <- pffr(Y ~ 1 + pcre(id = id, efunctions = phi, evalues = lambda, yind = tt),
+               yind = tt, data = dat_long, sandwich = FALSE)
+```
+
+(`sandwich = FALSE` because we only look at the estimates.) The predicted $B_i(t)$ are linear
+combinations of the $\phi_m$, and they sum to zero over the *subjects* for every $t$. For different numbers of curves per subject, $\hat\beta_0$
+is thus not the average of the fitted curves.
+
+```{r}
+B <- predict(fit_re, type = "terms")[[2]][!duplicated(dat_long$id), ]
+delta <- qr.coef(qr(phi), t(B))
+agree(t(phi %*% delta), B)
+max(abs(colSums(B))) < 1e-10
+# tau^2: variances of the random effects relative to lambda
+fit_re$sig2 / fit_re$sp[2]
+```
+
+## Alternatives for scalar covariates: `fosr()` and `bayes_fosr()`
+
+`fosr()` (Reiss et al., 2010) fits the model with linear effects of scalar covariates,
+$Y_i(t) = \sum_j x_{ij}\beta_j(t) + E_i(t)$. The coefficient functions are cubic B-splines
+with coefficients that by default (`method = "OLS"`) minimize
+
+$$
+\sum_{i,l}\Bigl\{Y_i(t_l) - \sum_j x_{ij}\beta_j(t_l)\Bigr\}^2 + \lambda\sum_j\int\beta_j''(t)^2\,dt,
+$$
+
+with a single $\lambda$ that is selected by leave-one-curve-out cross-validation. The standard errors use the empirical
+covariance matrix of the residual curves and so take dependence within curves into account, but not the smoothing bias.
+`method = "GLS"` and `"mix"` use an estimate of the residual covariance also for the estimation of the $\beta_j$.
+
+`bayes_fosr()` (Goldsmith and Kitago, 2016) fits the same model with Bayesian methods and
+a model for the residual covariance, by default based on principal components. The default algorithm, variational Bayes, is fast, but
+its posterior is an approximation that may be unreliable for inference (see `?bayes_fosr`). `Kt` is the number of basis functions.
+
+```{r, results = "hide"}
+dat$ms <- as.numeric(dat$group == "MS")
+dat$female <- as.numeric(dat$sex == "female")
+set.seed(3112)
+fit_fosr <- fosr(Y ~ ms * female, data = dat, argvals = tt)
+fit_vb <- suppressWarnings(bayes_fosr(Y ~ ms * female, data = dat, Kt = 10))
+```
+
+(The warning that is suppressed here is about an ignored `contrasts` argument in an internal call of
+`model.matrix()`, and does not affect the results.)
+
+```{r, fig.alt = "Estimated group difference from pffr, fosr and bayes_fosr."}
+agree(fit_fosr$yhat, M %*% t(fit_fosr$est.func))
+matplot(tt, cbind(beta[, 2], fit_fosr$est.func[, 2], fit_vb$beta.hat[2, ]),
+        type = "l", col = 1, xlab = "t", ylab = "MS - control (men)")
+legend("bottom", c("pffr()", "fosr()", "bayes_fosr()"), lty = 1:3, bty = "n")
+```
+
+Compared to these functions, `pffr()` offers nonlinear and functional covariate effects, separate smoothing parameters
+for all terms, non-Gaussian responses, and irregularly observed response curves (argument `ydata`).
+
+## References
+
+* Di, C., Crainiceanu, C., Caffo, B., and Punjabi, N. (2009). Multilevel functional principal component
+  analysis. *Annals of Applied Statistics*, 3, 458-488.
+* Goldsmith, J., and Kitago, T. (2016). Assessing systematic effects of stroke on motor control using hierarchical
+  function-on-scalar regression. *Journal of the Royal Statistical Society: Series C*, 65, 215-236.
+* Ivanescu, A. E., Staicu, A.-M., Scheipl, F., and Greven, S. (2015). Penalized function-on-function
+  regression. *Computational Statistics*, 30(2), 539-568.
+* Reiss, P. T., Huang, L., and Mennes, M. (2010). Fast function-on-scalar regression with penalized basis
+  expansions. *International Journal of Biostatistics*, 6(1), article 28.
+* Scheipl, F., Staicu, A.-M., and Greven, S. (2015). Functional additive mixed models. *Journal of Computational
+  and Graphical Statistics*, 24(2), 477-501.
+* Scheipl, F., and Greven, S. (2016). Identifiability in penalized function-on-function regression models.
+  *Electronic Journal of Statistics*, 10(1), 495-526.

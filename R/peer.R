@@ -1,20 +1,21 @@
 #' Construct a PEER regression term in a \code{pfr} formula
 #'
 #' Defines a term \eqn{\int_{T}\beta(t)X_i(t)dt} for inclusion in a
-#' \code{{pfr}} formula, where \eqn{\beta(t)} is estimated with
+#' \code{\link{pfr}} formula, where \eqn{\beta(t)} is estimated with
 #' structured penalties (Randolph et al., 2012).
 #'
 #' @param X functional predictors, typically expressed as an \code{N} by \code{J} matrix,
-#'   where \code{N} is the number of columns and \code{J} is the number of
-#'   evaluation points. May include missing/sparse functions, which are
-#'   indicated by \code{NA} values. Alternatively, can be an object of class
-#'   \code{"fd"}; see \code{[fda]{fd}}.
+#'   where \code{N} is the number of rows and \code{J} is the number of
+#'   evaluation points. Curves with missing values (\code{NA}) are dropped from
+#'   the fit. Alternatively, can be an object of class
+#'   \code{"fd"}; see \code{\link[fda]{fd}}.
 #' @param argvals indices of evaluation of \code{X}, i.e. \eqn{(t_{i1},.,t_{iJ})} for
 #'   subject \eqn{i}. May be entered as either a length-\code{J} vector, or as
 #'   an \code{N} by \code{J} matrix. Indices may be unequally spaced. Entering
 #'   as a matrix allows for different observations times for each subject. If
 #'   \code{NULL}, defaults to an equally-spaced grid between 0 or 1 (or within
-#'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object.)
+#'   \code{X$basis$rangeval} if \code{X} is a \code{fd} object: with one point
+#'   for each name in \code{X$fdnames[[1]]}, or 401 points without such names.)
 #' @param pentype the type of penalty to apply, one of \code{"RIDGE"}, \code{"D"},
 #'  \code{"DECOMP"}, or \code{"USER"}; see Details.
 #' @param Q matrix \eqn{Q} used for \code{pentype="DECOMP"}; see Details.
@@ -31,7 +32,7 @@
 #'   an error.
 #'
 #' @details
-#' \code{peer} is a wrapper for \code{{lf}}, which defines linear
+#' \code{peer} is a wrapper for \code{\link{lf}}, which defines linear
 #' functional predictors for any type of basis. It simply calls \code{lf}
 #' with the appropriate options for the \code{peer} basis and penalty construction.
 #' The type of penalty is determined by the \code{pentype} argument. There
@@ -40,9 +41,9 @@
 #'   \item \code{pentype=="RIDGE"} for a ridge penalty, the default
 #'   \item \code{pentype=="D"} for a difference penalty. The order of the
 #'     difference penalty may be specified by supplying an \code{m} argument
-#'     (default is 2).
-#'   \item \code{pentype=="DECOMP"} for a decomposition-based penalty,
-#'     \eqn{bP_Q + a(I-P_Q)}, where \eqn{P_Q = Q^t(QQ^t)^{-1}Q}. The \eqn{Q}
+#'     (default is 2). See the section on the model for the boundary.
+#'   \item \code{pentype=="DECOMP"} for a decomposition-based penalty with
+#'     \eqn{L = P_Q + a(I-P_Q)}, where \eqn{P_Q = Q^t(QQ^t)^{-1}Q}. The \eqn{Q}
 #'     matrix must be specified by \code{Q}, and the scalar \eqn{a} by
 #'     \code{phia}. The number of columns of \code{Q} must be equal to the
 #'     length of the data. Each row represents a basis function where the
@@ -52,9 +53,45 @@
 #' }
 #'
 #' The original stand-alone implementation by Madan Gopal Kundu is available in
-#' \code{{peer_old}}.
+#' \code{\link{peer_old}}.
 #'
 #'
+#' @section Model:
+#' The term contributes \eqn{\int X_i(t)\beta(t)\,dt \approx \sum_j l_j X_i(t_j)
+#' \beta(t_j)}{int X_i(t) beta(t) dt ~ sum_j l_j X_i(t_j) beta(t_j)} to the
+#' linear predictor, as in \code{\link{lf}}. By default there is one coefficient
+#' for each grid point, \eqn{\beta = (\beta(t_1), \dots, \beta(t_J))^\top}{beta =
+#' (beta(t_1), ..., beta(t_J))'}, with penalty
+#' \deqn{\lambda \|L\beta\|^2 = \lambda \beta^\top L^\top L \beta.}{lambda ||L
+#' beta||^2 = lambda beta' L'L beta.}
+#' \eqn{L} is the identity matrix for \code{"RIDGE"}, \eqn{P_Q + a(I - P_Q)} for
+#' \code{"DECOMP"} (the component of \eqn{\beta}{beta} outside of the row space
+#' of \eqn{Q} is penalized \eqn{a^2} times as much), and the argument \code{L}
+#' for \code{"USER"}. For \code{"D"}, \eqn{L} contains the \eqn{m}th order
+#' differences of \eqn{(\beta(t_1), \dots, \beta(t_J), 0, \dots, 0)}{(beta(t_1),
+#' ..., beta(t_J), 0, ..., 0)}, with \eqn{m} zeros added at the end. For
+#' \eqn{m = 2}, the last two rows of \eqn{L\beta}{L beta} are
+#' \eqn{\beta(t_{J-1}) - 2\beta(t_J)}{beta(t_(J-1)) - 2 beta(t_J)} and
+#' \eqn{\beta(t_J)}{beta(t_J)}. The \eqn{m} additional rows make \eqn{L}
+#' invertible, as required by the PEER decomposition, which uses
+#' \eqn{L^{-1}}{L^-1}; \code{\link{peer_old}} and \code{\link{lpeer}} use the
+#' same matrix for \code{pentype = "D2"}. As a consequence, this is not a pure
+#' difference penalty: unlike for P-splines, strong penalization shrinks
+#' \eqn{\beta}{beta} to zero, not to a polynomial of degree \eqn{m - 1}, and
+#' \eqn{\beta(t)}{beta(t)} is pulled towards zero (value and first \eqn{m - 1}
+#' differences) at the right, but not at the left end of the domain. Use
+#' \code{\link{lf}} with \code{bs = "ps"} for a pure difference penalty.
+#'
+#' If \code{k} is smaller than \eqn{J}, \eqn{\beta}{beta} is restricted to the
+#' span of the columns of \eqn{L^{-1}V_k}{L^-1 V_k}, where \eqn{V_k} contains the
+#' first \code{k} right singular vectors of \eqn{ZL^{-1}}{Z L^-1} and \eqn{Z} is
+#' the matrix of weighted curves \eqn{l_j X_i(t_j)} used in the fit. If \code{k}
+#' is at least the rank of \eqn{Z}, e.g. the number of curves, this is no
+#' restriction: for any \eqn{\lambda}{lambda}, the penalized estimate is the same
+#' as for \eqn{k = J}. For smaller \code{k} it is an approximation.
+#'
+#' \code{\link{coef.pfr}} returns \eqn{\hat\beta(t)}{the estimated beta(t)},
+#' interpolated linearly between grid points.
 #' @author Jonathan Gellar \email{JGellar@@mathematica-mpr.com} and
 #'         Madan Gopal Kundu \email{mgkundu@@iupui.edu}
 #'
@@ -68,7 +105,7 @@
 #'
 #' @return A list suitable for use as a term in a \code{\link{pfr}} formula,
 #'   produced by \code{\link{lf}} with the PEER basis and penalty.
-#' @seealso \code{{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
+#' @seealso \code{\link{pfr}}, \code{\link{smooth.construct.peer.smooth.spec}}
 #' @export
 #' @examples
 #'
@@ -125,19 +162,13 @@ peer <- function(
     return(ret)
   }
 
-  # Get the covariate's name before X is modified below. Expressions such as
-  # log(A) or d$A must be turned into valid variable names.
-  xname <- make.names(deparse1(substitute(X)))
+  # Get the covariate's name before X is modified below
+  xname <- deparse1(substitute(X))
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
-    if (is.null(argvals))
-      argvals <- argvals <- seq(
-        X$basis$rangeval[1],
-        X$basis$rangeval[2],
-        length = length(X$fdnames[[1]])
-      )
-    X <- t(eval.fd(argvals, X))
+    if (is.null(argvals)) argvals <- fd_argvals(X)
+    X <- eval_fd_curves(X, argvals)
   } else if (is.null(argvals)) argvals <- seq(0, 1, l = ncol(X))
 
   if ("xt" %in% names(dots)) stop("peer() does not accept an xt-argument.")
@@ -150,13 +181,24 @@ peer <- function(
     Q = substitute(Q)
   )
   term <- lf(X = X, argvals = argvals, bs = "peer", xt = xt, ...)
+  # The weighted curves get a prefix of their own because af() terms store
+  # unweighted integration weights as "L.<covariate>".
+  rename_lf_term(term, xname, LX_prefix = "L_peer.")
+}
 
-  # lf() only sees the local name "X": use the covariate's name instead, so that
-  # several peer() terms don't overwrite each other's data and predict.pfr()
-  # finds the term. The weighted curves get a prefix of their own because af()
-  # terms store unweighted integration weights as "L.<covariate>".
+# Name the data of a term constructed by lf() after its covariate.
+#
+# Wrappers such as peer() and fpc() call lf(X = X), so lf() only sees their local
+# name "X". Without renaming, several such terms would overwrite each other's
+# data and predict.pfr() would not find them. `xname` is the deparsed covariate;
+# expressions such as log(A) or d$A are turned into valid variable names.
+# `LX_prefix` is prepended to it for the weighted curves: a different prefix for
+# each type of term keeps them apart from the data that af() and lf() store as
+# "L.<covariate>".
+rename_lf_term <- function(term, xname, LX_prefix) {
+  xname <- make.names(xname)
   term$tindname <- paste0(xname, ".tmat")
-  term$LXname <- paste0("L_peer.", xname)
+  term$LXname <- paste0(LX_prefix, xname)
   names(term$data) <- c(term$tindname, term$LXname)
   term$call$x <- as.symbol(term$tindname)
   term$call$by <- as.symbol(term$LXname)
@@ -173,7 +215,8 @@ peer <- function(
 #'   term \code{s(x, bs="peer")}; see Details.
 #' @param data a list containing the data (including any \code{by} variable)
 #'   required by this term, with names corresponding to \code{object$term}
-#'   (and \code{object$by}). Only the first element of this list is used.
+#'   (and \code{object$by}). The \code{by} variable, the weighted curves, is only
+#'   used if the basis dimension is smaller than the number of grid points.
 #' @param knots not used, but required by the generic \code{smooth.construct}.
 #'
 #' @details The smooth specification object, defined using \code{s()}, should
@@ -197,10 +240,10 @@ peer <- function(
 #' }
 #'
 #' @return An object of class \code{"peer.smooth"}. See
-#'   \code{{smooth.construct}} for the elements that this object will
+#'   \code{\link[mgcv]{smooth.construct}} for the elements that this object will
 #'   contain.
 #' @author Madan Gopal Kundu \email{mgkundu@@iupui.edu} and Jonathan Gellar
-#' @seealso \code{{peer}}
+#' @seealso \code{\link{peer}}
 #' @references
 #' Randolph, T. W., Harezlak, J, and Feng, Z. (2012). Structured penalties for
 #' functional linear models - partially empirical eigenvectors for regression.
@@ -274,8 +317,18 @@ smooth.construct.peer.smooth.spec <- function(object, data, knots) {
   if (k == K) {
     v <- diag(K)
   } else {
-    W <- xt$W
-    v <- svd(data.matrix(W) %*% solve(L))$v[, 1:k]
+    # The penalized estimate is L^{-1} V a, where V are the right singular
+    # vectors of Z L^{-1} and Z is the design matrix for beta: the curves that
+    # are used in the fit, multiplied by the integration weights (`by` variable)
+    Z <- data[[object$by]]
+    Z <- if (is.null(Z)) data.matrix(xt$W) else matrix(Z, ncol = ncol(xt$W))
+    if (ncol(Z) != K)
+      stop(
+        "peer() terms with k smaller than the number of grid points need the ",
+        "same argvals for all curves."
+      )
+    Linv <- solve(L)
+    v <- Linv %*% svd(Z %*% Linv, nu = 0, nv = k)$v
   }
 
   D <- L %*% v
@@ -300,8 +353,8 @@ smooth.construct.peer.smooth.spec <- function(object, data, knots) {
 #'
 #' @param object a \code{peer.smooth} object created by
 #'   \code{\link{smooth.construct.peer.smooth.spec}}, see
-#'   \code{[mgcv]{smooth.construct}}
-#' @param data  see \code{[mgcv]{smooth.construct}}
+#'   \code{\link[mgcv]{smooth.construct}}
+#' @param data  see \code{\link[mgcv]{smooth.construct}}
 #' @return design matrix for PEER terms
 #' @author Jonathan Gellar
 #' @export
