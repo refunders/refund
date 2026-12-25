@@ -218,10 +218,10 @@ simpson_pattern <- function(nxgrid) {
   pattern
 }
 
-#' Compute integration weights for ff/sff terms
+#' Compute integration weights for functional regression terms
 #'
 #' Computes numerical integration weights using Simpson's rule, trapezoidal
-#' rule, or Riemann sums. Used by [ff()] and [sff()] for constructing
+#' rule, or Riemann sums. Used by [ff()], [sff()], [lf()], [af()] and related
 #' functional regression terms.
 #'
 #' @details

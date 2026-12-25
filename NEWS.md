@@ -51,6 +51,14 @@
   GLS-based covariance correction produced poorly calibrated inference.
   Use `pffr()` with `sandwich = "cluster"` (default) or `sandwich = "cl2"`
   instead.
+* `lf()`, `af()`, `lf_old()` and `af_old()` now use the same corrected Simpson
+  weights as `ff()` on equally spaced grids (#125). This also affects
+  `peer()` through `lf()`. On odd grids the weights increase by a factor
+  of n/(n-1), changing the coefficient scale. On even grids the relative
+  weights also change. For irregular grids, specify `integration = "trapezoidal"`.
+  `lf.vd()` uses the corrected even-grid pattern
+  and still normalizes weights within each observed domain. Use
+  `integration = "simpson_legacy"` to reproduce earlier fits.
 * **The Simpson integration weights used by `ff()` and `sff()` are fixed.**
   The `integration = "simpson"` weights were scaled by
   `(b - a) / (3 * nxgrid)` instead of `(b - a) / (3 * (nxgrid - 1))`, and for

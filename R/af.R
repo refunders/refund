@@ -22,9 +22,12 @@
 #' @param basistype defaults to \code{"te"}, i.e. a tensor product spline to represent \eqn{F(x,t)} Alternatively,
 #'   use \code{"s"} for bivariate basis functions (see \code{{s}}) or \code{"t2"} for an alternative
 #'   parameterization of tensor product splines (see \code{{t2}})
-#' @param integration method used for numerical integration. Defaults to \code{"simpson"}'s rule
-#'   for calculating entries in \code{L}. Alternatively and for non-equidistant grids,
-#'   \code{"trapezoidal"} or \code{"riemann"}.
+#' @param integration Numerical integration method. The default \code{"simpson"}
+#'   uses composite Simpson weights on equally spaced grids, with the 3/8 rule
+#'   on the last three intervals for even grid sizes of at least four.
+#'   Use \code{"trapezoidal"} or \code{"riemann"} on irregular grids.
+#'   The deprecated \code{"simpson_legacy"} reproduces the weights used through
+#'   refund 0.1-40. A supplied \code{L} overrides the integration rule.
 #' @param L an optional \code{N} by \code{ncol(argvals)} matrix giving the weights for the numerical
 #'   integration over \code{t}. If present, overrides \code{integration}.
 #' @param presmooth string indicating the method to be used for preprocessing functional predictor prior
@@ -140,51 +143,67 @@
 #' @importFrom stats ave
 #' @export
 
-af <- function(X, argvals = NULL, xind = NULL,
-               basistype = c("te", "t2", "s"),
-               integration = c("simpson", "trapezoidal", "riemann"),
-               L = NULL, presmooth = NULL, presmooth.opts = NULL,
-               Xrange=range(X, na.rm=T), Qtransform=FALSE, ...) {
-
+af <- function(
+  X,
+  argvals = NULL,
+  xind = NULL,
+  basistype = c("te", "t2", "s"),
+  integration = c("simpson", "trapezoidal", "riemann", "simpson_legacy"),
+  L = NULL,
+  presmooth = NULL,
+  presmooth.opts = NULL,
+  Xrange = range(X, na.rm = T),
+  Qtransform = FALSE,
+  ...
+) {
   basistype <- match.arg(basistype)
-  integration <- match.arg(integration)
+  integration <- match_pfr_integration(integration)
 
   # Catch if af_old syntax is used
   dots <- list(...)
-  dots.unmatched <- names(dots)[!(names(dots) %in%
-                                    names(formals(eval(basistype))))]
-  if (any(dots.unmatched %in% names(formals(af_old))) |
-        is.logical(presmooth)) {
-    warning(paste0("The interface for af() has changed, see ?af for details. ",
-                   "This interface will not be supported in the next ",
-                   "refund release."))
+  dots.unmatched <- names(dots)[
+    !(names(dots) %in%
+      names(formals(eval(basistype))))
+  ]
+  if (
+    any(dots.unmatched %in% names(formals(af_old))) |
+      is.logical(presmooth)
+  ) {
+    warning(paste0(
+      "The interface for af() has changed, see ?af for details. ",
+      "This interface will not be supported in the next ",
+      "refund release."
+    ))
     # Call af_old()
     call <- sys.call()
     call[[1]] <- as.symbol("af_old")
-    ret <- eval(call, envir=parent.frame())
+    ret <- eval(call, envir = parent.frame())
     return(ret)
   }
 
   if (!is.null(xind)) {
     argvals = xind
-    cat("Warnings: xind argument is renamed as argvals and will not be supported
-        in the next version of refund.")
+    cat(
+      "Warnings: xind argument is renamed as argvals and will not be supported
+        in the next version of refund."
+    )
   }
 
   if (is(X, "fd")) {
     # If X is an fd object, turn it back into a (possibly pre-smoothed) matrix
     if (is.null(argvals))
-      argvals <- argvals <- seq(X$basis$rangeval[1], X$basis$rangeval[2],
-                                length = length(X$fdnames[[1]]))
+      argvals <- argvals <- seq(
+        X$basis$rangeval[1],
+        X$basis$rangeval[2],
+        length = length(X$fdnames[[1]])
+      )
     X <- t(eval.fd(argvals, X))
-  } else if (is.null(argvals))
-    argvals <- seq(0, 1, l = ncol(X))
+  } else if (is.null(argvals)) argvals <- seq(0, 1, l = ncol(X))
   xind = argvals
 
   xind = argvals
-  n=nrow(X)
-  nt=ncol(X)
-
+  n = nrow(X)
+  nt = ncol(X)
 
   xindname <- paste(deparse(substitute(X)), ".omat", sep = "")
   tindname <- paste(deparse(substitute(X)), ".tmat", sep = "")
@@ -194,23 +213,26 @@ af <- function(X, argvals = NULL, xind = NULL,
     xind <- t(xind)
     stopifnot(ncol(xind) == nt)
     if (nrow(xind) == 1) {
-      xind <- matrix(as.vector(xind), nrow = n, ncol = nt,
-                     byrow = T)
+      xind <- matrix(as.vector(xind), nrow = n, ncol = nt, byrow = T)
     }
     stopifnot(nrow(xind) == n)
   }
 
-  if(!is.null(presmooth)){
+  if (!is.null(presmooth)) {
     # create and executepreprocessing function
-    prep.func = create.prep.func(X = X, argvals = xind[1,], method = presmooth,
-                                 options = presmooth.opts)
+    prep.func = create.prep.func(
+      X = X,
+      argvals = xind[1, ],
+      method = presmooth,
+      options = presmooth.opts
+    )
     X <- prep.func(newX = X)
     # need to check that smoothing didn't change range of data
-    if(!Qtransform){
-      if(max(X)>Xrange[2]){
+    if (!Qtransform) {
+      if (max(X) > Xrange[2]) {
         Xrange[2] <- max(X)
       }
-      if(min(X)<Xrange[1]){
+      if (min(X) < Xrange[1]) {
         Xrange[1] <- min(X)
       }
     }
@@ -219,17 +241,7 @@ af <- function(X, argvals = NULL, xind = NULL,
   if (!is.null(L)) {
     stopifnot(nrow(L) == n, ncol(L) == nt)
   } else {
-    L <- switch(integration, simpson = {
-      ((xind[, nt] - xind[, 1])/nt)/3 * matrix(c(1,rep(c(4, 2), length = nt - 2), 1), nrow = n,
-                                                       ncol = nt, byrow = T)
-    }, trapezoidal = {
-      diffs <- t(apply(xind, 1, diff))
-      0.5 * cbind(diffs[, 1], t(apply(diffs, 1, filter,filter = c(1, 1)))[, -(nt - 1)],
-                     diffs[,(nt - 1)])
-    }, riemann = {
-      diffs <- t(apply(xind, 1, diff))
-      cbind(rep(mean(diffs), n), diffs)
-    })
+    L <- compute_integration_weights(xind, integration)
   }
 
   # Set up dots to make a "dt" basis call
@@ -239,7 +251,7 @@ af <- function(X, argvals = NULL, xind = NULL,
     dots$bs <- "dt"
     tf <- list("QTransform")
     names(tf) <- xindname
-    dots$xt <- list(tf=tf)
+    dots$xt <- list(tf = tf)
     dots$xt$basistype <- basistype
     basistype <- "s"
     if (!is.null(bs0)) dots$xt$bs <- bs0
@@ -250,14 +262,30 @@ af <- function(X, argvals = NULL, xind = NULL,
   data <- list(xind, X, L)
   names(data) <- c(tindname, xindname, Lname)
   splinefun <- as.symbol(basistype)
-  call <- as.call(c(list(splinefun, z=as.symbol(substitute(tindname)),
-                         x=as.symbol(substitute(xindname)),
-                         by = as.symbol(substitute(Lname))), dots))
+  call <- as.call(c(
+    list(
+      splinefun,
+      z = as.symbol(substitute(tindname)),
+      x = as.symbol(substitute(xindname)),
+      by = as.symbol(substitute(Lname))
+    ),
+    dots
+  ))
 
   # Return list
-  res <- list(call = call, data = data, xind = xind[1,], L = L,
-              xindname = xindname, tindname=tindname, Lname=Lname,
-              presmooth=presmooth, Xrange=Xrange)
-  if(!is.null(presmooth)) {res$prep.func <- prep.func}
+  res <- list(
+    call = call,
+    data = data,
+    xind = xind[1, ],
+    L = L,
+    xindname = xindname,
+    tindname = tindname,
+    Lname = Lname,
+    presmooth = presmooth,
+    Xrange = Xrange
+  )
+  if (!is.null(presmooth)) {
+    res$prep.func <- prep.func
+  }
   return(res)
 }
