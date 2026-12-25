@@ -60,6 +60,11 @@ If \code{type == "lpmatrix"}, the design matrix for the supplied covariate value
  with transformed link-scale endpoints use \code{\link{pffr_predict_ci}}.
  If \code{type == "terms"} or \code{"iterms"} each of these lists is a list of matrices of the same dimension as the response for \code{newdata}
  containing the linear predictor and its se for each term.
+ For fits with \code{family = gaulss()} and \code{type} \code{"link"} or
+ \code{"response"}, the predictions (and each of \code{fit}, \code{se.fit},
+ \code{crit} and \code{df}) are lists with entries \code{mean} and
+ \code{scale}, see Details, or, for \code{reformat = FALSE}, matrices with
+ these two columns as returned by \code{predict.gam()}.
 }
 \description{
 Takes a fitted \code{pffr}-object produced by \code{\link{pffr}()} and produces
@@ -79,6 +84,21 @@ Index variables (i.e., evaluation points) for the functional covariates are reus
  If the original fit was performed on sparse or irregular data and \code{newdata} \emph{was}
  supplied, the function will return predictions on the grid of evaluation points given in
  \code{object$pffr$yind}.
+
+ Models with \code{family = \link[mgcv]{gaulss}()} have two linear
+ predictors, one for the mean and one for the standard deviation
+ \eqn{\sigma} of the response. For \code{type = "link"} and
+ \code{"response"}, their predictions are returned as a list with entries
+ \code{mean} and \code{scale}. The scale is parameterized as in
+ \pkg{mgcv}: on the response scale, \code{scale} is the \emph{inverse}
+ standard deviation \eqn{1/\sigma}, so \code{1 / predict(object, type =
+ "response")$scale} is the estimated standard deviation. On the link scale it
+ is the linear predictor \eqn{\log(\sigma - b)}{log(sigma - b)}, with the lower bound
+ \eqn{b} for \eqn{\sigma} set in \code{gaulss()} (0.01 by default). For
+ \code{type = "terms"} the terms of both linear predictors are returned in one
+ list; \pkg{mgcv} marks terms of the scale predictor with the suffix
+ \code{.1}, e.g. \code{s.1(t.vec)} or \code{x.1}, and as for all models the
+ constant \code{(Intercept)}s are not included in the terms.
 }
 \seealso{
 \code{\link[mgcv]{predict.gam}()}, \code{\link{pffr_predict_ci}}

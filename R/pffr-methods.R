@@ -24,6 +24,21 @@
 #'  supplied, the function will return predictions on the grid of evaluation points given in
 #'  \code{object$pffr$yind}.
 #'
+#'  Models with \code{family = \link[mgcv]{gaulss}()} have two linear
+#'  predictors, one for the mean and one for the standard deviation
+#'  \eqn{\sigma} of the response. For \code{type = "link"} and
+#'  \code{"response"}, their predictions are returned as a list with entries
+#'  \code{mean} and \code{scale}. The scale is parameterized as in
+#'  \pkg{mgcv}: on the response scale, \code{scale} is the \emph{inverse}
+#'  standard deviation \eqn{1/\sigma}, so \code{1 / predict(object, type =
+#'  "response")$scale} is the estimated standard deviation. On the link scale it
+#'  is the linear predictor \eqn{\log(\sigma - b)}{log(sigma - b)}, with the lower bound
+#'  \eqn{b} for \eqn{\sigma} set in \code{gaulss()} (0.01 by default). For
+#'  \code{type = "terms"} the terms of both linear predictors are returned in one
+#'  list; \pkg{mgcv} marks terms of the scale predictor with the suffix
+#'  \code{.1}, e.g. \code{s.1(t.vec)} or \code{x.1}, and as for all models the
+#'  constant \code{(Intercept)}s are not included in the terms.
+#'
 #' @param object a fitted \code{pffr}-object
 #' @param newdata  A named list (or a \code{data.frame}) containing the values of the
 #' model covariates at which predictions are required.
@@ -63,6 +78,11 @@
 #'  with transformed link-scale endpoints use \code{\link{pffr_predict_ci}}.
 #'  If \code{type == "terms"} or \code{"iterms"} each of these lists is a list of matrices of the same dimension as the response for \code{newdata}
 #'  containing the linear predictor and its se for each term.
+#'  For fits with \code{family = gaulss()} and \code{type} \code{"link"} or
+#'  \code{"response"}, the predictions (and each of \code{fit}, \code{se.fit},
+#'  \code{crit} and \code{df}) are lists with entries \code{mean} and
+#'  \code{scale}, see Details, or, for \code{reformat = FALSE}, matrices with
+#'  these two columns as returned by \code{predict.gam()}.
 #' @export
 #' @method predict pffr
 #' @author Fabian Scheipl
@@ -344,6 +364,16 @@ predict.pffr <- function(
   call$object <- as.name("object")
   ret <- eval(call)
 
+  # Names of the linear predictors of location-scale fits (NULL for models with
+  # a single one): predict.gam returns one column for each of them.
+  lp_names <- pffr_lp_names(object)
+  by_predictor <- function(x, reshape) {
+    if (is.null(lp_names)) return(reshape(x))
+    ret <- lapply(seq_along(lp_names), function(j) reshape(x[, j]))
+    names(ret) <- lp_names
+    ret
+  }
+
   # Critical values for pointwise intervals fit +/- crit * se.fit, with the
   # same reference as coef.pffr() for the same contrasts (rows of the
   # prediction matrix).
@@ -354,12 +384,15 @@ predict.pffr <- function(
     lp_call$se.fit <- FALSE
     cv <- pffr_pointwise_crit(
       object,
-      X = eval(lp_call),
+      X = pffr_lp_contrasts(eval(lp_call), lp_names),
       level = level,
       use_sandwich = use_sandwich
     )
     ret$crit <- rep_len(cv$crit, length(ret$fit))
     ret$df <- cv$df
+    if (!is.null(lp_names)) {
+      dim(ret$crit) <- dim(ret$df) <- dim(ret$fit)
+    }
   }
 
   if (type == "lpmatrix" && reformat) {
@@ -383,6 +416,14 @@ predict.pffr <- function(
           }
         }
       } else insertNA <- function(x) return(x)
+      to_matrix <- function(x) {
+        matrix(
+          insertNA(x),
+          nrow = nobs,
+          ncol = object$pffr$nyindex,
+          byrow = TRUE
+        )
+      }
 
       if (se.fit) {
         if (type %in% c("terms", "iterms")) {
@@ -405,16 +446,7 @@ predict.pffr <- function(
               )
           )
         } else {
-          ret <- lapply(
-            ret,
-            function(x)
-              matrix(
-                insertNA(x),
-                nrow = nobs,
-                ncol = object$pffr$nyindex,
-                byrow = TRUE
-              )
-          )
+          ret <- lapply(ret, by_predictor, reshape = to_matrix)
         }
       } else {
         if (type %in% c("terms", "iterms")) {
@@ -433,15 +465,11 @@ predict.pffr <- function(
             })
           )
         } else
-          ret <- matrix(
-            insertNA(ret),
-            nrow = nobs,
-            ncol = object$pffr$nyindex,
-            byrow = TRUE
-          )
+          ret <- by_predictor(ret, reshape = to_matrix)
       }
     } else {
       evalpoints <- object$pffr$ydata[, c(".obs", ".index")]
+      to_ydata <- function(x) cbind(evalpoints, .value = x)
       if (se.fit) {
         if (type %in% c("terms", "iterms")) {
           ret <- lapply(
@@ -458,7 +486,7 @@ predict.pffr <- function(
               )
           )
         } else {
-          ret <- lapply(ret, function(x) cbind(evalpoints, .value = x))
+          ret <- lapply(ret, by_predictor, reshape = to_ydata)
         }
       } else {
         if (type %in% c("terms", "iterms")) {
@@ -471,11 +499,59 @@ predict.pffr <- function(
               return(d)
             })
           )
-        } else ret <- cbind(evalpoints, .value = ret)
+        } else ret <- by_predictor(ret, reshape = to_ydata)
       }
     }
   }
   return(ret)
+}
+
+# Names of the linear predictors of a fit with more than one of them, NULL for
+# models with a single linear predictor. The names for gaulss are those used by
+# fitted.pffr(which = "both").
+pffr_lp_names <- function(object) {
+  lpi <- attr(object$formula, "lpi")
+  if (length(lpi) < 2) return(NULL)
+  if (identical(object$family$family, "gaulss")) return(c("mean", "scale"))
+  paste0("lp", seq_along(lpi))
+}
+
+# Contrasts for the predictions of each linear predictor: the columns of an
+# lpmatrix with several linear predictors belong to different predictors, so
+# the contrasts of predictor j are the lpmatrix with all other columns set to
+# zero. Stacked by linear predictor, as in the columns of predict.gam()'s fit.
+pffr_lp_contrasts <- function(X, lp_names) {
+  if (is.null(lp_names)) return(X)
+  do.call(
+    rbind,
+    lapply(attr(X, "lpi"), function(ind) {
+      X[, -ind] <- 0
+      X
+    })
+  )
+}
+
+# Labels for the parametric coefficients in coef() and summary() of fits with
+# more than one linear predictor: mgcv appends ".1", ".2", ... to the names of
+# coefficients of the second, third, ... linear predictor.
+pffr_label_lp_coefs <- function(object, coef_names) {
+  lpi <- attr(object$formula, "lpi")
+  for (j in seq_along(lpi)[-1]) {
+    own <- which(
+      coef_names %in%
+        names(object$coefficients)[setdiff(lpi[[j]], lpi[[1]])]
+    )
+    prefix <- if (identical(object$family$family, "gaulss")) {
+      "log(SD): "
+    } else {
+      paste0("lp", j, ": ")
+    }
+    coef_names[own] <- paste0(
+      prefix,
+      sub("\\.[0-9]+$", "", coef_names[own])
+    )
+  }
+  coef_names
 }
 
 #' Obtain model matrix for a pffr fit
@@ -495,13 +571,14 @@ model.matrix.pffr <- function(object, ...) {
 #'
 #' See \code{\link{predict.pffr}} for alternative options to extract estimated
 #' values from a \code{pffr} object.
-#' "Fitted values" here refers to the estimated additive predictor values,
-#' these will not be on the scale of the response for models with link functions.
+#' Fitted values are on the scale of the response, like
+#' \code{predict(object, type = "response")}. For the estimated additive
+#' predictor of models with link functions, use \code{predict(object)}.
 #'
-#' For \code{family = "gaulss"} (Gaussian location-scale models), the fitted
-#' values matrix has two columns: means and log-standard deviations. Use the
-#' \code{which} argument in \code{fitted.pffr} to control which values are
-#' returned.
+#' For \code{family = "gaulss"} (Gaussian location-scale models), there are two
+#' sets of fitted values: means and, as in \code{\link[mgcv]{gaulss}},
+#' \emph{inverse} standard deviations \eqn{1/\sigma}. Use the \code{which}
+#' argument in \code{fitted.pffr} to control which values are returned.
 #'
 #' @param object a fitted \code{pffr}-object
 #' @param reformat logical, defaults to TRUE. Should residuals/fitted values be returned in
@@ -511,8 +588,8 @@ model.matrix.pffr <- function(object, ...) {
 #'   \code{resid.gam()} or \code{fitted.gam()}?
 #' @param which For \code{fitted.pffr} with \code{family = "gaulss"} only:
 #'   which fitted values to return. One of \code{"mean"} (default, returns
-#'   predicted means), \code{"scale"} (returns predicted log-standard
-#'   deviations), or \code{"both"} (returns list with both components).
+#'   predicted means), \code{"scale"} (returns predicted inverse standard
+#'   deviations \eqn{1/\sigma}), or \code{"both"} (returns list with both components).
 #' @param ... other arguments, passed to \code{\link[mgcv]{residuals.gam}}.
 #'
 #' @return A matrix or \code{ydata}-like \code{data.frame} or a vector of
@@ -588,7 +665,7 @@ fitted.pffr <- function(
   }
 
   if (is_gaulss && is.matrix(ret) && ncol(ret) >= 2) {
-    # gaulss: column 1 = mean, column 2 = log(sd)
+    # gaulss: column 1 = mean, column 2 = 1 / sd
     mean_vals <- ret[, 1]
     scale_vals <- ret[, 2]
 
@@ -1113,7 +1190,8 @@ build_coef_axes <- function(trm, data_grid) {
 #' @param X Prediction matrix for the smooth term.
 #' @param trmind Index vector for term parameters.
 #' @param trm Smooth term object (for nCons and meanL1).
-#' @param object_info List with cmX, Vp.
+#' @param object_info List with cmX, Vp and, for models with several linear
+#'   predictors, lpi (list of the coefficient indices of each of them).
 #' @param seWithMean Logical, use seWithMean approach?
 #' @returns List with linear map matrix and indexing metadata.
 #' @keywords internal
@@ -1124,6 +1202,12 @@ build_coef_linear_map <- function(X, trmind, trm, object_info, seWithMean) {
     meanL1 <- trm$meanL1
     if (!is.null(meanL1)) X1 <- X1 / meanL1
     X1[, trmind] <- X
+    # With several linear predictors (gaulss), only the means of the terms in
+    # the same linear predictor are relevant (as in mgcv::plot.gam).
+    if (!is.null(object_info$lpi)) {
+      own <- vapply(object_info$lpi, \(ind) any(trmind %in% ind), logical(1))
+      X1[, -unique(unlist(object_info$lpi[own]))] <- 0
+    }
     return(list(X = X1, use_full = TRUE, trmind = trmind))
   }
   list(X = X, use_full = FALSE, trmind = trmind)
@@ -1501,7 +1585,8 @@ coef.pffr <- function(
   object_info <- list(
     coefficients = object$coefficients,
     cmX = object$cmX,
-    Vp = object$Vp
+    Vp = object$Vp,
+    lpi = attr(object$formula, "lpi")
   )
 
   getCoefs <- function(i) {
@@ -1560,9 +1645,14 @@ coef.pffr <- function(
     )
 
     # Add proper labeling
-    P$main <- shrtlbls[
-      names(object$smooth)[i] == unlist(object$pffr$label_map)
-    ]
+    # (label_map does not contain the smooths of the scale predictor of gaulss
+    # fits, short_labels does)
+    smooth_label <- names(object$smooth)[i]
+    P$main <- if (smooth_label %in% names(shrtlbls)) {
+      shrtlbls[smooth_label]
+    } else {
+      shrtlbls[smooth_label == unlist(object$pffr$label_map)]
+    }
 
     # Fix axis labels for ff and sff terms
     which <- match(names(object$smooth)[i], object$pffr$label_map)
@@ -1687,6 +1777,8 @@ coef.pffr <- function(
       ret$pterms <- cbind(ret$pterms, df = p_df)
     }
   }
+
+  rownames(ret$pterms) <- pffr_label_lp_coefs(object, rownames(ret$pterms))
 
   shrtlbls <- object$pffr$short_labels
 
@@ -1818,32 +1910,9 @@ summary.pffr <- function(object, ...) {
     )
   }
 
-  # Handle parametric effects for multi-linear-predictor families (e.g., gaulss)
-  # These have names like "(Intercept).1", "grpB.1" in p.table
-  # Only apply this transformation for families with multiple linear predictors
-  is_multi_lp <- !is.null(object$family$nlp) && object$family$nlp > 1
-  if (is_multi_lp && !is.null(ret$p.table)) {
-    # Use log(SD) label only for gaulss, generic lpN label for other families
-    is_gaulss <- identical(object$family$family, "gaulss")
-    rownames(ret$p.table) <- vapply(
-      rownames(ret$p.table),
-      \(x) {
-        # Check for .N suffix indicating additional linear predictor (N > 0)
-        if (grepl("\\.([0-9]+)$", x)) {
-          # Extract base name and suffix
-          base_name <- sub("\\.([0-9]+)$", "", x)
-          lp_num <- sub(".*\\.([0-9]+)$", "\\1", x)
-          if (is_gaulss) {
-            paste0("log(SD): ", base_name)
-          } else {
-            paste0("lp", as.integer(lp_num) + 1, ": ", base_name)
-          }
-        } else {
-          x
-        }
-      },
-      character(1)
-    )
+  # Label parametric effects of the additional linear predictors (gaulss)
+  if (!is.null(ret$p.table)) {
+    rownames(ret$p.table) <- pffr_label_lp_coefs(object, rownames(ret$p.table))
   }
   class(ret) <- c("summary.pffr", class(ret))
   if (!object$pffr$is_sparse) {

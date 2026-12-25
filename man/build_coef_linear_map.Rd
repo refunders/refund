@@ -13,7 +13,8 @@ build_coef_linear_map(X, trmind, trm, object_info, seWithMean)
 
 \item{trm}{Smooth term object (for nCons and meanL1).}
 
-\item{object_info}{List with cmX, Vp.}
+\item{object_info}{List with cmX, Vp and, for models with several linear
+predictors, lpi (list of the coefficient indices of each of them).}
 
 \item{seWithMean}{Logical, use seWithMean approach?}
 }

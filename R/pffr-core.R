@@ -13,6 +13,19 @@ NULL
 # Step 1: Argument Validation
 #--------------------------------------
 
+# The family object for a `family` argument given as an object, a family
+# function or its name; NULL if it cannot be resolved (the fitter then reports
+# the problem).
+pffr_resolve_family <- function(family) {
+  if (is.character(family) && length(family) == 1) {
+    family <- get0(family, envir = asNamespace("mgcv"), mode = "function")
+  }
+  if (is.function(family)) {
+    family <- tryCatch(family(), error = function(e) NULL)
+  }
+  if (is.list(family)) family else NULL
+}
+
 #' Validate pffr arguments and process dots
 #'
 #' Validates the arguments passed to pffr() and processes the `...` arguments.
@@ -54,12 +67,18 @@ pffr_validate_dots <- function(call, algorithm, dots, check_ar = TRUE) {
 
   # Check for gaulss family
   if (!is.null(dots$family)) {
-    if (
-      (is.character(dots$family) && dots$family == "gaulss") ||
-        (is.list(dots$family) && dots$family$family == "gaulss")
-    ) {
+    family <- pffr_resolve_family(dots$family)
+    if (identical(family$family, "gaulss")) {
       valid_dots <- c(valid_dots, "varformula")
       gaulss <- TRUE
+    } else if (isTRUE((family$nlp %||% 1L) > 1L)) {
+      stop(
+        "pffr() does not support family \"",
+        family$family,
+        "\", which has more than one linear predictor. The only such family ",
+        "that is supported is gaulss().",
+        call. = FALSE
+      )
     }
   }
 
