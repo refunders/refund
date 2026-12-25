@@ -1,5 +1,10 @@
 # refund (development version)
 
+* The documentation of the `plot()` and `coef()` methods for `pffr()` fits now
+  says on which grid coefficient functions are evaluated if `yind` is not
+  equidistant, and that the standard errors returned by `plot()` are already
+  multiplied by 2 (#91).
+
 * `ff()` terms with isotropic bases (`basistype = "s"`, e.g. thin plate splines)
   no longer trigger warnings about the number of basis functions along `s`
   (#93): `k` is the total number of bivariate basis functions for such terms and
