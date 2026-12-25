@@ -24,7 +24,7 @@ mfpca.sc(
 
 \item{id}{Must be supplied, a vector containing the id information used to identify clusters}
 
-\item{visit}{A vector containing information used to identify visits. Defaults to \code{NULL}.}
+\item{visit}{Visit labels. If omitted, visits are numbered in input order within each subject. Supply labels when visits are out of order or skipped. Columns of \code{eta} follow the levels of \code{factor(visit)}.}
 
 \item{twoway}{logical, indicating whether to carry out twoway ANOVA and calculate visit-specific means. Defaults to \code{FALSE}.}
 
@@ -59,8 +59,8 @@ An object of class \code{mfpca} containing:
 \item{Yhat}{FPC approximation (projection onto leading components)
 of \code{Y}, estimated curves for all subjects and visits}
 \item{Yhat.subject}{estimated subject specific curves for all subjects} 
-\item{Y}{the observed data}\item{scores}{\eqn{n
-\times npc} matrix of estimated FPC scores for level1 and level2.} \item{mu}{estimated mean
+\item{Y.df}{observed curves, IDs and visit codes in input order.}
+\item{scores}{Level 1 scores follow the levels of \code{factor(id)}. Level 2 scores and both fitted matrices follow the input rows.} \item{mu}{estimated mean
 function (or a vector of zeroes if \code{center==FALSE}).} \item{efunctions
 }{\eqn{d \times npc} matrix of estimated eigenfunctions of the functional
 covariance, i.e., the FPC basis functions for levels 1 and 2.} \item{evalues}{estimated
