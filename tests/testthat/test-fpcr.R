@@ -246,3 +246,27 @@ test_that("predict.fpcr() works for 2D predictors (#102)", {
   expect_error(predict(fit, xfuncs = images[, 1:5, ]), "array of dimension")
   expect_error(predict(fit, fdobj = 1), "not supported for 2D")
 })
+
+test_that("pve in fpcr() is the proportion of variance explained (#146)", {
+  set.seed(146)
+  sim <- sim_fpcr_data()
+  basis <- fda::create.bspline.basis(c(0, 1), nbasis = 15, norder = 4)
+  B <- fda::eval.basis(sim$argvals, basis)
+  # with covariates, the residuals of the curves are decomposed
+  XB <- list(
+    scale(sim$X, scale = FALSE) %*% B,
+    resid(lm(sim$X ~ sim$covt)) %*% B
+  )
+  for (i in 1:2) {
+    pca <- prcomp(XB[[i]], center = FALSE)
+    explained <- cumsum(pca$sdev^2) / sum(pca$sdev^2)
+    for (pve in c(0.3, 0.9, 0.99)) {
+      ncomp <- which(explained > pve)[1]
+      args <- list(sim$y, sim$X, covt = if (i == 2) sim$covt, nbasis = 15)
+      fit <- do.call(quiet_fpcr, c(args, pve = pve))
+      expect_equal(fit$ncomp, ncomp)
+      ref <- do.call(quiet_fpcr, c(args, ncomp = ncomp))
+      expect_equal(fit$fhat, ref$fhat)
+    }
+  }
+})

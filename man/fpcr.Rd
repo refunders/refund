@@ -44,10 +44,10 @@ the functional predictors. Allowed only for 1D functional predictors.}
 by \code{pve}.}
 
 \item{pve}{used to choose the number of principal components if \code{ncomp}
-is \code{NULL}: the smallest number for which the singular values add up to
-more than this proportion of their sum. This is not the usual proportion of
-variance explained, which refers to squared singular values, and usually gives
-more components.}
+is \code{NULL}: the smallest number of components that explain more than this
+proportion of the variance, i.e. for which the squared singular values add up
+to more than this proportion of their sum. The singular values are those of
+the matrix of decorrelated predictors multiplied by the basis matrix.}
 
 \item{nbasis}{number(s) of B-spline basis functions: either a scalar, or a
 vector of values to be compared.  For 2D predictors, tensor product

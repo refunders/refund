@@ -1,5 +1,20 @@
 # refund (development version)
 
+* `pve` in `fpc()` and `fpcr()` is now the proportion of variance explained
+  (#146). For `fpcr()` and `fpc(method = "svd")` (the default), it was compared
+  to sums of singular values instead of squared singular values, in `fpc()`
+  also without centering, and it was ignored for `fpc(method = "fpca.ssvd")`.
+  **Fits change for calls without `ncomp`**, usually to fewer components; calls
+  with `ncomp` are not affected. For `pasat ~ fpc(cca)` with the 229 complete
+  scans of the `DTI` data, 14 instead of 25 components are used: fitted values
+  change by 0.37 (root mean square; their standard deviation is 4.4, and the
+  correlation of old and new fitted values is 0.997), the coefficient
+  function by 27% in root mean square but by less than its standard error at each
+  point, and the REML criterion from 878.2 to 877.9. `fpcr()` uses 14 instead of
+  33 components (fitted values change by 0.39, REML criterion 877.7 for both).
+  `fpc(method = "fpca.ssvd")` uses 14 components instead of 1;
+  `pve = NULL` gives the previous choice. Set `ncomp` to reproduce earlier fits.
+
 * `fpc()` terms with a single component failed in `pfr()` (#147): always for
   `method = "svd"`, and with `penalize = FALSE` (the default) for the other
   methods. For `method = "fpca.ssvd"` this included calls without `ncomp` for
@@ -13,9 +28,7 @@
 * The help pages of `pfr()`, `lf()`, `af()`, `fpc()`, `peer()`, `fpcr()`,
   `pffr()`, `ff()`, `fosr()` and `fpca.sc()` now give the model equation, what
   is penalized, and on which scale estimates are returned (#13). Statements
-  that did not match the code were corrected: `pve` in `fpcr()` and
-  `fpc(method = "svd")` refers to the sum of the singular values, not to
-  variances; the penalty of `peer(pentype = "DECOMP")` is the square of the
+  that did not match the code were corrected: the penalty of `peer(pentype = "DECOMP")` is the square of the
   documented operator; curves with missing values are dropped by `lf()`,
   `af()` and `peer()` terms; `fpca.sc()` does not use B-splines; `pfr()`
   switches to `bam()` for more than 1e5 observations; the CL2 covariance of

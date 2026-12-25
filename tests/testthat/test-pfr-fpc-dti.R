@@ -207,3 +207,61 @@ test_that("unpenalized fpc() terms are tested as in a linear model (#147)", {
     )
   }
 })
+
+# Proportion of the variance of X B around its mean that is explained by linear
+# combinations of the columns of V.
+explained_by_hand <- function(XB, V) {
+  XB <- scale(XB, scale = FALSE)
+  1 - sum(lm.fit(V, t(XB))$residuals^2) / sum(XB^2)
+}
+
+test_that("pve is the proportion of variance explained (#146)", {
+  skip_on_cran()
+  dti <- dti_complete()
+  argvals <- seq(0, 1, length.out = 93)
+  B <- mgcv::smoothCon(
+    mgcv::s(argvals, bs = "ps", k = 40),
+    data = data.frame(argvals = argvals),
+    absorb.cons = FALSE
+  )[[1]]$X
+  XB <- dti$cca %*% B
+  for (method in c("svd", "fpca.ssvd")) {
+    for (pve in c(0.7, 0.99)) {
+      info <- paste(method, pve)
+      fit <- pfr(pasat ~ fpc(cca, method = method, pve = pve), data = dti)
+      V <- fit$smooth[[1]]$V.A
+      ncomp <- ncol(V)
+      expect_gt(explained_by_hand(XB, V), pve)
+      expect_gt(ncomp, 1)
+      expect_lte(explained_by_hand(XB, V[, -ncomp, drop = FALSE]), pve)
+      expect_equal(
+        fit$smooth[[1]]$pve[ncomp],
+        explained_by_hand(XB, V),
+        tolerance = 1e-8,
+        info = info
+      )
+      # the same model as with this number of components
+      ref <- pfr(pasat ~ fpc(cca, method = method, ncomp = ncomp), data = dti)
+      expect_equal(fitted(fit), fitted(ref), tolerance = 1e-8, info = info)
+    }
+  }
+
+  # a constant added to all curves does not change the variance. The number of
+  # components can only increase by one, for the changed mean curve
+  dti$shifted <- dti$cca + 10
+  n_svd <- ncol(pfr(pasat ~ fpc(cca), data = dti)$smooth[[1]]$V.A)
+  n_shifted <- ncol(pfr(pasat ~ fpc(shifted), data = dti)$smooth[[1]]$V.A)
+  expect_true(n_shifted %in% (n_svd + 0:1))
+
+  # pve = 1 uses all components
+  all_comp <- pfr(pasat ~ fpc(cca, pve = 1, k = 15), data = dti)
+  expect_equal(ncol(all_comp$smooth[[1]]$V.A), 15)
+  # the rule of fpca.ssvd() is still available
+  # (it warns if there are more curves than basis functions)
+  suppressWarnings({
+    rule <- pfr(pasat ~ fpc(cca, method = "fpca.ssvd", pve = NULL), data = dti)
+    npc_rule <- fpca.ssvd(XB)$npc
+  })
+  expect_equal(ncol(rule$smooth[[1]]$V.A), npc_rule)
+  expect_error(pfr(pasat ~ fpc(cca, pve = NULL), data = dti), "Need either")
+})

@@ -22,12 +22,14 @@
 #'   is an unconstrained SVD of the \eqn{XB} matrix. Alternatives include
 #'   constrained (functional) principal components approaches
 #' @param ncomp number of principal components. if \code{NULL}, chosen by \code{pve}
-#' @param pve used to choose the number of principal components if \code{ncomp} is
-#'   \code{NULL}: proportion of variance explained for \code{method = "fpca.sc"}
-#'   and \code{"fpca.face"}. For \code{method = "svd"} it is the proportion of the
-#'   sum of the singular values of \eqn{XB} (not of their squares, and without
-#'   centering), which usually gives more components. It is not used for
-#'   \code{method = "fpca.ssvd"}.
+#' @param pve proportion of variance explained, used to choose the number of
+#'   principal components if \code{ncomp} is \code{NULL}: the smallest number of
+#'   components that explain more than this proportion of the variance of
+#'   \eqn{XB} around its mean. For \code{method = "fpca.sc"} and
+#'   \code{"fpca.face"} it refers to the variance of the smoothed curves. For
+#'   \code{method = "fpca.ssvd"}, \code{pve = NULL} selects the number of
+#'   components by the thresholding rule of \code{\link{fpca.ssvd}} instead. See
+#'   Details.
 #' @param penalize if \code{TRUE}, a roughness penalty is applied to the
 #'   functional estimate. Defaults to \code{TRUE} if \code{method=="svd"}
 #'   (corresponding to the FPCR_R method of Reiss and Ogden (2007)), and
@@ -66,6 +68,15 @@
 #' using a different option for \code{method}, indicating a constrained
 #' ("functional") PC decomposition, and by default an unpenalized fit of the
 #' FLM.
+#'
+#' For \code{method = "svd"} the columns of \eqn{XB} are not centered before the
+#' decomposition, so that the first component often resembles the mean curve;
+#' the other methods center them. The number of components chosen by \code{pve}
+#' always refers to the variance around the mean: with \eqn{Z} the centered matrix
+#' \eqn{XB} and \eqn{V_m} an orthonormal basis of the span of the first \eqn{m}
+#' components, the explained proportion is \eqn{\|Z V_m\|^2 / \|Z\|^2}{||Z V_m||^2
+#' / ||Z||^2} for \code{"svd"} and \code{"fpca.ssvd"}. For components of the
+#' centered matrix, this is the usual ratio of sums of squared singular values.
 #'
 #' FPCR-R is also implemented in \code{{fpcr}}; here we implement the
 #'   method for inclusion in a \code{pfr} formula.
@@ -199,8 +210,9 @@ fpc <- function(
 #'     options include \code{"svd"} (unconstrained), \code{"fpca.sc"},
 #'     \code{"fpca.face"}, or \code{"fpca.ssvd"}}
 #'   \item{npc}{(optional) the number of PC's to retain}
-#'   \item{pve}{(only needed if \code{npc} not supplied) the percent variance
-#'     explained used to determine \code{npc}}
+#'   \item{pve}{(only needed if \code{npc} not supplied) the proportion of
+#'     variance explained used to determine \code{npc}; see
+#'     \code{\link{fpc}}}
 #'   \item{penalize}{(required) if \code{FALSE}, the coefficients are not
 #'     penalized}
 #'   \item{bs}{the basis class used to pre-smooth \code{X}; default is \code{"ps"}}
@@ -215,6 +227,8 @@ fpc <- function(
 #'   \item{sm}{the smooth that is fit in order to generate the basis matrix
 #'     over \code{object$term}}
 #'   \item{V.A}{the matrix of principal components}
+#'   \item{pve}{the cumulative proportion of the variance of \eqn{XB} around its
+#'     mean that is explained by the principal components}
 #'
 #' @references
 #' Reiss, P. T., and Ogden, R. T. (2007). Functional principal component
@@ -227,7 +241,7 @@ fpc <- function(
 
 smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   xt <- object$xt
-  if (is.null(xt$npc) & is.null(xt$pve))
+  if (is.null(xt$npc) && is.null(xt$pve) && xt$method != "fpca.ssvd")
     stop(
       "Need either the number of PC's or the PVE used to determine this number"
     )
@@ -246,40 +260,26 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   # Curves with missing values are not used for the principal components; the
   # fit drops them as well, as their weighted curves are missing
   XB <- xt$X[stats::complete.cases(xt$X), , drop = FALSE] %*% sm$X
-  res <- switch(
+  V.A <- switch(
     xt$method,
     svd = {
-      XB.svd <- svd(XB)
-      pve <- XB.svd$d / sum(XB.svd$d)
-      npc <- ifelse(
-        is.null(xt$npc),
-        min(which(cumsum(pve) > xt$pve)),
-        #min(which(cumsum(XB.svd$d) > xt$pve * sum(XB.svd$d))),
-        xt$npc
-      )
-      list(V.A = XB.svd$v[, 1:npc, drop = FALSE], pve = pve[1:npc])
+      V <- svd(XB)$v
+      npc <- xt$npc
+      if (is.null(npc)) npc <- npc_from_pve(explained_variance(XB, V), xt$pve)
+      V[, 1:npc, drop = FALSE]
     },
-    fpca.sc = {
-      fp <- fpca.sc(XB, npc = xt$npc, pve = xt$pve)
-      list(V.A = fp$efunctions, pve = cumsum(fp$evalues) / sum(fp$evalues))
-    },
+    fpca.sc = fpca.sc(XB, npc = xt$npc, pve = xt$pve)$efunctions,
     fpca.face = {
       if (!is.null(xt$npc)) xt$pve <- 1
-      fp <- fpca.face(XB, npc = xt$npc, pve = xt$pve)
-      list(V.A = fp$efunctions, pve = cumsum(fp$evalues) / sum(fp$evalues))
+      fpca.face(XB, npc = xt$npc, pve = xt$pve)$efunctions
     },
-    fpca.ssvd = {
-      fp <- fpca.ssvd(XB, npc = ifelse(is.null(xt$npc), NA, xt$npc))
-      list(V.A = fp$efunctions, pve = cumsum(fp$evalues) / sum(fp$evalues))
+    fpca.ssvd = if (is.null(xt$npc) && !is.null(xt$pve)) {
+      ssvd_from_pve(XB, xt$pve)
+    } else {
+      fpca.ssvd(XB, npc = if (is.null(xt$npc)) NA else xt$npc)$efunctions
     }
   )
-  V.A <- res$V.A
   npc <- ncol(V.A)
-
-  ## Limit to the first npc PC's
-  #npc <- ifelse(is.null(xt$npc),
-  #            min(which(cumsum(XB.svd$d) > xt$pve * sum(XB.svd$d))), xt$npc)
-  #V.A <- XB.svd$v[,1:npc]
 
   # Return Object
   object$X <- sm$X %*% V.A
@@ -301,9 +301,40 @@ smooth.construct.fpc.smooth.spec <- function(object, data, knots) {
   object$df <- npc #need this for gamm
   object$sm <- sm
   object$V.A <- V.A
-  object$pve <- res$pve
+  object$pve <- explained_variance(XB, V.A)
   class(object) <- "fpc.smooth"
   object
+}
+
+# Cumulative proportions of the variance of the rows of Y around their mean that
+# are explained by the columns of V, i.e. by projection on the span of the first
+# column, the first two columns, etc. The columns of V need not be orthogonal
+# (fpca.ssvd()), nor principal components of the centered data (svd without
+# centering).
+explained_variance <- function(Y, V) {
+  Y <- scale(Y, center = TRUE, scale = FALSE)
+  cumsum(colSums((Y %*% qr.Q(qr(V)))^2)) / sum(Y^2)
+}
+
+# Smallest number of components that explain more than a proportion `pve`, given
+# the cumulative proportions; all components if there is none.
+npc_from_pve <- function(explained, pve) {
+  npc <- which(explained > pve)
+  if (length(npc)) npc[1] else length(explained)
+}
+
+# fpca.ssvd() has no `pve` argument. It extracts one component after the other,
+# so the first components do not depend on the number of components. Unsmoothed
+# principal components explain the maximal proportion for a given number of
+# components, so their number is a lower bound.
+ssvd_from_pve <- function(Y, pve) {
+  d <- svd(scale(Y, center = TRUE, scale = FALSE), nu = 0, nv = 0)$d
+  npc <- npc_from_pve(cumsum(d^2) / sum(d^2), pve)
+  repeat {
+    V <- fpca.ssvd(Y, npc = npc)$efunctions
+    if (npc == min(dim(Y)) || explained_variance(Y, V)[npc] > pve) return(V)
+    npc <- npc + 1
+  }
 }
 
 
