@@ -1,5 +1,22 @@
 # refund (development version)
 
+* The `truth` attribute of data from `pffr_simulate()` now contains the terms as
+  `pffr()` identifies them (#71). Effects of `te()`, `ti()`, `t2()` and
+  constant smooth terms like `c(s(x))` and `c(te(x1, x2))` are centred over the
+  observations at each `t`, effects of factors are differences to the reference
+  level (or whatever the contrasts of the factor imply) and `c(x)` terms are
+  zero at `x = 0`. The remainders are part of the intercept in
+  `truth$etaTerms` and `truth$beta`. Main effects in the effect of a
+  `ti(x1, x2)` term are moved to the terms for `x1` and `x2`. `truth$beta` now
+  contains centred functions for smooth terms and a matrix of coefficient
+  functions for factors (before: the string `"factor"`). For the deprecated
+  scenarios, `truth$etaTerms$int` is the intercept that was used for the
+  response. The simulated data for a given seed **do not change**, with one
+  exception: for the formula interface with `limits`, the coefficient surface of
+  `ff()` terms is no longer centred, as this made it nonzero outside of the
+  limits. `c(x)` and `c(s(x))` terms now have a default effect (`"linear"`)
+  instead of failing with `Unknown preset`.
+
 * `plot()` works again for `pfr()` fits with `re()` terms. In 0.1-40 it failed
   with "'min' not meaningful for factors" because the plot method for random
   effect smooths had been removed; refund now has its own copy.

@@ -1176,17 +1176,32 @@ ff_presets <- list(
   }
 )
 
+#' Smooth effect preset "beta" for a given covariate range
+#'
+#' The shape of the preset depends on the covariate rescaled to \[0, 1\]. The
+#' range used for this is that of the simulated covariate, not that of the
+#' points at which the effect is evaluated later on.
+#'
+#' @param x_range Range of the simulated covariate.
+#' @returns Function(x, t) returning a matrix. Values of `x` outside of
+#'   `x_range` are moved to its boundary.
+#' @keywords internal
+make_beta_smooth <- function(x_range) {
+  force(x_range)
+  function(x, t) {
+    x_scaled <- (x - x_range[1]) / (x_range[2] - x_range[1] + 1e-10)
+    x_scaled <- pmin(pmax(x_scaled, 0), 1)
+    outer(x_scaled, t, function(xi, ti) dbeta(ti, 2 + 3 * xi, 2))
+  }
+}
+
 #' Smooth effect presets for s() terms
 #'
 #' Named list of preset f(x,t) surfaces for smooth varying coefficient terms.
 #' Each function takes arguments (x, t) and returns a matrix.
 #' @keywords internal
 smooth_presets <- list(
-  beta = function(x, t) {
-    # Rescale x to [0,1] for beta density
-    x_scaled <- (x - min(x)) / (max(x) - min(x) + 1e-10)
-    outer(x_scaled, t, function(xi, ti) dbeta(ti, 2 + 3 * xi, 2))
-  },
+  beta = function(x, t) make_beta_smooth(range(x))(x, t),
   dnorm = function(x, t) {
     outer(x, t, function(xi, ti) dnorm(ti, mean = 0.5, sd = 0.2) * xi)
   },
@@ -1441,11 +1456,13 @@ simpson_weights <- function(
   drop(compute_integration_weights(matrix(xind, nrow = 1), integration))
 }
 
-#' Center beta(s,t) surface for ff identifiability
+#' Center beta(s,t) surface over s
 #'
 #' Centers beta so that weighted sum over s equals 0 for each t:
 #' sum_s w(s) * beta(s, t) = 0 for all t.
-#' This matches pffr's identifiability constraint for ff terms.
+#' This is a property of the simulated surfaces, not a constraint imposed by
+#' [pffr()], which leaves the coefficient surfaces of [ff()] terms
+#' unconstrained.
 #' Uses Simpson weights to be consistent with pffr's default integration.
 #'
 #' @param beta_st Numeric matrix (n_xind x n_yind) coefficient surface.
@@ -1600,6 +1617,45 @@ compute_const_effect <- function(..., f_x, n_yind) {
 #' @keywords internal
 compute_intercept <- function(mu_t, n) {
   matrix(mu_t, nrow = n, ncol = length(mu_t), byrow = TRUE)
+}
+
+
+# Evaluators for simulated effects as functions of a list of covariates and t,
+# see identify_sim_truth().
+
+# Effects varying over t. Functions with enough arguments are called as
+# f(x1, x2, ..., t), 2-argument functions with the product of the covariates.
+sim_eval_smooth <- function(f, n_vars) {
+  force(f)
+  if (n_vars > 1 && length(formals(f)) >= n_vars + 1) {
+    \(covs, t) do.call(f, c(unname(covs), list(t)))
+  } else {
+    \(covs, t) f(Reduce(`*`, covs), t)
+  }
+}
+
+# Effects constant over t
+sim_eval_const <- function(f) {
+  force(f)
+  \(covs, t) do.call(
+    compute_const_effect,
+    c(unname(covs), list(f_x = f, n_yind = length(t)))
+  )
+}
+
+# Effect curves on yind for given factor codes
+sim_eval_factor <- function(f, yind) {
+  force(yind)
+  if (!is.function(f)) {
+    # Default factor effect
+    \(codes) 2 * codes + sin(2 * outer(codes, yind))
+  } else if (length(formals(f)) >= 2) {
+    # Custom 2-arg function: f(factor_numeric, t)
+    \(codes) f(codes, yind)
+  } else {
+    # Linear preset (1-arg): use beta(t) * factor_level
+    \(codes) outer(codes, f(yind))
+  }
 }
 
 
@@ -1937,6 +1993,9 @@ pffrSim_formula <- function(
   # ---------------------------------------------------------------------------
   etaTerms <- list()
   beta_coefs <- list()
+  # information needed to impose pffr()'s constraints on the returned truth,
+  # see identify_sim_truth()
+  specs <- list()
 
   # Compute intercept only if formula includes it
   if (has_intercept) {
@@ -2020,8 +2079,9 @@ pffrSim_formula <- function(
         limit_mask <- outer(xind, yind, limits)
         beta_st <- beta_st * limit_mask
       }
-      # Center beta surface for pffr identifiability constraint
-      beta_st <- center_ff_beta(beta_st, xind)
+      # Centering would make beta(s, t) nonzero outside of the limits, where
+      # ff(limits = ) terms are zero.
+      if (is.null(limits)) beta_st <- center_ff_beta(beta_st, xind)
 
       etaTerms[[term_label]] <- compute_ff_effect(X_centered, beta_st, xind)
       beta_coefs[[term_label]] <- beta_st
@@ -2035,10 +2095,23 @@ pffrSim_formula <- function(
         yind = yind,
         random_generator = random_generator
       )
+      if (identical(effect_spec, "beta")) {
+        f_xt <- make_beta_smooth(range(x_centered))
+      }
       effect_raw <- compute_smooth_effect(x_centered, f_xt, yind)
       # Center effect column-wise for pffr identifiability constraint
       etaTerms[[term_label]] <- center_smooth_effect(effect_raw)
-      beta_coefs[[term_label]] <- f_xt
+      beta_coefs[[term_label]] <- if (is.function(f_xt)) {
+        f_xt
+      } else {
+        f_xt - colMeans(effect_raw)
+      }
+      specs[[term_label]] <- list(
+        kind = "smooth",
+        margins = list(varname),
+        x_eval = list(x_centered),
+        fun = if (is.function(f_xt)) sim_eval_smooth(f_xt, 1)
+      )
     } else if (term_type == "te" || term_type == "ti" || term_type == "t2") {
       # Tensor product term - extract variable names from call
       if (!is.null(term_info$call)) {
@@ -2067,6 +2140,15 @@ pffrSim_formula <- function(
           c(cov_list, list(f_x = f_x, n_yind = nygrid))
         )
         beta_coefs[[term_label]] <- f_x
+        specs[[term_label]] <- c(
+          sim_smooth_margins(term_info$call, vars),
+          list(
+            kind = "smooth",
+            wrapped = TRUE,
+            x_eval = cov_list,
+            fun = if (is.function(f_x)) sim_eval_const(f_x)
+          )
+        )
       } else {
         # Varying over t - use all variables in the effect
         for (v in vars) {
@@ -2081,26 +2163,21 @@ pffrSim_formula <- function(
           random_generator = random_generator
         )
 
-        if (is.function(f_xt)) {
-          # Check if function accepts multiple x variables
-          n_args <- length(formals(f_xt))
-          if (n_args >= length(vars) + 1) {
-            # Multi-variable function: f(x1, x2, ..., t)
-            cov_vals <- lapply(vars, \(v) data[[v]])
-            etaTerms[[term_label]] <- do.call(f_xt, c(cov_vals, list(yind)))
-          } else {
-            # Standard 2-arg function: combine covariates via product
-            combined_x <- Reduce(`*`, lapply(vars, \(v) data[[v]]))
-            etaTerms[[term_label]] <- f_xt(combined_x, yind)
-          }
+        cov_list <- unname(lapply(vars, \(v) data[[v]]))
+        if (identical(effect_spec, "beta")) {
+          f_xt <- make_beta_smooth(range(Reduce(`*`, cov_list)))
+        }
+        eval_te <- if (is.function(f_xt)) sim_eval_smooth(f_xt, length(vars))
+        etaTerms[[term_label]] <- if (is.function(f_xt)) {
+          eval_te(cov_list, yind)
         } else {
           # Matrix effect - use first variable (for backward compat)
-          etaTerms[[term_label]] <- compute_smooth_effect(
-            data[[vars[1]]],
-            f_xt,
-            yind
-          )
+          compute_smooth_effect(cov_list[[1]], f_xt, yind)
         }
+        specs[[term_label]] <- c(
+          sim_smooth_margins(term_info$call, vars),
+          list(kind = "smooth", x_eval = cov_list, fun = eval_te)
+        )
         beta_coefs[[term_label]] <- f_xt
       }
     } else if (wrapped || term_type == "c") {
@@ -2128,6 +2205,13 @@ pffrSim_formula <- function(
         )
       }
       beta_coefs[[term_label]] <- f_x
+      specs[[term_label]] <- list(
+        kind = if (term_type == "s") "smooth" else "const",
+        wrapped = TRUE,
+        margins = list(varname),
+        x_eval = list(data[[varname]]),
+        fun = if (is.function(f_x)) sim_eval_const(f_x)
+      )
     } else if (term_type == "ffpc") {
       # TODO: implement ffpc() simulation support. Needs:
       #   - generate functional covariate on xind grid
@@ -2152,7 +2236,7 @@ pffrSim_formula <- function(
       }
 
       if (is.factor(data[[varname]])) {
-        # Factor term - varying effect by level (no centering for factors)
+        # Factor term - varying effect by level
         fac <- data[[varname]]
         fac_effect <- resolve_effect(
           effect_spec,
@@ -2160,24 +2244,13 @@ pffrSim_formula <- function(
           yind = yind,
           random_generator = random_generator
         )
-        if (is.function(fac_effect)) {
-          # Check if function expects 2 args (custom) or 1 arg (preset)
-          n_args <- length(formals(fac_effect))
-          if (n_args >= 2) {
-            # Custom 2-arg function: f(factor_numeric, t)
-            etaTerms[[term_label]] <- fac_effect(as.numeric(fac), yind)
-          } else {
-            # Linear preset (1-arg): use beta(t) * factor_level
-            beta_vec <- fac_effect(yind)
-            etaTerms[[term_label]] <- outer(as.numeric(fac), beta_vec)
-          }
-        } else {
-          # Default factor effect
-          etaTerms[[term_label]] <- 2 *
-            as.numeric(fac) +
-            sin(2 * outer(as.numeric(fac), yind))
-        }
-        beta_coefs[[term_label]] <- "factor"
+        eval_factor <- sim_eval_factor(fac_effect, yind)
+        etaTerms[[term_label]] <- eval_factor(as.numeric(fac))
+        specs[[term_label]] <- list(
+          kind = "factor",
+          var = varname,
+          fun = eval_factor
+        )
       } else {
         # Numeric linear term with varying coefficient
         # Center scalar covariate for identifiability (recommended by pffr docs)
@@ -2260,45 +2333,42 @@ pffrSim_formula <- function(
   # Create result structure
   result_data <- as.data.frame(data, row.names = seq_len(n))
 
-  if (propmissing == 0) {
-    result <- structure(
-      result_data,
-      xindex = xind,
-      yindex = yind,
-      truth = list(
-        eta = eta,
-        etaTerms = etaTerms,
-        beta = beta_coefs,
-        epsilon = epsilon
-      )
-    )
-  } else {
-    # Handle missing data
-    n_total <- n * nygrid
-    n_missing <- round(propmissing * n_total)
-    missing <- rep(FALSE, n_total)
-    missing[sample(n_total, n_missing)] <- TRUE
+  n_total <- n * nygrid
+  missing <- rep(FALSE, n_total)
+  if (propmissing != 0) {
+    missing[sample(n_total, round(propmissing * n_total))] <- TRUE
+  }
 
-    ydata <- data.frame(
-      .obs = rep(seq_len(n), each = nygrid)[!missing],
-      .index = rep(yind, times = n)[!missing],
-      .value = as.vector(t(result_data[[resp_name]]))[!missing]
-    )
+  # Return the terms as pffr() identifies them. This only redistributes the
+  # terms, it does not change their sum `eta`.
+  truth <- identify_sim_truth(
+    etaTerms,
+    beta = beta_coefs,
+    specs = specs,
+    data = data,
+    yind = yind,
+    # pffr() centres over all observed points of the response
+    weights = colSums(matrix(!missing, nrow = nygrid))
+  )
+  truth <- list(
+    eta = eta,
+    etaTerms = truth$etaTerms,
+    beta = truth$beta,
+    epsilon = epsilon
+  )
 
-    result <- structure(
-      list(data = result_data, ydata = ydata),
-      xindex = xind,
-      yindex = yind,
-      truth = list(
-        eta = eta,
-        etaTerms = etaTerms,
-        beta = beta_coefs,
-        epsilon = epsilon
+  if (propmissing != 0) {
+    result_data <- list(
+      data = result_data,
+      ydata = data.frame(
+        .obs = rep(seq_len(n), each = nygrid)[!missing],
+        .index = rep(yind, times = n)[!missing],
+        .value = as.vector(t(result_data[[resp_name]]))[!missing]
       )
     )
   }
 
-  result
+  structure(result_data, xindex = xind, yindex = yind, truth = truth)
 }
 
 
@@ -2378,6 +2448,8 @@ get_default_effect <- function(term_type, varname, wrapped = FALSE) {
   if (term_type %in% c("te", "ti", "t2")) {
     return(if (wrapped) "gaussian_2d" else "sine")
   }
+  # c(x), c(s(x)): only const_presets are available
+  if (wrapped) return("linear")
   switch(
     term_type,
     ff = "cosine",

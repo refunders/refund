@@ -65,8 +65,44 @@
 #'     \item{yindex}{Evaluation points for the response}
 #'     \item{truth}{List containing \code{eta} (linear predictor),
 #'       \code{etaTerms} (individual term contributions), \code{beta}
-#'       (coefficient functions), and \code{epsilon} (noise)}
+#'       (coefficient functions), and \code{epsilon} (noise). See section
+#'       \sQuote{Identifiability} for the constraints they satisfy.}
 #'   }
+#'
+#' @section Identifiability:
+#' \code{etaTerms} and \code{beta} contain the terms of the linear predictor in
+#' the form in which \code{\link{pffr}} identifies them for the same
+#' \code{formula}, so that they can be compared directly to its estimates:
+#' \itemize{
+#'   \item Smooth effects of scalar covariates (\code{s()}, \code{te()},
+#'     \code{ti()}, \code{t2()}, also inside of \code{c()}) have mean zero over
+#'     the observations at each \eqn{t}. With \code{propmissing > 0}, curves are
+#'     weighted by their number of observed points, as in the fit. Main effects
+#'     contained in the effect of an interaction term \code{ti(x1, x2)} are part
+#'     of the terms for \code{x1} and \code{x2}. If there are no such terms, a
+#'     warning is given. Terms with \code{mc = FALSE} are not centred.
+#'   \item Effects of factors are given by the coefficient functions for the
+#'     columns of the \code{\link[stats]{model.matrix}}. With treatment
+#'     contrasts these are differences to the reference level. \code{beta}
+#'     contains them in the rows of a matrix.
+#'   \item Constant linear effects \code{c(x)} are zero for \code{x = 0}. A
+#'     numeric effect for \code{c()} terms is the value of the effect, not a
+#'     slope, and is thus part of the intercept.
+#'   \item Scalar, concurrent and functional covariates with linear effects are
+#'     returned centred. The effects of \code{ff()} terms are not constrained.
+#'   \item The intercept contains everything else that depends only on
+#'     \eqn{t}, so it can differ from the function given in \code{intercept}.
+#'     Without an intercept, this is added to the curves of the first factor. If
+#'     there is no factor either, the model cannot represent such components and
+#'     they are left in the respective terms.
+#' }
+#' Effects of user-supplied \code{te()}, \code{t2()} and \code{sff()} terms are
+#' identified by \code{pffr()} only up to a function of \eqn{t} that is
+#' exchangeable with the functional intercept. Estimates of these terms have to
+#' be centred at each \eqn{t} before comparing them to the truth.
+#'
+#' For smooth terms, \code{beta} contains functions of the covariate(s) and
+#' \code{t} (of the covariates only for terms in \code{c()}).
 #'
 #' @section Effect Presets:
 #' For \code{ff()} terms: "cosine", "product", "gaussian", "separable", "historical", "random"
@@ -312,6 +348,11 @@ pffrSim_legacy <- function(
   s <- seq(0, 1, length = nxgrid)
   t <- seq(0, 1, length = nygrid)
 
+  factor_curves <- list(
+    xfactor = \(codes) 2 * codes + sin(2 * outer(codes, t)),
+    x2factor = \(codes) 2 * codes + cos(2 * outer(codes, t))
+  )
+
   mu.t <- matrix(1 + dbeta(t, 2, 7), nrow = n, ncol = nygrid, byrow = TRUE)
 
   data <- list()
@@ -344,14 +385,10 @@ pffrSim_legacy <- function(
   etaTerms$xsmoo <- outer(drop(scale(cos(data$xsmoo))), (t - 0.5), "*")
 
   data$xfactor <- sample(gl(3, n / 3), replace = TRUE)
-  etaTerms$xfactor <- 2 *
-    as.numeric(data$xfactor) +
-    sin(2 * outer(as.numeric(data$xfactor), t))
+  etaTerms$xfactor <- factor_curves$xfactor(as.numeric(data$xfactor))
   if ("2factor" %in% scenario) {
     data$x2factor <- sample(gl(3, n / 3), replace = TRUE)
-    etaTerms$x2factor <- 2 *
-      as.numeric(data$x2factor) +
-      cos(2 * outer(as.numeric(data$x2factor), t))
+    etaTerms$x2factor <- factor_curves$x2factor(as.numeric(data$x2factor))
   }
 
   data$xte1 <- I(rnorm(n))
@@ -399,33 +436,385 @@ pffrSim_legacy <- function(
     matrix(scale(rnorm(n * nygrid)), nrow = n)
   data$Y <- I(eta + eps)
 
-  if (propmissing == 0) {
-    return(structure(
-      as.data.frame(data, row.names = 1:n),
-      xindex = s,
-      yindex = t,
-      truth = list(eta = eta, etaTerms = etaTerms),
-      call = mc
-    ))
+  missing <- if (propmissing == 0) {
+    rep(FALSE, n * nygrid)
   } else {
-    missing <- sample(c(
+    sample(c(
       rep(TRUE, propmissing * n * nygrid),
       rep(FALSE, n * nygrid - propmissing * n * nygrid)
     ))
-    data <- as.data.frame(data, row.names = 1:n)
+  }
 
-    ydata <- data.frame(
-      .obs = rep(1:n, each = nygrid)[!missing],
-      .index = rep(t, times = n)[!missing],
-      .value = as.vector(t(data$Y))[!missing]
+  # Return the terms as pffr() identifies them, see identify_sim_truth(). The
+  # intercept is the one contained in eta: scenario "all" adds mu.t twice,
+  # combinations of scenarios without "int" do not contain it.
+  term_of_scenario <- c(
+    ff = "X1",
+    lin = "xlin",
+    smoo = "xsmoo",
+    te = "xte",
+    const = "xconst",
+    factor = "xfactor",
+    "2factor" = "x2factor"
+  )
+  active <- if (identical(scenario, "all")) {
+    names(etaTerms)
+  } else {
+    unname(term_of_scenario[setdiff(scenario, "int")])
+  }
+  etaTerms$int <- mu.t *
+    if (identical(scenario, "all")) {
+      2
+    } else {
+      as.numeric(length(scenario) == 1 || "int" %in% scenario)
+    }
+  factors <- intersect(names(factor_curves), names(etaTerms))
+  specs <- c(
+    list(
+      xsmoo = list(kind = "smooth", margins = list("xsmoo")),
+      xte = list(kind = "smooth", margins = list(c("xte1", "xte2")))
+    ),
+    lapply(
+      stats::setNames(factors, factors),
+      \(v) list(kind = "factor", var = v, fun = factor_curves[[v]])
     )
+  )
+  etaTerms <- identify_sim_truth(
+    etaTerms,
+    beta = list(),
+    specs = specs,
+    data = data,
+    yind = t,
+    weights = colSums(matrix(!missing, nrow = nygrid)),
+    intercept = "int",
+    active = active
+  )$etaTerms
 
-    return(structure(
-      list(data = data, ydata = ydata),
-      xindex = s,
-      yindex = t,
-      truth = list(eta = eta, etaTerms = etaTerms),
-      call = mc
-    ))
+  data <- as.data.frame(data, row.names = 1:n)
+  if (propmissing != 0) {
+    data <- list(
+      data = data,
+      ydata = data.frame(
+        .obs = rep(1:n, each = nygrid)[!missing],
+        .index = rep(t, times = n)[!missing],
+        .value = as.vector(t(data$Y))[!missing]
+      )
+    )
+  }
+  structure(
+    data,
+    xindex = s,
+    yindex = t,
+    truth = list(eta = eta, etaTerms = etaTerms),
+    call = mc
+  )
+}
+
+#' Impose pffr()'s identifiability constraints on simulated effects
+#'
+#' Splits the linear predictor of a simulated data set into the terms that
+#' [pffr()] can identify, without changing their sum:
+#' \itemize{
+#'   \item smooth effects of scalar covariates are centred over the observations
+#'     at each `t`, i.e. \eqn{\sum_i f(z_i, t) = 0} for all `t` (weighted with
+#'     the number of observed points per curve for incomplete responses). For
+#'     effects that are constant over `t`, this is `mgcv`'s sum-to-zero
+#'     constraint.
+#'   \item main effects contained in the effect of a `ti(x1, x2)` term are moved
+#'     to the terms for `x1` and `x2`.
+#'   \item effects of factors are represented by the coefficient functions for
+#'     the columns of the model matrix, i.e. by differences to the reference
+#'     level for the default treatment contrasts.
+#'   \item for linear effects `c(x)`, the value at `x = 0` (or at the reference
+#'     level) is removed.
+#' }
+#' The remainders, which are functions of `t` only, are added to the functional
+#' intercept, or to the first factor if there is no intercept. If there is
+#' neither, they cannot be represented by the model and stay where they are.
+#'
+#' @param etaTerms Named list of (n x length(yind)) matrices.
+#' @param beta Named list of coefficient functions, may be incomplete.
+#' @param specs Named list describing the terms that need constraints: `kind`
+#'   ("smooth", "const" for `c(x)`, or "factor"), `wrapped` (constant over `t`?),
+#'   `margins` (list of the variable names for each covariate margin), `centre`
+#'   (is the margin constrained?), `x_eval` (covariates used for evaluating the
+#'   effect) and `fun`, a function(covariates, t) that evaluates the
+#'   unconstrained effect or, for factors, a function(codes).
+#' @param data List of covariates.
+#' @param yind Evaluation points of the response.
+#' @param weights Number of observed points of each curve.
+#' @param intercept Name of the functional intercept in `etaTerms`.
+#' @param active Names of the terms that are part of the linear predictor.
+#' @returns List with elements `etaTerms` and `beta`.
+#' @keywords internal
+identify_sim_truth <- function(
+  etaTerms,
+  beta,
+  specs,
+  data,
+  yind,
+  weights,
+  intercept = "intercept",
+  active = names(etaTerms)
+) {
+  is_kind <- function(kind) {
+    names(specs)[vapply(specs, \(x) x$kind == kind, logical(1))]
+  }
+  absorber <- as.character(
+    c(intersect(intercept, names(etaTerms)), is_kind("factor"))
+  )[1]
+  if (is.na(absorber)) weights <- rep(1, length(weights))
+  weights <- weights / sum(weights)
+  # add a function of t
+  shift <- function(x, by) x + rep(by, each = nrow(x))
+  offset <- numeric(length(yind))
+  remove_offset <- function(label, off) {
+    etaTerms[[label]] <<- shift(etaTerms[[label]], -off)
+    if (label %in% active) offset <<- offset + off
+  }
+
+  for (label in is_kind("smooth")) {
+    spec <- specs[[label]]
+    spec$wrapped <- isTRUE(spec$wrapped)
+    spec$centre <- spec$centre %||% TRUE
+    vars <- unlist(spec$margins)
+    spec$x <- lapply(
+      vars,
+      \(v) if (is.factor(data[[v]])) data[[v]] else as.vector(data[[v]])
+    )
+    # covariates may have been centred after the effect was evaluated
+    moved <- mapply(
+      \(old, new) if (is.numeric(new)) mean(old - new) else 0,
+      spec$x_eval %||% spec$x,
+      spec$x
+    )
+    if (is.function(spec$fun) && any(abs(moved) > 1e-12)) {
+      spec$fun <- local({
+        fun <- spec$fun
+        moved <- moved
+        \(covs, t) fun(Map(`+`, covs, moved), t)
+      })
+    }
+    specs[[label]] <- spec
+  }
+
+  if (!is.na(absorber)) {
+    for (label in is_kind("smooth")) {
+      spec <- specs[[label]]
+      if (length(spec$margins) < 2 || !any(spec$centre)) next
+      if (is.null(spec$is_ti) || !is.function(spec$fun)) next
+      if (length(spec$margins) > 2 || !all(spec$centre)) {
+        warning(
+          "The simulated effect of ",
+          label,
+          " is only centred over the observations and does not satisfy the ",
+          "constraints of the ti()-term.",
+          call. = FALSE
+        )
+        next
+      }
+      split <- split_sim_interaction(spec, weights)
+      mains <- lapply(split$mains, \(main) main(NULL, yind))
+      size <- max(abs(etaTerms[[label]]))
+      kept <- character(0)
+      moved <- logical(2)
+      for (m in 1:2) {
+        to <- Filter(
+          \(l) {
+            identical(sort(unlist(specs[[l]]$margins)), sort(spec$margins[[m]]))
+          },
+          setdiff(is_kind("smooth"), label)
+        )
+        to <- Filter(
+          \(l) {
+            all(specs[[l]]$centre) &&
+              is.function(specs[[l]]$fun) &&
+              (spec$wrapped || !specs[[l]]$wrapped)
+          },
+          to
+        )
+        if (max(abs(mains[[m]])) <= 1e-10 * size) next
+        if (!length(to)) {
+          kept <- c(kept, paste(spec$margins[[m]], collapse = ", "))
+          next
+        }
+        moved[m] <- TRUE
+        etaTerms[[label]] <- etaTerms[[label]] - mains[[m]]
+        etaTerms[[to[1]]] <- etaTerms[[to[1]]] + mains[[m]]
+        specs[[to[1]]]$fun <- local({
+          fun <- specs[[to[1]]]$fun
+          main <- split$mains[[m]]
+          \(covs, t) fun(covs, t) + main(covs, t)
+        })
+      }
+      if (length(kept)) {
+        warning(
+          "The simulated effect of ",
+          label,
+          " contains main effects of ",
+          paste(kept, collapse = " and "),
+          " which are not part of the model formula. A ti()-term cannot ",
+          "represent them, add ti()-terms for the main effects or use te().",
+          call. = FALSE
+        )
+      }
+      remove_offset(label, split$mean(yind))
+      specs[[label]]$fun <- local({
+        spec <- spec
+        split <- split
+        moved <- moved
+        n1 <- length(spec$margins[[1]])
+        \(covs, t) {
+          f <- shift(spec$fun(covs, t), -split$mean(t))
+          own <- list(utils::head(covs, n1), utils::tail(covs, -n1))
+          for (m in which(moved)) f <- f - split$mains[[m]](own[[m]], t)
+          f
+        }
+      })
+      specs[[label]]$centre <- FALSE
+    }
+  }
+
+  for (label in is_kind("smooth")) {
+    spec <- specs[[label]]
+    fun <- spec$fun
+    if (any(spec$centre)) {
+      off <- colSums(etaTerms[[label]] * weights)
+      if (is.na(absorber) && max(abs(off)) > 1e-10) next
+      remove_offset(label, off)
+      if (is.function(fun)) {
+        fun <- local({
+          raw <- spec$fun
+          x <- spec$x
+          \(covs, t) shift(raw(covs, t), -colSums(raw(x, t) * weights))
+        })
+      } else if (!is.null(beta[[label]])) {
+        beta[[label]] <- beta[[label]] - if (spec$wrapped) off[1] else off
+      }
+    }
+    if (is.function(fun) && !is.null(beta[[label]])) {
+      beta[[label]] <- sim_effect_function(fun, spec$wrapped)
+    }
+  }
+
+  for (label in if (is.na(absorber)) NULL else is_kind("const")) {
+    x <- data[[specs[[label]]$margins[[1]]]]
+    if (!is.factor(x)) x <- as.vector(x)
+    off <- stats::lm.wfit(
+      stats::model.matrix(~x),
+      etaTerms[[label]][, 1],
+      weights
+    )$coefficients[[1]]
+    remove_offset(label, rep(off, length(yind)))
+    beta[[label]] <- if (is.function(beta[[label]])) {
+      local({
+        raw <- beta[[label]]
+        off <- off
+        \(x) raw(x) - off
+      })
+    } else {
+      beta[[label]] - off
+    }
+  }
+
+  for (label in is_kind("factor")) {
+    fac <- data[[specs[[label]]$var]]
+    curves <- specs[[label]]$fun(seq_len(nlevels(fac)))
+    if (label == absorber) {
+      rownames(curves) <- paste0(specs[[label]]$var, levels(fac))
+      beta[[label]] <- curves
+      next
+    }
+    contr <- stats::contrasts(fac)
+    coefs <- solve(cbind(1, contr), curves)
+    remove_offset(label, coefs[1, ])
+    beta[[label]] <- coefs[-1, , drop = FALSE]
+    rownames(beta[[label]]) <- paste0(
+      specs[[label]]$var,
+      colnames(contr) %||% seq_len(ncol(contr))
+    )
+  }
+
+  if (!is.na(absorber)) {
+    etaTerms[[absorber]] <- shift(etaTerms[[absorber]], offset)
+    if (is.matrix(beta[[absorber]])) {
+      beta[[absorber]] <- shift(beta[[absorber]], offset)
+    } else if (!is.null(beta[[absorber]])) {
+      beta[[absorber]] <- beta[[absorber]] + offset
+    }
+  }
+  list(etaTerms = etaTerms, beta = beta)
+}
+
+#' Margins and constraints of a simulated te(), ti() or t2() term
+#'
+#' @param call The call of the term.
+#' @param vars Names of its covariates.
+#' @returns List with elements `margins`, `centre` and `is_ti`, see
+#'   [identify_sim_truth()].
+#' @keywords internal
+sim_smooth_margins <- function(call, vars) {
+  if (is.null(call) || !identical(call[[1]], quote(ti))) {
+    return(list(margins = list(vars)))
+  }
+  d <- if (is.null(call$d)) rep(1, length(vars)) else eval(call$d)
+  mc <- if (is.null(call$mc)) TRUE else as.logical(eval(call$mc))
+  list(
+    margins = unname(split(vars, rep(seq_along(d), d))),
+    centre = rep_len(mc, length(d)),
+    is_ti = TRUE
+  )
+}
+
+#' Main effects and mean of a simulated interaction effect
+#'
+#' ANOVA decomposition with respect to the product of the (weighted) empirical
+#' distributions of the two margins, which are the constraints of
+#' [mgcv::ti()].
+#'
+#' @param spec Element of `specs` in [identify_sim_truth()] with two margins.
+#' @param weights Weights of the observations, summing to 1.
+#' @returns List with `mean`, a function(t), and `mains`, a list of two
+#'   functions(covs, t) for the centred main effects. `covs = NULL` evaluates
+#'   them for the observations.
+#' @keywords internal
+split_sim_interaction <- function(spec, weights) {
+  n <- length(weights)
+  margin <- rep(1:2, lengths(spec$margins))
+  # average over the observed values of the other margin
+  average <- function(m, covs, t) {
+    covs <- covs %||% spec$x[margin == m]
+    x <- vector("list", length(margin))
+    x[margin == m] <- covs
+    ret <- 0
+    for (i in which(weights > 0)) {
+      x[margin != m] <- lapply(
+        spec$x[margin != m],
+        \(z) rep(z[i], length(covs[[1]]))
+      )
+      ret <- ret + weights[i] * suppressWarnings(spec$fun(x, t))
+    }
+    ret
+  }
+  overall <- function(t) colSums(average(1, NULL, t) * weights)
+  main <- function(m) {
+    function(covs, t) {
+      f <- average(m, covs, t)
+      f - rep(overall(t), each = nrow(f))
+    }
+  }
+  list(mean = overall, mains = list(main(1), main(2)))
+}
+
+# User-facing version of a simulated effect: function(x1, ..., t), or
+# function(x1, ...) for effects that are constant over t.
+sim_effect_function <- function(fun, wrapped) {
+  force(fun)
+  if (wrapped) {
+    return(function(...) drop(fun(unname(list(...)), 0)))
+  }
+  function(...) {
+    args <- unname(list(...))
+    fun(args[-length(args)], args[[length(args)]])
   }
 }
