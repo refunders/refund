@@ -59,7 +59,7 @@ GCV-optimal smoothing parameters? defaults to \code{TRUE}.}
 \item{verbose}{generate graphical summary of progress and diagnostic messages?
 defaults to \code{FALSE}}
 
-\item{integration}{ignored, see Details.}
+\item{integration}{ignored: no quadrature rule is used, see Details.}
 }
 \value{
 an \code{fpca} object like that returned from \code{\link{fpca.sc}},
@@ -68,8 +68,9 @@ an \code{fpca} object like that returned from \code{\link{fpca.sc}},
  of \code{Y} (or a vector of zeroes if \code{!center}),  \code{efunctions},
  the estimated smooth FPCs (note that these are orthonormal vectors, not
  evaluations of orthonormal functions if \code{argvals} is not equidistant),
- \code{evalues}, their associated eigenvalues, and \code{npc}, the number of
- smooth components that were extracted.
+ \code{evalues}, their associated eigenvalues (the sample variances of the
+ scores), \code{npc}, the number of
+ smooth components that were extracted, and \code{argvals}.
 }
 \description{
 Implements the algorithm of Huang, Shen, Buja (2008) for finding smooth right
@@ -87,13 +88,66 @@ points.
 Note that \code{fpca.ssvd} computes smoothed orthonormal eigenvectors
  of the supplied function evaluations (and associated scores), not (!)
  evaluations of the smoothed orthonormal eigenfunctions. The smoothed
- orthonormal eigenvectors are then rescaled by the length of the domain
- defined by \code{argvals} to have a quadratic integral approximately equal
- to one (instead of crossproduct equal to one), so they approximate the behavior
- of smooth eigenfunctions. If \code{argvals} is not equidistant,
+ eigenvectors are then divided by the square root of the mean grid spacing
+ \code{h = mean(diff(argvals))}, so that \code{h * sum(efunctions[, k]^2)}
+ is one (instead of \code{sum(efunctions[, k]^2)}) and they approximate
+ evaluations of eigenfunctions with unit \eqn{L^2} norm; the scores are
+ multiplied by the same factor. If \code{argvals} is not equidistant
+ (spacings deviating by more than 5\% from their mean),
  \code{fpca.ssvd} will simply return the smoothed eigenvectors without rescaling,
- with a warning.
+ with a warning. The returned \code{evalues} are the sample variances of
+ the scores.
 }
+\section{Scaling of eigenfunctions, eigenvalues and scores}{
+
+For every FPCA function in \pkg{refund} the returned components fit
+together: \code{Yhat} equals \code{mu} plus \code{scores \%*\%
+t(efunctions)} (for the multilevel functions: plus the visit means
+\code{eta} and with one such term per level), and \code{evalues} are on
+the scale of the variances of the columns of \code{scores}. The functions
+differ, however, in how the product of scores and eigenfunctions is split
+into its two factors, i.e. in the normalization of \code{efunctions}:
+\describe{
+\item{\code{\link{fpca.sc}}, \code{\link{mfpca.sc}}}{Evaluations of
+eigen\emph{functions} that are orthonormal in \eqn{L^2}: with \code{w} the
+trapezoidal quadrature weights for \code{argvals},
+\code{crossprod(efunctions * w, efunctions)} is the identity, also on
+non-equidistant grids. \code{evalues} are eigenvalues of the covariance
+operator. Scores and \code{evalues} change with the units of
+\code{argvals}: for a domain that is \eqn{c} times as long, \code{evalues}
+are multiplied by \eqn{c}.}
+\item{\code{\link{fpca.ssvd}}, \code{\link{fpca2s}}}{On an equidistant
+grid with spacing \eqn{h}, each column of \code{efunctions} satisfies
+\code{h * sum(efunctions[, k]^2) == 1}, a Riemann sum approximation of unit
+\eqn{L^2} norm (exactly for \code{fpca.ssvd}, approximately for
+\code{fpca2s} with \code{smooth = TRUE}, which smooths the singular
+vectors after normalizing them). If the spacing of \code{argvals}
+deviates by more than 5\% from its mean, the columns are instead scaled to
+\code{sum(efunctions[, k]^2) == 1}, with a warning. \code{evalues} are the
+sample variances of the scores.}
+\item{\code{\link{fpca.face}}}{Orthonormal eigen\emph{vectors}:
+\code{crossprod(efunctions)} is the identity and \code{evalues} are
+eigenvalues of the smoothed covariance \emph{matrix}, whatever the values
+of \code{argvals}.}
+\item{\code{\link{mfpca.face}}, \code{\link{fpca.lfda}}}{With \eqn{J}
+grid points, \code{crossprod(efunctions) / J} is the identity (unit mean
+square), whatever the values of \code{argvals}; this is \eqn{L^2}
+orthonormality for an equidistant grid on a domain of length one.
+\code{evalues} are eigenvalues of the covariance matrix divided by
+\eqn{J}.}
+}
+On an equidistant grid with \eqn{J} points and spacing \eqn{h} the
+conventions differ only by constants: if \code{crossprod(efunctions)} is
+\eqn{a} times the identity (\eqn{a = 1} for \code{fpca.face}, \eqn{a = J}
+for \code{mfpca.face}), then \code{efunctions / sqrt(a * h)},
+\code{scores * sqrt(a * h)} and \code{evalues * a * h} are on the scale
+used by \code{fpca.sc}, up to the difference between a Riemann sum and the
+trapezoidal rule. On non-equidistant grids no such conversion exists,
+because vectors that are orthogonal as vectors are not orthogonal in
+\eqn{L^2}; use \code{fpca.sc} or \code{mfpca.sc} if \eqn{L^2} eigenfunctions
+are needed there.
+}
+
 \examples{
  ## as in Sec. 6.2 of Huang, Shen, Buja (2008):
  set.seed(2678695)

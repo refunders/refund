@@ -336,19 +336,7 @@ getL <- function(tind, integration, n.int = NULL) {
           t(tind.i),
           integration
         )),
-        trapezoidal = {
-          diffs <- diff(tind.i)
-          if (length(diffs) > 1) {
-            0.5 *
-              c(
-                diffs[1],
-                filter(diffs, filter = c(1, 1))[-(nt.i - 1)],
-                diffs[(nt.i - 1)]
-              )
-          } else {
-            rep(0.5 * diffs, 2)
-          }
-        },
+        trapezoidal = quadWeights(tind.i, method = "trapezoidal"),
         riemann = {
           diffs <- diff(tind.i)
           c(mean(diffs), diffs)

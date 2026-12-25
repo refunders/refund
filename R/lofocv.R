@@ -61,8 +61,7 @@ lofocv <-
           "argvals must be strictly increasing with one value per response column"
         )
       }
-      half_steps <- diff(argvals) / 2
-      weights <- c(0, half_steps) + c(half_steps, 0)
+      weights <- quadWeights(argvals, method = "trapezoidal")
     }
 
     QUty <- crossprod(QU, y)

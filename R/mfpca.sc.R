@@ -36,7 +36,7 @@
 ##' values. This can be very slow. If set to \code{2} (the default), a two-step
 ##' method that obtains a naive covariance estimate which is then smoothed. \code{2} is currently supported.
 ##' @param integration quadrature method for numerical integration; only
-##' \code{"trapezoidal"} is currently supported.
+##' \code{"trapezoidal"} is currently supported, any other value is an error.
 ##'
 ##' @return An object of class \code{mfpca} containing:
 ##' \item{Yhat}{FPC approximation (projection onto leading components)
@@ -46,12 +46,17 @@
 ##' \item{scores}{Level 1 scores follow the levels of \code{factor(id)}. Level 2 scores and both fitted matrices follow the input rows.} \item{mu}{estimated mean
 ##' function (or a vector of zeroes if \code{center==FALSE}).} \item{efunctions
 ##' }{\eqn{d \times npc} matrix of estimated eigenfunctions of the functional
-##' covariance, i.e., the FPC basis functions for levels 1 and 2.} \item{evalues}{estimated
+##' covariance, i.e., the FPC basis functions for levels 1 and 2. At each
+##' level they are orthonormal in \eqn{L^2} with respect to the trapezoidal
+##' quadrature weights for \code{argvals}, as in \code{\link{fpca.sc}}; see
+##' the section on scaling.} \item{evalues}{estimated
 ##' eigenvalues of the covariance operator, i.e., variances of FPC scores for levels 1 and 2.}
 ##' \item{npc }{number of FPCs: either the supplied \code{npc}, or the minimum
 ##' number of basis functions needed to explain proportion \code{pve} of the
 ##' variance in the observed curves for levels 1 and 2.} \item{sigma2}{estimated measurement error
 ##' variance.} \item{eta}{the estimated visit specific shifts from overall mean.}
+##' \item{argvals}{argument values of eigenfunction evaluations}
+##' @inheritSection fpca.sc Scaling of eigenfunctions, eigenvalues and scores
 ##' @author Julia Wrobel \email{jw3134@@cumc.columbia.edu}, Jeff Goldsmith \email{jeff.goldsmith@@columbia.edu}, and Chongzhi Di
 ##' @references Di, C., Crainiceanu, C., Caffo, B., and Punjabi, N. (2009).
 ##' Multilevel functional principal component analysis. \emph{Annals of Applied
@@ -102,6 +107,9 @@ mfpca.sc <- function(
   integration = "trapezoidal"
 ) {
   stopifnot((!is.null(Y) && !is.null(id)))
+  if (!identical(integration, "trapezoidal")) {
+    stop("mfpca.sc: only integration = \"trapezoidal\" is supported.")
+  }
 
   subject <- factor(id)
   if (length(subject) != nrow(Y) || anyNA(subject)) {
@@ -474,7 +482,8 @@ mfpca.sc <- function(
     "evalues",
     "npc",
     "sigma2",
-    "eta"
+    "eta",
+    "argvals"
   )
 
   ret = lapply(1:length(ret.objects), function(u) get(ret.objects[u]))

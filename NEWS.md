@@ -70,6 +70,58 @@
 * The examples for `fgam()`, `vis.fgam()`, `predict.fgam()` and `af()`, which
   were commented out or not run since version 0.1-23, are run again, with the
   current `af()` interface (#95).
+* `fpca.lfda()` works again with its default `LongiModel.method`: the
+  two-element default was compared with `==` inside `if ()`, which is an
+  error since R 4.2.0. It is now resolved with `match.arg()`, i.e. the default
+  is `"fpca.sc"` as documented.
+
+* The normalization of `efunctions`, `evalues` and `scores` returned by
+  `fpca.sc()`, `fpca.face()`, `fpca.ssvd()`, `fpca2s()`, `mfpca.sc()`,
+  `mfpca.face()` and `fpca.lfda()` is now documented in a common section
+  "Scaling of eigenfunctions, eigenvalues and scores" on each help page and
+  pinned by tests (#65). No returned values change: each function is
+  internally consistent (`Yhat` is `mu` plus `scores %*% t(efunctions)`,
+  `evalues` are on the scale of the score variances), but the conventions
+  still differ between functions (L2-orthonormal for `fpca.sc()` and
+  `mfpca.sc()`, unit Riemann norm for `fpca.ssvd()` and `fpca2s()`,
+  orthonormal vectors for `fpca.face()`, unit mean square for `mfpca.face()`
+  and `fpca.lfda()`); the section gives the conversion factors.
+  `fpca.ssvd()`, `mfpca.sc()` and `mfpca.face()` now also return `argvals`.
+
+* `fpca.face(var = TRUE)` returned variances of the fitted curves that were
+  too small (#97): the covariance in `VarMats` and `diag.var` was computed as
+  `sigma2 * Phi (Phi'Phi + sigma2 * Lambda / J)^-1 Phi'` instead of
+  `sigma2 * Phi (Phi'Phi + sigma2 * Lambda^-1)^-1 Phi'`, with `Lambda` the
+  returned `evalues` and `J` the number of grid points. **`VarMats`,
+  `diag.var` and `crit.val` change**; `Yhat`, `scores`, `efunctions`,
+  `evalues` and `sigma2` do not. In a simulation with two components and
+  error standard deviation 2, pointwise 95% intervals `Yhat +/- 1.96 *
+  sqrt(diag.var)` covered the true curves at 46% of all points before and at
+  about 92% after the fix; the result now agrees with `fpca.sc(var = TRUE)`.
+
+* `fpca.face()` now has a Details section describing what is estimated, the
+  role of the smoothing arguments, the selection of the number of components,
+  and the handling of missing values (#97). Supplying `ydata` is now an error
+  that points to `fpca.sc()` and `face::face.sparse()`: irregular data were
+  never supported, `ydata` was silently ignored if `Y` was also given.
+  `efunctions` and `scores` are now always matrices (they were vectors for a
+  single component), and `argvals` is returned. The documentation of `npc` described a rule the
+  function does not use.
+
+* The trapezoidal rule is now implemented once, in the internal helper
+  `quadWeights()`, for `fpca.sc()`, `mfpca.sc()`, `mfpca.face()`, the
+  cross-validation criterion of `fosr()`, and `integration = "trapezoidal"` in
+  `ff()`, `sff()`, `lf()`, `af()` and `lf.vd()` (#33). FPCA results are
+  unchanged; the trapezoidal weights of the regression terms change only by
+  floating point rounding (relative differences below 1e-14). Trapezoidal
+  weights for a single curve (a one-row `xind` in the internal
+  `compute_integration_weights()`) and for grids of two points are now
+  correct; `fpca.sc()` and `mfpca.sc()` stop with an error for
+  `integration = "midpoint"` instead of returning `NaN` eigenfunctions. The
+  rules that genuinely differ between FPCA and regression terms (Simpson and
+  `"riemann"` only for regression terms, Riemann-type scaling in `fpca.ssvd()`
+  and `fpca2s()`) are unchanged and documented in `?quadWeights` and
+  `?compute_integration_weights`.
 
 * `pfr()` and `fgam()` no longer write the columns of `data` into the formula's
   environment, usually the global environment, where they overwrote variables

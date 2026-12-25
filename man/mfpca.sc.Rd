@@ -52,23 +52,27 @@ values. This can be very slow. If set to \code{2} (the default), a two-step
 method that obtains a naive covariance estimate which is then smoothed. \code{2} is currently supported.}
 
 \item{integration}{quadrature method for numerical integration; only
-\code{"trapezoidal"} is currently supported.}
+\code{"trapezoidal"} is currently supported, any other value is an error.}
 }
 \value{
 An object of class \code{mfpca} containing:
 \item{Yhat}{FPC approximation (projection onto leading components)
 of \code{Y}, estimated curves for all subjects and visits}
-\item{Yhat.subject}{estimated subject specific curves for all subjects} 
+\item{Yhat.subject}{estimated subject specific curves for all subjects}
 \item{Y.df}{observed curves, IDs and visit codes in input order.}
 \item{scores}{Level 1 scores follow the levels of \code{factor(id)}. Level 2 scores and both fitted matrices follow the input rows.} \item{mu}{estimated mean
 function (or a vector of zeroes if \code{center==FALSE}).} \item{efunctions
 }{\eqn{d \times npc} matrix of estimated eigenfunctions of the functional
-covariance, i.e., the FPC basis functions for levels 1 and 2.} \item{evalues}{estimated
+covariance, i.e., the FPC basis functions for levels 1 and 2. At each
+level they are orthonormal in \eqn{L^2} with respect to the trapezoidal
+quadrature weights for \code{argvals}, as in \code{\link{fpca.sc}}; see
+the section on scaling.} \item{evalues}{estimated
 eigenvalues of the covariance operator, i.e., variances of FPC scores for levels 1 and 2.}
 \item{npc }{number of FPCs: either the supplied \code{npc}, or the minimum
 number of basis functions needed to explain proportion \code{pve} of the
 variance in the observed curves for levels 1 and 2.} \item{sigma2}{estimated measurement error
 variance.} \item{eta}{the estimated visit specific shifts from overall mean.}
+\item{argvals}{argument values of eigenfunction evaluations}
 }
 \description{
 Decomposes functional observations using functional principal components
@@ -80,11 +84,61 @@ This function computes a multilevel FPC decomposition for a set of observed curv
 which may be sparsely observed and/or measured with error. A mixed model
 framework is used to estimate level 1 and level 2  scores.
 
-MFPCA was proposed in Di et al. (2009), with variations for 
-MFPCA with sparse data in Di et al. (2014). 
+MFPCA was proposed in Di et al. (2009), with variations for
+MFPCA with sparse data in Di et al. (2014).
 \code{mfpca.sc} uses penalized splines to smooth the covariance functions, as
 Described in Di et al. (2009) and Goldsmith et al. (2013).
 }
+\section{Scaling of eigenfunctions, eigenvalues and scores}{
+
+For every FPCA function in \pkg{refund} the returned components fit
+together: \code{Yhat} equals \code{mu} plus \code{scores \%*\%
+t(efunctions)} (for the multilevel functions: plus the visit means
+\code{eta} and with one such term per level), and \code{evalues} are on
+the scale of the variances of the columns of \code{scores}. The functions
+differ, however, in how the product of scores and eigenfunctions is split
+into its two factors, i.e. in the normalization of \code{efunctions}:
+\describe{
+\item{\code{\link{fpca.sc}}, \code{\link{mfpca.sc}}}{Evaluations of
+eigen\emph{functions} that are orthonormal in \eqn{L^2}: with \code{w} the
+trapezoidal quadrature weights for \code{argvals},
+\code{crossprod(efunctions * w, efunctions)} is the identity, also on
+non-equidistant grids. \code{evalues} are eigenvalues of the covariance
+operator. Scores and \code{evalues} change with the units of
+\code{argvals}: for a domain that is \eqn{c} times as long, \code{evalues}
+are multiplied by \eqn{c}.}
+\item{\code{\link{fpca.ssvd}}, \code{\link{fpca2s}}}{On an equidistant
+grid with spacing \eqn{h}, each column of \code{efunctions} satisfies
+\code{h * sum(efunctions[, k]^2) == 1}, a Riemann sum approximation of unit
+\eqn{L^2} norm (exactly for \code{fpca.ssvd}, approximately for
+\code{fpca2s} with \code{smooth = TRUE}, which smooths the singular
+vectors after normalizing them). If the spacing of \code{argvals}
+deviates by more than 5\% from its mean, the columns are instead scaled to
+\code{sum(efunctions[, k]^2) == 1}, with a warning. \code{evalues} are the
+sample variances of the scores.}
+\item{\code{\link{fpca.face}}}{Orthonormal eigen\emph{vectors}:
+\code{crossprod(efunctions)} is the identity and \code{evalues} are
+eigenvalues of the smoothed covariance \emph{matrix}, whatever the values
+of \code{argvals}.}
+\item{\code{\link{mfpca.face}}, \code{\link{fpca.lfda}}}{With \eqn{J}
+grid points, \code{crossprod(efunctions) / J} is the identity (unit mean
+square), whatever the values of \code{argvals}; this is \eqn{L^2}
+orthonormality for an equidistant grid on a domain of length one.
+\code{evalues} are eigenvalues of the covariance matrix divided by
+\eqn{J}.}
+}
+On an equidistant grid with \eqn{J} points and spacing \eqn{h} the
+conventions differ only by constants: if \code{crossprod(efunctions)} is
+\eqn{a} times the identity (\eqn{a = 1} for \code{fpca.face}, \eqn{a = J}
+for \code{mfpca.face}), then \code{efunctions / sqrt(a * h)},
+\code{scores * sqrt(a * h)} and \code{evalues * a * h} are on the scale
+used by \code{fpca.sc}, up to the difference between a Riemann sum and the
+trapezoidal rule. On non-equidistant grids no such conversion exists,
+because vectors that are orthogonal as vectors are not orthogonal in
+\eqn{L^2}; use \code{fpca.sc} or \code{mfpca.sc} if \eqn{L^2} eigenfunctions
+are needed there.
+}
+
 \examples{
  \dontrun{
  data(DTI)
