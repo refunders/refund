@@ -11,10 +11,11 @@ vb_cs_wish(
   Kt = 5,
   alpha = 0.1,
   min.iter = 10,
-  max.iter = 50,
+  max.iter = 1000,
   Aw = NULL,
   Bw = NULL,
-  v = NULL
+  v = NULL,
+  tol = 1e-04
 )
 }
 \arguments{
@@ -34,7 +35,8 @@ zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)}
 
 \item{min.iter}{minimum number of iterations of VB algorithm}
 
-\item{max.iter}{maximum number of iterations of VB algorithm}
+\item{max.iter}{maximum number of iterations of VB algorithm, with a warning
+if it is reached without convergence}
 
 \item{Aw}{hyperparameter for inverse gamma controlling variance of spline terms
 for population-level effects; if \code{NULL}, defaults to \code{Kt/2}.}
@@ -48,11 +50,15 @@ of the model}
 Psi defaults to an FPCA decomposition of the residual covariance in which residuals are
 estimated based on an OLS fit of the model (note the "nugget effect" on this covariance
 is assumed to be constant over the time domain).}
+
+\item{tol}{convergence tolerance, see \code{\link{bayes_fosr}}}
 }
 \value{
 A list of class \code{"fosr"} containing estimated coefficient
   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
   \code{beta.LB}), and fitted values (\code{Yhat}).
+  \code{iterations} and \code{converged} describe the convergence of the
+  algorithm.
 }
 \description{
 Fitting function for function-on-scalar regression for cross-sectional data.

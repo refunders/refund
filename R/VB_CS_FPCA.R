@@ -23,6 +23,12 @@
 #' for FPC effects
 #' @param verbose logical defaulting to \code{TRUE} -- should updates on progress be printed?
 #' @param argvals not currently implemented
+#' @param min.iter minimum number of iterations of the VB algorithm
+#' @param max.iter maximum number of iterations of the VB algorithm, with a
+#' warning if it is reached without convergence
+#' @param tol convergence tolerance, see \code{\link{bayes_fosr}}.
+#' \code{min.iter = 9, tol = Inf} gives the 9 iterations that were always used
+#' in earlier versions
 #'
 #' @references
 #' Goldsmith, J., Kitago, T. (2016).
@@ -34,6 +40,8 @@
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
 #'   \code{beta.LB}), fitted values (\code{Yhat}), and the estimated
 #'   residual FPC decomposition (\code{fpca.obj}).
+#'   \code{iterations} and \code{converged} describe the convergence of the
+#'   algorithm.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
 #' @export
@@ -49,7 +57,10 @@ vb_cs_fpca = function(
   Bw = NULL,
   Apsi = NULL,
   Bpsi = NULL,
-  argvals = NULL
+  argvals = NULL,
+  min.iter = 10,
+  max.iter = 1000,
+  tol = 1e-4
 ) {
   # not used now but may need this later
   call <- match.call()
@@ -171,15 +182,45 @@ vb_cs_fpca = function(
   ## initialize estimates of fixed, random and pca effects
   pcaef.cur = matrix(0, I, D)
 
-  lpxq = c(0, 1)
-  j = 2
+  sd.Y = sd(Y)
+  state = NULL
 
   if (verbose) {
     cat("Beginning Algorithm \n")
   }
 
-  #  while(j<4 | (lpxq[j]-lpxq[j-1])>1.0E-1){
-  while (j < 11) {
+  for (iter in seq_len(max.iter)) {
+    ## The first 9 iterations only use separate updates, as in earlier versions.
+    ## The joint update of the means and the rescaling of scores and FPCs do not
+    ## change the fixed point, but get there in much fewer iterations.
+    if (iter > 9) {
+      mu.q.C = vb_joint_means(
+        Y,
+        W.des,
+        Theta,
+        P.mat,
+        prec = (Asig + J / 2) / b.q.sigma.me,
+        prec.BW = (Aw + Kt / 2) / b.q.lambda.BW,
+        psi = psi.cur,
+        sigma.C = sigma.q.C[[1]]
+      )$C
+      scaled = vb_rescale_fpc(
+        mu.q.C,
+        sigma.q.C[[1]],
+        mu.q.Bpsi,
+        sigma.q.Bpsi,
+        P.mat,
+        prec.Bpsi = (Apsi + Kt / 2) / b.q.lambda.Bpsi
+      )
+      mu.q.C = scaled$C
+      sigma.q.C = rep(
+        list(scaled$R %*% sigma.q.C[[1]] %*% t(scaled$R)),
+        I
+      )
+      psi.cur = t(scaled$Bpsi) %*% t(Theta)
+      pcaef.cur = as.matrix(mu.q.C %*% psi.cur)
+    }
+
     ###############################################################
     ## update regression coefficients
     ###############################################################
@@ -207,7 +248,6 @@ vb_cs_fpca = function(
     ###############################################################
 
     mean.cur = as.vector(t(fixef.cur))[obspts.vec]
-    designmat = kronecker(mu.q.C, Theta)[obspts.vec, ]
 
     sigma.q.Bpsi = solve(
       kronecker(diag((Apsi + Kt / 2) / b.q.lambda.Bpsi, Kp, Kp), P.mat) +
@@ -243,17 +283,21 @@ vb_cs_fpca = function(
     for (subj in 1:I) {
       obs.points = which(!is.na(Y[subj, ]))
       Theta_i = t(Theta)[, obs.points]
-      sigma.q.C[[subj]] = solve(
-        diag(1, Kp, Kp) +
-          ((Asig + J / 2) / (b.q.sigma.me)) *
-            (f_trace(
-              Theta_i = Theta_i,
-              Sig_q_Bpsi = sigma.q.Bpsi,
-              Kp = Kp,
-              Kt = Kt
-            ) +
-              t(mu.q.Bpsi) %*% Theta_i %*% t(Theta_i) %*% mu.q.Bpsi)
-      )
+      ## the same for all completely observed curves
+      if (subj == 1 || anyNA(Y)) {
+        sigma.C = solve(
+          diag(1, Kp, Kp) +
+            ((Asig + J / 2) / (b.q.sigma.me)) *
+              (f_trace(
+                Theta_i = Theta_i,
+                Sig_q_Bpsi = sigma.q.Bpsi,
+                Kp = Kp,
+                Kt = Kt
+              ) +
+                t(mu.q.Bpsi) %*% Theta_i %*% t(Theta_i) %*% mu.q.Bpsi)
+        )
+      }
+      sigma.q.C[[subj]] = sigma.C
 
       mu.q.C[subj, ] = ((Asig + J / 2) / (b.q.sigma.me)) *
         sigma.q.C[[subj]] %*%
@@ -317,16 +361,27 @@ vb_cs_fpca = function(
     }
 
     ###############################################################
-    ## lower bound
+    ## convergence
     ###############################################################
 
-    curlpxq = 10
-    lpxq = c(lpxq, curlpxq)
-    j = j + 1
+    state.old = state
+    state = list(
+      fixef.cur / sd.Y,
+      pcaef.cur / sd.Y,
+      log(b.q.sigma.me)
+    )
+    converged = iter >= min.iter && vb_change(state, state.old) <= tol
 
     if (verbose) {
       cat(".")
     }
+
+    if (converged) {
+      break
+    }
+  }
+  if (!converged) {
+    warn_not_converged(iter)
   }
 
   ## export fitted values
@@ -391,7 +446,9 @@ vb_cs_fpca = function(
     mt_fixed,
     data,
     sigeps.pm,
-    fpca.obj
+    fpca.obj,
+    iter,
+    converged
   )
   names(ret) = c(
     "beta.hat",
@@ -401,7 +458,9 @@ vb_cs_fpca = function(
     "terms",
     "data",
     "sigeps.pm",
-    "fpca.obj"
+    "fpca.obj",
+    "iterations",
+    "converged"
   )
   class(ret) = "fosr"
   ret

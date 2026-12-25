@@ -18,7 +18,8 @@
 #' @param alpha tuning parameter balancing second-derivative penalty and
 #' zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)
 #' @param min.iter minimum number of iterations of VB algorithm
-#' @param max.iter maximum number of iterations of VB algorithm
+#' @param max.iter maximum number of iterations of VB algorithm, with a warning
+#' if it is reached without convergence
 #' @param Az hyperparameter for inverse gamma controlling variance of spline terms
 #' for subject-level effects
 #' @param Bz hyperparameter for inverse gamma controlling variance of spline terms
@@ -28,6 +29,7 @@
 #' @param Bw hyperparameter for inverse gamma controlling variance of spline terms
 #' for population-level effects
 #' @param v hyperparameter for inverse Wishart prior on residual covariance
+#' @param tol convergence tolerance, see \code{\link{bayes_fosr}}
 #' @param verbose logical defaulting to \code{TRUE} -- should updates on progress be printed?
 #'
 #' @references
@@ -40,6 +42,8 @@
 #'   functions (\code{beta.hat}), credible bounds (\code{beta.UB},
 #'   \code{beta.LB}), and fitted values (\code{Yhat}, fixed plus random effects)
 #'   with one row per curve, in the order of the rows of the data.
+#'   \code{iterations} and \code{converged} describe the convergence of the
+#'   algorithm.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
 #' @export
@@ -51,12 +55,13 @@ vb_mult_wish = function(
   Kt = 5,
   alpha = .1,
   min.iter = 10,
-  max.iter = 50,
+  max.iter = 1000,
   Az = NULL,
   Bz = NULL,
   Aw = NULL,
   Bw = NULL,
-  v = NULL
+  v = NULL,
+  tol = 1e-4
 ) {
   call <- match.call()
   ## Response, fixed and random effect design matrices for the complete rows,
@@ -166,16 +171,14 @@ vb_mult_wish = function(
 
   sigma.q.BZ = vector("list", I)
 
-  lpxq = c(0, 1)
-  j = 2
+  sd.Y = sd(Y)
+  state = NULL
 
   if (verbose) {
     cat("Beginning Algorithm \n")
   }
 
-  while (
-    (j < (min.iter + 2) | (lpxq[j] - lpxq[j - 1]) > 1.0E-1) & (j < max.iter)
-  ) {
+  for (iter in seq_len(max.iter)) {
     ###############################################################
     ## update b-spline parameters for subject random effects
     ###############################################################
@@ -285,32 +288,28 @@ vb_mult_wish = function(
     )
 
     ###############################################################
-    ## lower bound
+    ## convergence
     ###############################################################
 
-    curlpxq = .5 *
-      sum(sapply(1:I, function(u) det(sigma.q.BZ[[u]]))) +
-      .5 *
-        sum(sapply(
-          1:p,
-          function(u)
-            det(sigma.q.BW[
-              (Kt * (p - 1) + 1):(Kt * p),
-              (Kt * (p - 1) + 1):(Kt * p)
-            ])
-        )) -
-      (Az + (I * Kt) / 2) * log(b.q.lambda.BZ) -
-      (Aw + Kt / 2) * sum(b.q.lambda.BW) -
-      (v + IJ) / 2 * log(det(mu.q.Psi))
-    lpxq = c(lpxq, curlpxq)
-    j = j + 1
+    state.old = state
+    state = list(
+      W.des %*% beta.cur / sd.Y,
+      ranef.cur / sd.Y,
+      log(diag(mu.q.Psi))
+    )
+    converged = iter >= min.iter && vb_change(state, state.old) <= tol
 
     if (verbose) {
       cat(".")
     }
-  }
 
-  lpxq = lpxq[-(1:2)]
+    if (converged) {
+      break
+    }
+  }
+  if (!converged) {
+    warn_not_converged(iter)
+  }
 
   ## compute CI for fixed effects
   beta.sd = beta.LB = beta.UB = matrix(NA, nrow = p, ncol = D)
@@ -350,9 +349,20 @@ vb_mult_wish = function(
     beta.LB,
     restore_rows(Yhat, design),
     design$terms,
-    data
+    data,
+    iter,
+    converged
   )
-  names(ret) = c("beta.hat", "beta.UB", "beta.LB", "Yhat", "terms", "data")
+  names(ret) = c(
+    "beta.hat",
+    "beta.UB",
+    "beta.LB",
+    "Yhat",
+    "terms",
+    "data",
+    "iterations",
+    "converged"
+  )
   class(ret) = "fosr"
   ret
 }

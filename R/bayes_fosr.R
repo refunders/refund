@@ -36,6 +36,19 @@
 #' these results have one row for each row of the data. Without random
 #' intercepts, the rows are missing in the results.
 #'
+#' The variational Bayes algorithms (\code{est.method = "VB"}) stop if no element
+#' of the fitted values (separately for the fixed effects, the random intercepts
+#' and the FPC part of the residuals), relative to the standard deviation of the
+#' response, and of the logarithm of the residual variance changes by more than
+#' \code{tol} (default \code{1e-4}) in one iteration. At least \code{min.iter}
+#' (default 10) and at most \code{max.iter} (default 1000) iterations are used.
+#' There is a warning if the algorithm did not converge. These arguments can be
+#' supplied in \code{...}. The number of \code{iterations} and whether the
+#' algorithm \code{converged} are returned. Note that variational Bayes with
+#' \code{cov.method = "FPCA"} underestimates the uncertainty: credible bounds
+#' can be much narrower than those of the Gibbs sampler, in particular with
+#' random intercepts.
+#'
 #' With random intercepts, \code{Yhat} contains the fixed effects plus the random
 #' intercept of the subject. It is the same for all curves of a subject if the
 #' covariates do not vary within subjects.
@@ -263,6 +276,146 @@ sum_var_coef <- function(sigma, XtX) {
     }
   }
   ret
+}
+
+#' Largest change of the state of a VB algorithm in one iteration
+#'
+#' @param new,old Lists of numeric vectors or matrices; `old` is `NULL` in the
+#'   first iteration.
+#' @returns A number.
+#' @noRd
+vb_change <- function(new, old) {
+  if (is.null(old)) return(Inf)
+  max(abs(unlist(new) - unlist(old)))
+}
+
+warn_not_converged <- function(iter) {
+  warning(
+    "The VB algorithm did not converge in ", iter, " iterations. ",
+    "Consider increasing max.iter.",
+    call. = FALSE
+  )
+}
+
+#' Joint update of all mean parameters in the FPCA variational algorithms
+#'
+#' Separate updates of the variational means of fixed effects, random effects and
+#' scores converge very slowly if e.g. the variance between subjects is large.
+#' For given FPCs and variances, their fixed point is the solution of one linear
+#' system, `Y_ij = Theta (B x_ij + b_i) + psi' c_ij + e_ij` with Gaussian priors
+#' for `B`, `b_i` and `c_ij`. It is computed here by eliminating `c_ij` and `b_i`.
+#'
+#' @param Y,X Response and fixed effects design with one row per curve.
+#' @param Theta,P Spline basis functions (columns) and penalty matrix.
+#' @param prec Expected residual precision.
+#' @param prec.BW,prec.BZ Expected precisions of the coefficients of the fixed
+#'   effects and the random effects.
+#' @param psi FPCs (rows).
+#' @param sigma.C Variational covariance of the scores of a curve.
+#' @param subject Subject of each row, 1, 2, ..., or `NULL`.
+#' @returns A list with the scores `C` and the coefficients `BZ` (`NULL` without
+#'   random effects). The update of the fixed effects follows from these.
+#' @noRd
+vb_joint_means <- function(
+  Y,
+  X,
+  Theta,
+  P,
+  prec,
+  prec.BW,
+  psi,
+  sigma.C,
+  subject = NULL,
+  prec.BZ = NULL
+) {
+  p <- ncol(X)
+  K <- ncol(Theta)
+  # precision of a curve after elimination of the scores
+  tM <- prec * (t(Theta) - prec * t(Theta) %*% t(psi) %*% sigma.C %*% psi)
+  G <- tM %*% Theta
+  lhs <- crossprod(X) %x% G + diag(prec.BW, p, p) %x% P
+  rhs <- as.vector(tM %*% crossprod(Y, X))
+  if (!is.null(subject)) {
+    n <- tabulate(subject)
+    sum_X <- rowsum(X, subject)
+    sum_Y <- tM %*% t(rowsum(Y, subject))
+    sigma.BZ <- lapply(n, function(n_i) solve(n_i * G + prec.BZ * P))
+    for (i in seq_along(n)) {
+      cross <- sum_X[i, , drop = FALSE] %x% G
+      lhs <- lhs - t(cross) %*% sigma.BZ[[i]] %*% cross
+      rhs <- rhs - t(cross) %*% sigma.BZ[[i]] %*% sum_Y[, i]
+    }
+  }
+  BW <- matrix(solve(lhs, rhs), K, p)
+  resid <- Y - X %*% t(BW) %*% t(Theta)
+  BZ <- NULL
+  if (!is.null(subject)) {
+    BZ <- vapply(
+      seq_along(n),
+      function(i) {
+        drop(sigma.BZ[[i]] %*% (sum_Y[, i] - G %*% BW %*% sum_X[i, ]))
+      },
+      numeric(K)
+    )
+    resid <- resid - t(BZ)[subject, , drop = FALSE] %*% t(Theta)
+  }
+  list(C = prec * resid %*% t(psi) %*% sigma.C, BZ = BZ)
+}
+
+#' Rescale scores and FPCs in the FPCA variational algorithms
+#'
+#' `C %*% psi` does not change if the scores `C` are multiplied by `t(R)` and the
+#' FPCs by the inverse. The algorithms change this scale very slowly. This
+#' computes the `R` that maximizes the variational lower bound, so that the fixed
+#' point of the algorithm does not change (parameter expansion).
+#'
+#' @param C,sigma.C Variational means (one row per curve) and covariance matrix of
+#'   the scores.
+#' @param Bpsi,sigma.Bpsi Variational means (one column per FPC) and covariance
+#'   matrix of the spline coefficients of the FPCs.
+#' @param P Penalty matrix.
+#' @param prec.Bpsi Expected precisions of the FPC coefficients.
+#' @returns A list with the rescaled `C` and `Bpsi`, and the matrix `R`.
+#' @noRd
+vb_rescale_fpc <- function(C, sigma.C, Bpsi, sigma.Bpsi, P, prec.Bpsi) {
+  n <- nrow(C)
+  K <- nrow(Bpsi)
+  Kp <- ncol(Bpsi)
+  # expected cross products of the scores and penalized ones of the FPCs
+  S <- crossprod(C) + n * sigma.C
+  Q <- t(Bpsi) %*% P %*% Bpsi
+  for (k in seq_len(Kp)) {
+    for (l in seq_len(Kp)) {
+      block <- sigma.Bpsi[seq_len(K) + K * (k - 1), seq_len(K) + K * (l - 1)]
+      Q[k, l] <- Q[k, l] + sum(P * block)
+    }
+  }
+  bound <- function(R) {
+    R <- matrix(R, Kp)
+    if (det(R) <= 0) return(-1e100)
+    inv <- solve(R)
+    (n - K) * log(det(R)) -
+      0.5 * sum(S * crossprod(R)) -
+      0.5 * sum(prec.Bpsi * diag(t(inv) %*% Q %*% inv))
+  }
+  gradient <- function(R) {
+    R <- matrix(R, Kp)
+    inv <- solve(R)
+    as.vector(
+      (n - K) * t(inv) -
+        R %*% S +
+        t(inv) %*% Q %*% inv %*% diag(prec.Bpsi, Kp, Kp) %*% t(inv)
+    )
+  }
+  opt <- stats::optim(
+    as.vector(diag(Kp)),
+    bound,
+    gradient,
+    method = "BFGS",
+    control = list(fnscale = -1, reltol = 1e-14, maxit = 200)
+  )
+  R <- matrix(opt$par, Kp)
+  list(C = C %*% t(R), Bpsi = Bpsi %*% solve(R), R = R)
 }
 
 ###############################################################

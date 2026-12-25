@@ -1,5 +1,19 @@
 # refund (development version)
 
+* The variational Bayes fitters behind `bayes_fosr(est.method = "VB")` now
+  iterate until convergence (#161), with new arguments `min.iter`, `max.iter` and
+  `tol`, a warning if `max.iter` is reached, and `iterations` and `converged` in
+  the result. `vb_mult_fpca()` and `vb_cs_fpca()` always used 9 iterations,
+  `vb_cs_wish()` always used `min.iter`. **Numerical results of default calls
+  change**. In the examples in `?bayes_fosr`, coefficient functions change by up
+  to 6% of their maximum without random effects. For the `DTI2` example with
+  `re(id)`, the coefficient function of `pasat` changes by 28% (together with the
+  corrections for #163). Changes can be much larger if there are large differences
+  between subjects. After 9 iterations, `vb_mult_fpca()` and `vb_cs_fpca()` also
+  use faster joint updates, because the previous ones can need more than 1000
+  iterations. `min.iter = 9, tol = Inf` gives the previous results of
+  `vb_cs_fpca()`. In the Wishart fitters, `max.iter` is now the actual number of
+  iterations (it was 2 more) with default 1000 (was 50).
 * `vb_mult_fpca()` (default of `bayes_fosr()` with random intercepts `re(id)`)
   used wrong posterior variances in the updates of the FPCs, their scores, the
   residual variance and the variance of the random intercepts (#163). The

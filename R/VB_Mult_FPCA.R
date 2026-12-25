@@ -15,6 +15,13 @@
 #' zeroth-derivative penalty (alpha = 0 is all second-derivative penalty)
 #' @param verbose logical defaulting to \code{TRUE} -- should updates on progress be printed?
 #' @param argvals not currently implemented
+#' @param min.iter minimum number of iterations of the VB algorithm
+#' @param max.iter maximum number of iterations of the VB algorithm, with a
+#' warning if it is reached without convergence
+#' @param tol convergence tolerance, see \code{\link{bayes_fosr}}.
+#' \code{min.iter = 9, tol = Inf} gives the 9 iterations that were always used
+#' in earlier versions, but not the same results, because updates of the
+#' variances were corrected
 #'
 #' @references
 #' Goldsmith, J., Kitago, T. (2016).
@@ -30,6 +37,8 @@
 #'   \code{fpca.obj} have one row per curve, in the order of the rows of the
 #'   data, so rows of \code{ranef} are identical for curves of the same
 #'   subject.
+#'   \code{iterations} and \code{converged} describe the convergence of the
+#'   algorithm.
 #' @author Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu}
 #' @importFrom splines bs
 #' @export
@@ -41,7 +50,10 @@ vb_mult_fpca = function(
   Kt = 5,
   Kp = 2,
   alpha = .1,
-  argvals = NULL
+  argvals = NULL,
+  min.iter = 10,
+  max.iter = 1000,
+  tol = 1e-4
 ) {
   call <- match.call()
   ## Response, fixed and random effect design matrices for the complete rows,
@@ -120,15 +132,49 @@ vb_mult_fpca = function(
   ranef.cur = matrix(0, nrow = IJ, ncol = D)
   pcaef.cur = matrix(0, IJ, D)
 
-  lpxq = c(0, 1)
-  j = 2
+  sd.Y = sd(Y)
+  state = NULL
 
   if (verbose) {
     cat("Beginning Algorithm \n")
   }
 
-  #  while(j<4 | (lpxq[j]-lpxq[j-1])>1.0E-1){
-  while (j < 11) {
+  for (iter in seq_len(max.iter)) {
+    ## The first 9 iterations only use separate updates, as in earlier versions.
+    ## The joint update of the means and the rescaling of scores and FPCs do not
+    ## change the fixed point, but get there in much fewer iterations.
+    if (iter > 9) {
+      means = vb_joint_means(
+        Y,
+        W.des,
+        Theta,
+        P.mat,
+        prec = (A + IJ * D / 2) / b.q.sigma.me,
+        prec.BW = (A + Kt / 2) / b.q.lambda.BW,
+        psi = psi.cur,
+        sigma.C = sigma.q.C[[1]],
+        subject = SUBJ,
+        prec.BZ = (A + I * Kt / 2) / b.q.lambda.BZ
+      )
+      mu.q.C = means$C
+      scaled = vb_rescale_fpc(
+        mu.q.C,
+        sigma.q.C[[1]],
+        mu.q.Bpsi,
+        sigma.q.Bpsi,
+        P.mat,
+        prec.Bpsi = (A + Kt / 2) / b.q.lambda.Bpsi
+      )
+      mu.q.C = scaled$C
+      sigma.q.C = rep(
+        list(scaled$R %*% sigma.q.C[[1]] %*% t(scaled$R)),
+        IJ
+      )
+      psi.cur = t(scaled$Bpsi) %*% t(Theta)
+      pcaef.cur = as.matrix(mu.q.C %*% psi.cur)
+      ranef.cur = as.matrix(Z.des %*% t(means$BZ) %*% t(Theta))
+    }
+
     ###############################################################
     ## update b-spline parameters for fixed effects
     ###############################################################
@@ -209,19 +255,19 @@ vb_mult_fpca = function(
     ## scores for each individual
     ###############################################################
 
+    sigma.C = solve(
+      diag(1, Kp, Kp) +
+        ((A + IJ * D / 2) / (b.q.sigma.me)) *
+          (ppT +
+            f_trace(
+              Theta_i = t(Theta),
+              Sig_q_Bpsi = sigma.q.Bpsi,
+              Kp = Kp,
+              Kt = Kt
+            ))
+    )
     for (subj in 1:IJ) {
-      sigma.q.C[[subj]] = solve(
-        diag(1, Kp, Kp) +
-          ((A + IJ * D / 2) / (b.q.sigma.me)) *
-            (ppT +
-              f_trace(
-                Theta_i = t(Theta),
-                Sig_q_Bpsi = sigma.q.Bpsi,
-                Kp = Kp,
-                Kt = Kt
-              ))
-      )
-
+      sigma.q.C[[subj]] = sigma.C
       mu.q.C[subj, ] = ((A + IJ * D / 2) / (b.q.sigma.me)) *
         sigma.q.C[[subj]] %*%
           as.matrix(psi.cur) %*%
@@ -297,16 +343,28 @@ vb_mult_fpca = function(
     }
 
     ###############################################################
-    ## lower bound
+    ## convergence
     ###############################################################
 
-    curlpxq = 10
-    lpxq = c(lpxq, curlpxq)
-    j = j + 1
+    state.old = state
+    state = list(
+      fixef.cur / sd.Y,
+      ranef.cur / sd.Y,
+      pcaef.cur / sd.Y,
+      log(b.q.sigma.me)
+    )
+    converged = iter >= min.iter && vb_change(state, state.old) <= tol
 
     if (verbose) {
       cat(".")
     }
+
+    if (converged) {
+      break
+    }
+  }
+  if (!converged) {
+    warn_not_converged(iter)
   }
 
   ## compute CI for fixed effects
@@ -382,7 +440,9 @@ vb_mult_fpca = function(
     design$terms,
     data,
     sigeps.pm,
-    fpca.obj
+    fpca.obj,
+    iter,
+    converged
   )
   names(ret) = c(
     "beta.hat",
@@ -393,7 +453,9 @@ vb_mult_fpca = function(
     "terms",
     "data",
     "sigeps.pm",
-    "fpca.obj"
+    "fpca.obj",
+    "iterations",
+    "converged"
   )
   class(ret) = "fosr"
   ret

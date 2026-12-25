@@ -177,14 +177,9 @@ test_that("Wishart fitters use covariates that vary within subjects (#157)", {
     expect_lt(max(abs(wish$beta.hat[4, ] - (s^2 - 1))), 0.15)
     expect_lt(sqrt(mean((wish$Yhat - dat$truth)^2)), 0.3)
   }
-  # same effects as with FPCA, if `w` only varies within subjects (otherwise the
-  # fixed number of iterations of vb_mult_fpca() is too small)
-  within <- dat
-  within$w <- dat$w - ave(dat$w, dat$id)
-  within$Y <- dat$Y - (dat$w - within$w) %o% (2 + s)
   expect_equal(
-    fit(within, "VB", "Wishart")$beta.hat[3:4, ],
-    fit(within, "VB", "FPCA")$beta.hat[3:4, ],
+    vb$beta.hat[3:4, ],
+    fit(dat, "VB", "FPCA")$beta.hat[3:4, ],
     tolerance = 0.03
   )
   # fixed effects plus one curve per subject
@@ -395,6 +390,141 @@ test_that("vb_mult_fpca() does not underestimate the variance of FPCs (#163)", {
     matrix(rnorm(n * 12, sd = 0.3), n)
   fit <- vb_mult_fpca(Y ~ x + re(id), data = dat, verbose = FALSE, Kp = 1)
   # true value 0.36
-  expect_gt(fit$fpca.obj$evalues, 0.22)
+  expect_equal(fit$fpca.obj$evalues, 0.36, tolerance = 0.15)
   expect_lt(abs(fit$sigeps.pm - 0.09), 0.01)
+})
+
+test_that("VB fitters iterate until convergence (#161)", {
+  skip_on_cran()
+  dat <- simulate_curves(rep(c(4, 2, 5, 3, 2, 1, 4), 2))
+  # also varies between subjects, whose differences are large
+  dat$w <- rnorm(nrow(dat)) + dat$id / 5
+  s <- seq(0, 1, length.out = 12)
+  dat$Y <- dat$Y + dat$w %o% (2 + s)
+  fit <- function(...) {
+    set.seed(1)
+    quiet_fosr(Y ~ x + w + re(id), data = dat, ...)
+  }
+  for (cov.method in c("FPCA", "Wishart")) {
+    expect_no_warning(default <- fit(cov.method = cov.method))
+    expect_true(default$converged)
+    expect_gte(default$iterations, 10)
+    expect_lt(max(abs(default$beta.hat[3, ] - (2 + s))), 0.2)
+    strict <- fit(cov.method = cov.method, tol = 1e-7)
+    expect_gt(strict$iterations, default$iterations)
+    # relative to the coefficient functions of all covariates
+    expect_equal(default$beta.hat, strict$beta.hat, tolerance = 1e-3)
+  }
+  expect_warning(short <- fit(max.iter = 9), "did not converge in 9 iterations")
+  expect_false(short$converged)
+  expect_equal(short$iterations, 9)
+  # this was the result of a default call before #161
+  expect_gt(max(abs(short$beta.hat[3, ] - (2 + s))), 0.5)
+
+  dat$Y <- dat$Y - dat$truth + dat$x %o% s
+  for (cov.method in c("FPCA", "Wishart")) {
+    args <- list(Y ~ x + w, data = dat, cov.method = cov.method)
+    expect_no_warning(default <- do.call(quiet_fosr, args))
+    expect_true(default$converged)
+    strict <- do.call(quiet_fosr, c(args, tol = 1e-7))
+    expect_equal(default$beta.hat, strict$beta.hat, tolerance = 0.03)
+    expect_warning(
+      do.call(quiet_fosr, c(args, max.iter = 2)),
+      "did not converge in 2 iterations"
+    )
+  }
+})
+
+test_that("old results of the FPCA VB fitters can be reproduced (#161)", {
+  dat <- data.frame(id = rep(1:4, each = 3), x = cos(1:12))
+  dat$Y <- outer(1:12, 1:8, function(i, j) sin(i * j) + i / 4)
+  # results with a fixed number of iterations (including the corrections of
+  # vb_mult_fpca() for #163)
+  old <- list(
+    "Y ~ x" = c(0.10077361, 0.26717851, 1.7789387, 1.5903602, 0.62397004),
+    "Y ~ x + re(id)" = c(
+      0.08297571,
+      0.05478836,
+      1.7474975,
+      1.0960752,
+      0.53937066
+    )
+  )
+  for (formula in names(old)) {
+    set.seed(1)
+    expect_no_warning(
+      fit <- quiet_fosr(
+        as.formula(formula),
+        data = dat,
+        min.iter = 9,
+        tol = Inf
+      )
+    )
+    expect_equal(fit$iterations, 9)
+    new <- c(
+      fit$beta.hat[2, c(1, 8)],
+      fit$beta.UB[1, 3],
+      fit$Yhat[5, 2],
+      fit$sigeps.pm
+    )
+    expect_equal(unname(new), old[[formula]], tolerance = 1e-6)
+  }
+})
+
+test_that("vb_joint_means() solves the joint linear system (#161)", {
+  set.seed(161)
+  subject <- c(1, 1, 2, 2, 2, 3)
+  X <- cbind(1, rnorm(6, 2))
+  Theta <- splines::bs(1:9, df = 4, intercept = TRUE)
+  P <- crossprod(matrix(rnorm(16), 4))
+  psi <- matrix(rnorm(18), 2)
+  sigma.C <- solve(3 * tcrossprod(psi) + diag(c(1.5, 2)))
+  Y <- matrix(rnorm(54), 6)
+  prec.BW <- c(0.5, 2)
+  Z <- diag(3)[subject, ]
+  for (re in c(FALSE, TRUE)) {
+    # order of the parameters: vec(BW), vec(BZ), scores of curve 1, 2, ...
+    M <- cbind(X %x% Theta, if (re) Z %x% Theta, diag(6) %x% t(psi))
+    prior <- block_diag(
+      diag(prec.BW) %x% P,
+      if (re) diag(3) %x% (4 * P) else matrix(0, 0, 0),
+      diag(6) %x% diag(c(1.5, 2))
+    )
+    ref <- solve(3 * crossprod(M) + prior, 3 * t(M) %*% as.vector(t(Y)))
+    ref <- split(ref, rep(1:3, c(8, 12 * re, 12)))
+    means <- vb_joint_means(
+      Y, X, Theta, P,
+      prec = 3,
+      prec.BW = prec.BW,
+      psi = psi,
+      sigma.C = sigma.C,
+      subject = if (re) subject,
+      prec.BZ = if (re) 4
+    )
+    expect_equal(as.vector(t(means$C)), ref[["3"]])
+    if (re) expect_equal(as.vector(means$BZ), ref[["2"]])
+  }
+})
+
+test_that("vb_rescale_fpc() maximizes the bound (#161)", {
+  set.seed(161)
+  C <- matrix(rnorm(40), 20)
+  Bpsi <- matrix(rnorm(8), 4)
+  sigma.C <- diag(c(0.1, 0.4))
+  sigma.Bpsi <- crossprod(matrix(rnorm(64), 8)) / 50
+  P <- crossprod(matrix(rnorm(16), 4))
+  new <- vb_rescale_fpc(C, sigma.C, Bpsi, sigma.Bpsi, P, c(1, 3))
+  # same curves
+  expect_equal(new$C %*% t(new$Bpsi), C %*% t(Bpsi))
+  # nothing left to do
+  inv <- solve(new$R) %x% diag(4)
+  again <- vb_rescale_fpc(
+    new$C,
+    new$R %*% sigma.C %*% t(new$R),
+    new$Bpsi,
+    t(inv) %*% sigma.Bpsi %*% inv,
+    P,
+    c(1, 3)
+  )
+  expect_equal(again$R, diag(2), tolerance = 1e-5)
 })
