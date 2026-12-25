@@ -450,10 +450,10 @@ pffrSim_legacy <- function(
   missing <- if (propmissing == 0) {
     rep(FALSE, n * nygrid)
   } else {
-    sample(c(
-      rep(TRUE, propmissing * n * nygrid),
-      rep(FALSE, n * nygrid - propmissing * n * nygrid)
-    ))
+    # a logical vector of length n * nygrid, also if propmissing * n * nygrid is
+    # not a whole number
+    n_missing <- round(propmissing * n * nygrid)
+    sample(rep(c(TRUE, FALSE), c(n_missing, n * nygrid - n_missing)))
   }
 
   # Return the terms as pffr() identifies them, see identify_sim_truth(). The

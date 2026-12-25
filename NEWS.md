@@ -1,5 +1,9 @@
 # refund (development version)
 
+* `pffr_simulate()` with `scenario` (and `pffrSim()`) drew one indicator too few for
+  missing values if `propmissing * n * nygrid` was not a whole number and recycled
+  the first one, with a warning. The number of missing values is now rounded to a
+  whole number. This changes the data simulated for a given seed in this case only.
 * Restored 230 links in the help pages (#151), e.g. to `gam()`, `lf()` and
   `predict.gam()`, that were lost in version 0.1-37. Links to topics in other
   packages now name the package.

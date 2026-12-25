@@ -367,3 +367,30 @@ test_that("pffr() recovers every single term of the truth", {
     0.02
   )
 })
+
+test_that("incomplete legacy data work if the number of missing values is not whole", {
+  withr::local_options(refund.pffr_simulate.scenario.warned = TRUE)
+  set.seed(2504)
+  # 75.6 of 216 values
+  expect_no_warning(
+    d <- pffr_simulate(scenario = "smoo", n = 12, nygrid = 18, propmissing = 0.35)
+  )
+  ydata <- d$ydata
+  expect_equal(nrow(ydata), 216 - 76)
+  expect_equal(anyDuplicated(ydata[c(".obs", ".index")]), 0)
+  Y <- unclass(d$data$Y)
+  expect_equal(
+    ydata$.value,
+    Y[cbind(ydata$.obs, match(ydata$.index, attr(d, "yindex")))]
+  )
+  # truth is centred over the observed points
+  truth <- attr(d, "truth")
+  n_i <- tabulate(ydata$.obs, 12)
+  expect_gt(length(unique(n_i)), 1)
+  expect_lt(max_abs(colSums(truth$etaTerms$xsmoo * n_i)), 1e-10)
+  expect_equal(
+    truth$etaTerms$int + truth$etaTerms$xsmoo,
+    truth$eta,
+    check.attributes = FALSE
+  )
+})
