@@ -1,5 +1,13 @@
 # refund (development version)
 
+* New `predict()` method for `fpcr()` objects, for new functional predictors
+  given as a matrix or array (`xfuncs`) or as an `fd` object (`fdobj`), and
+  new scalar covariates (`covt`), with `type = "response"` or `"link"`. Without
+  new data it returns the fitted values. `fpcr()` objects now also contain
+  `mean.signal.term` and, with `store.gam = FALSE`, `family`. `fpcr()` no
+  longer fails for `mean.signal.term = TRUE` together with a `covt` matrix that
+  has column names (#102).
+
 * `predict()` for `pfr()` models now works with `newdata` for `lf.vd()` terms
   (default or user-supplied `vd`, common `argvals`); before, it failed with
   "object 'X.arg' not found". For `type = "terms"`, the columns keep their
