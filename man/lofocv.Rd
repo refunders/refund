@@ -14,7 +14,7 @@ function coefficients.}
 
 \item{S1}{penalty matrix.}
 
-\item{argvals}{values where the functions are evaluated}
+\item{argvals}{increasing evaluation grid, or NULL for coefficients already transformed by the square root of the basis Gram matrix}
 
 \item{lamvec}{vector of candidate smoothing parameter values.  If
 \code{NULL}, smoothing parameter is chosen by \code{\link{optimize}}.}

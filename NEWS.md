@@ -143,6 +143,10 @@
   sets `discrete = TRUE` for non-Gaussian families.
 ## Bug fixes
 
+* Fixed OLS cross-validation in `fosr()` (#96). Previously scores could be
+  NA when curves outnumbered grid points. Scores now average integrated
+  squared errors over curves and no longer depend on row order. The score
+  scale and selected smoothing parameters may change.
 * **Fixed double application of sandwich corrections on recomputation.**
   Since `pffr()` defaults to `sandwich = "cluster"`, fitted objects carry
   robust matrices in `Vp`/`Vc`/`Ve` — which the sandwich estimators also use
