@@ -34,6 +34,7 @@ off_basis <- function(est, nbasis) {
 }
 
 test_that("fosr.vs() handles nbasis below the minimum of a cubic basis (#108)", {
+  skip_if_not_installed("grpreg")
   data <- fosr_vs_data()
   ref <- quiet_vs(Y ~ ., data = data, method = "grMCP", nbasis = 4)
   for (nb in 2:3) {
@@ -66,6 +67,7 @@ test_that("fosr.vs() handles nbasis below the minimum of a cubic basis (#108)", 
 })
 
 test_that("fosr.vs() uses nbasis basis functions and whole-function selection", {
+  skip_if_not_installed("grpreg")
   data <- fosr_vs_data()
   for (nb in 4:6) {
     expect_warning(

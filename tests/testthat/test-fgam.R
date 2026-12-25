@@ -277,6 +277,7 @@ local({
   })
 
   test_that("vis.fgam() plots the surface that mgcv computes", {
+    skip_if_not_installed("lattice")
     pdf(NULL)
     on.exit(dev.off())
 
@@ -407,6 +408,7 @@ local({
   })
 
   test_that("vis.fgam() plots quantile transformed terms on the quantile scale", {
+    skip_if_not_installed("lattice")
     pdf(NULL)
     on.exit(dev.off())
     fitq <- fgam(y ~ af(X, k = c(5, 5), Qtransform = TRUE) + z)

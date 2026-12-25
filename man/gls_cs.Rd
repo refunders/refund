@@ -25,7 +25,7 @@ called.}
 \item{Kt}{number of spline basis functions used to estimate coefficient functions}
 
 \item{basis}{basis type; options are "bs" for b-splines and "pbs" for periodic
-b-splines}
+b-splines (needs package \code{pbs})}
 
 \item{sigma}{optional covariance matrix used in GLS; if \code{NULL}, OLS will be
 used to estimated fixed effects, and the covariance matrix will be estimated from

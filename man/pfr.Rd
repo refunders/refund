@@ -16,7 +16,8 @@ or \code{{re}()}; also \code{mgcv}'s \code{{s}()},
 \item{fitter}{the name of the function used to estimate the model. Defaults
 to \code{{gam}} if the matrix of functional responses has less than 2e5
 data points and to \code{{bam}} if not. "gamm" (see \code{{gamm}})
-and "gamm4" (see \code{{gamm4}}) are valid options as well.}
+and "gamm4" (see \code{{gamm4}}, needs package \code{gamm4}) are valid
+options as well.}
 
 \item{method}{The smoothing parameter estimation method. Default is
 \code{"REML"}. For options, see \code{{gam}}.}

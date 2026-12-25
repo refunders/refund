@@ -101,7 +101,9 @@ fit <- fgam(y ~ af(X, k = c(8, 8), m = list(c(2, 3), c(2, 3)), bs = "ps"),
 
 ## perspective and contour plot of the fitted surface
 vis.fgam(fit)
-vis.fgam(fit, plot.type = 'contour')
+if (requireNamespace("lattice", quietly = TRUE)) {
+  vis.fgam(fit, plot.type = 'contour')
+}
 
 ## similar to Figure 5 from McLean et al.
 ## Bands seem too conservative in some cases

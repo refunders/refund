@@ -62,7 +62,7 @@ for a fast bivariate \emph{P}-spline smoothing (fbps) method used to estimate a 
 \item{mFPCA.npc}{pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.face}}
 
 \item{LongiModel.method}{model and estimation method for estimating covariance of estimated scores from a mFPCA step; 
-either KL expansion model or random effects model; defaults to fpca.sc}
+either KL expansion model or random effects model (\code{'lme'}, needs package \code{lme4}); defaults to fpca.sc}
 
 \item{sFPCA.pve}{proportion of variance explained for sFPCA step; used to choose the number of principal components; defaults to 0.95; see \command{fpca.sc}}
 

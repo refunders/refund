@@ -29,8 +29,8 @@
 ##' @param argvals the argument values of the function evaluations in \code{Y},
 #'  defaults to a equidistant grid from 0 to 1.
 ##' @param random.int If \code{TRUE}, the mean is estimated by
-##' \code{\link[gamm4]{gamm4}} with random intercepts. If \code{FALSE} (the
-##' default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
+##' \code{\link[gamm4]{gamm4}} with random intercepts, which
+##' needs package \code{gamm4}. If \code{FALSE} (the default), the mean is estimated by \code{\link[mgcv]{gam}} treating all the
 ##' data as independent.
 ##' @param nbasis number of B-spline basis functions used for estimation of the
 ##' mean function and bivariate smoothing of the covariance surface.
@@ -211,7 +211,6 @@
 ##' @export
 ##' @importFrom Matrix nearPD Matrix t as.matrix
 ##' @importFrom mgcv gam predict.gam
-##' @importFrom gamm4 gamm4
 fpca.sc <- function(
   Y = NULL,
   ydata = NULL,
@@ -234,6 +233,7 @@ fpca.sc <- function(
   if (!identical(integration, "trapezoidal")) {
     stop("fpca.sc: only integration = \"trapezoidal\" is supported.")
   }
+  if (center && random.int) check_suggested("gamm4", "random.int = TRUE")
 
   # if data.frame version of ydata is provided
   sparseOrNongrid <- !is.null(ydata)
@@ -258,7 +258,7 @@ fpca.sc <- function(
   if (center) {
     if (random.int) {
       ri_data <- data.frame(y = as.vector(Y), d.vec = d.vec, id = factor(id))
-      gam0 = gamm4(
+      gam0 = gamm4::gamm4(
         y ~ s(d.vec, k = nbasis),
         random = ~ (1 | id),
         data = ri_data

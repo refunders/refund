@@ -32,7 +32,7 @@
 #' @param mFPCA.npc pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.face}
 #' 
 #' @param LongiModel.method model and estimation method for estimating covariance of estimated scores from a mFPCA step; 
-#'                          either KL expansion model or random effects model; defaults to fpca.sc
+#'                          either KL expansion model or random effects model (\code{'lme'}, needs package \code{lme4}); defaults to fpca.sc
 #' @param sFPCA.pve proportion of variance explained for sFPCA step; used to choose the number of principal components; defaults to 0.95; see \command{fpca.sc} 
 #' @param sFPCA.nbasis number of B-spline basis functions used in sFPCA step for estimation of the mean function and bivariate smoothing of the covariance surface; defaults to 10; see \command{fpca.sc} 
 #' @param sFPCA.npc pre-specified value for the number of principal components; if given, it overrides \code{pve}; defaults to NULL; see \command{fpca.sc} 
@@ -57,7 +57,6 @@
 #' @references Park, S.Y. and Staicu, A.M. (2015). Longitudinal functional data analysis. Stat 4 212-226.
 #'
 #' 
-#' @importFrom lme4 lmer
 #' @importFrom mgcv gam s
 #' @importFrom splines spline.des
 #' @importFrom Matrix kronecker as.matrix
@@ -265,6 +264,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
   
   
   LongiModel.method <- match.arg(LongiModel.method)
+  if (LongiModel.method == 'lme') check_suggested("lme4", "LongiModel.method = \"lme\"")
 
   #######################################
   # Retriving info
@@ -355,7 +355,7 @@ fpca.lfda <- function(Y, subject.index, visit.index, obsT = NULL, funcArg = NULL
     lme.coef <- lme.pred <- lme.full.pred <- lme.fit <- list()
     for(k in seq_len(K.hat)){
       lme.dat <- data.frame(Y = fit1$scores[,k]/sqrt(M), X = Tij, subj = subject.index)
-      lme.fit0 <- lmer(Y ~ (X|subj), data=lme.dat, REML = TRUE)
+      lme.fit0 <- lme4::lmer(Y ~ (X|subj), data=lme.dat, REML = TRUE)
       lme.fit[[k]] <- lme.fit0
       lme.coef[[k]] <- coef(lme.fit0)
       lme.pred[[k]] <- fitted(lme.fit0)

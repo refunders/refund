@@ -10,7 +10,7 @@
 #' @param fitter the name of the function used to estimate the model. Defaults to \code{[mgcv]{gam}}
 #' if the matrix of functional responses has less than 2e5 data points and to
 #' \code{[mgcv]{bam}} if not. "gamm" (see \code{[mgcv]{gamm}}) and "gamm4"
-#' (see \code{[gamm4]{gamm4}}) are valid options as well.
+#' (see \code{[gamm4]{gamm4}}, needs package \code{gamm4}) are valid options as well.
 #' @param tensortype defaults to \code{[mgcv]{te}}, other valid option is \code{[mgcv]{t2}}
 #' @param ... additional arguments that are valid for \code{[mgcv]{gam}} or \code{[mgcv]{bam}}; for example,
 #' specify a \code{gamma} > 1 to increase amount of smoothing when using GCV to choose smoothing
@@ -27,8 +27,6 @@
 #' @author Mathew W. McLean \email{mathew.w.mclean@@gmail.com} and Fabian Scheipl
 #' @seealso \code{{af}}, \code{{lf}}, \code{{predict.fgam}}, \code{{vis.fgam}}
 #' @importFrom mgcv gam gam.fit3 bam s te t2
-#' @importFrom gamm4 gamm4
-#' @importFrom lme4 lmer
 #' @importFrom stats terms.formula
 #' @export
 #' @examples
@@ -93,13 +91,17 @@
 #' vis.fgam(fit, af.term = "X_2", plot.type = "contour")
 fgam <- function(formula, fitter = NA, tensortype = c('te', 't2'), ...) {
   tensortype <- as.symbol(match.arg(tensortype))
+  if (identical(as.character(fitter), "gamm4")) {
+    check_suggested("gamm4", "fitter = \"gamm4\"")
+    gamm4 <- gamm4::gamm4 # looked up by name below
+  }
   dots <- eval_fitter_args(
     as.list(match.call(expand.dots = FALSE)$...),
     parent.frame()
   )
   if (length(dots)) {
     validDots <- if (!is.na(fitter) && fitter == "gamm4") {
-      c(names(formals(gamm4)), names(formals(lmer)))
+      c(names(formals(gamm4)), names(formals(lme4::lmer)))
     } else {
       c(names(formals(gam)), names(formals(gam.fit3)))
     }

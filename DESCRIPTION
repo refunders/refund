@@ -31,27 +31,26 @@ Depends:
 Imports:
     fda,
     Matrix,
-    lattice,
     boot,
     mgcv (>= 1.9),
     MASS,
-    magic,
     nlme,
-    gamm4,
-    lme4,
-    RLRsim,
     splines,
-    grpreg,
-    ggplot2,
     stats,
-    pbs,
     methods
 Suggests:
-    knitr,
-    numDeriv,
-    RColorBrewer,
     clubSandwich,
+    gamm4,
+    ggplot2,
+    grpreg,
+    knitr,
+    lattice,
+    lme4,
+    numDeriv,
+    pbs,
+    RColorBrewer,
     reshape2,
+    RLRsim,
     rmarkdown,
     sandwich,
     testthat,
@@ -99,6 +98,7 @@ Collate:
     'lpeer.R'
     'lpfr.R'
     'quadWeights.R'
+    'suggested-packages.R'
     'lw.test.R'
     'osplinepen2d.R'
     'parse.predict.pfr.R'

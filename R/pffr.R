@@ -163,7 +163,8 @@
 #'   Defaults to \code{\link[mgcv]{gam}} if the matrix of functional responses
 #'   has less than \code{2e5} data points and to \code{\link[mgcv]{bam}} if not.
 #'   \code{'\link[mgcv]{gamm}'}, \code{'\link[gamm4]{gamm4}'} and
-#'   \code{'\link[mgcv]{jagam}'} are valid options as well. See Details for
+#'   \code{'\link[mgcv]{jagam}'} are valid options as well
+#'   (the second needs package \code{gamm4}). See Details for
 #'   \code{'\link[gamm4]{gamm4}'} and \code{'\link[mgcv]{jagam}'}.
 #' @param data an (optional) \code{data.frame} containing the data. Can also be
 #'   a named list for regular data. Functional covariates have to be supplied as
@@ -349,8 +350,6 @@
 #'   \doi{10.1177/1471082X16681317}
 #' @export
 #' @importFrom mgcv ti jagam gam gam.fit3 bam gamm
-#' @importFrom gamm4 gamm4
-#' @importFrom lme4 lmer
 #' @examples
 #' ###############################################################################
 #' # univariate model:
@@ -443,6 +442,10 @@ pffr <- function(
         call. = FALSE
       )
     }
+  }
+  if (identical(as.character(algorithm), "gamm4")) {
+    check_suggested("gamm4", "algorithm = \"gamm4\"")
+    gamm4 <- gamm4::gamm4 # called by name in prep$new_call
   }
   cluster_value <- if (missing(cluster)) NULL else
     eval(
