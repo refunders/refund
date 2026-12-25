@@ -226,15 +226,6 @@ vb_mult_wish = function(
     T.BZ.Z = Theta %*% mu.q.BZ %*% t(Z.des)
     within.cur = Xi %*% beta.cur
     Y.between = Y - within.cur
-    ## Var(BW Xi_ij), summed over curves
-    var.within = matrix(0, Kt, Kt)
-    for (k in 1:p) {
-      for (l in 1:p) {
-        var.within = var.within +
-          XitXi[k, l] *
-            sigma.q.BW[(Kt * (k - 1) + 1):(Kt * k), (Kt * (l - 1) + 1):(Kt * l)]
-      }
-    }
 
     mu.q.v = v + IJ
     mu.q.Psi = Psi +
@@ -254,7 +245,7 @@ vb_mult_wish = function(
         D,
         D
       ) +
-      Theta %*% var.within %*% t(Theta)
+      Theta %*% sum_var_coef(sigma.q.BW, XitXi) %*% t(Theta)
 
     inv.sig = solve(mu.q.Psi / mu.q.v)
 

@@ -1,5 +1,12 @@
 # refund (development version)
 
+* `vb_cs_wish()` (`bayes_fosr(cov.method = "Wishart")` without random effects)
+  used the number of curves instead of the cross product of the design matrix in
+  the update of the residual covariance (#163). The residual covariance was too
+  large, by orders of magnitude for covariates with values much smaller than 1,
+  which also distorted the estimated coefficients. **Numerical results change**.
+  Changes are small for a single covariate with mean 0 and variance 1. Credible
+  intervals now agree with those of `gibbs_cs_wish()`.
 * `lf()`, `af()`, `lf.vd()` and the deprecated `lf_old()` and `af_old()` used
   Simpson weights for equidistant grids also if `argvals` were not equidistant
   (#145). For `argvals = u^2` with equidistant `u`, `f(t) = t` was integrated to

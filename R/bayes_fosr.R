@@ -241,6 +241,30 @@ split_design <- function(X, subject) {
   list(between = first + means, within = X - means[subject, , drop = FALSE])
 }
 
+#' Sum of posterior covariances of linear combinations of coefficient vectors
+#'
+#' For a matrix `B` of spline coefficients (one column for each fixed effect) and
+#' a design matrix `X` with rows `x_i`, the variational updates of variance
+#' parameters contain the sum over `i` of `Var(B x_i)`. The covariances between
+#' the coefficients of different fixed effects are needed for this.
+#'
+#' @param sigma Covariance matrix of `as.vector(B)`.
+#' @param XtX The cross product of `X`.
+#' @returns A square matrix with `nrow(B)` rows.
+#' @noRd
+sum_var_coef <- function(sigma, XtX) {
+  p <- ncol(XtX)
+  K <- ncol(sigma) / p
+  ret <- matrix(0, K, K)
+  for (k in seq_len(p)) {
+    for (l in seq_len(p)) {
+      ret <- ret +
+        XtX[k, l] * sigma[seq_len(K) + K * (k - 1), seq_len(K) + K * (l - 1)]
+    }
+  }
+  ret
+}
+
 ###############################################################
 ###############################################################
 ###############################################################

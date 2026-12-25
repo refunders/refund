@@ -187,25 +187,7 @@ vb_cs_wish = function(
       t(Y) %*% t(T.BW.W) -
       T.BW.W %*% Y +
       T.BW.W %*% t(T.BW.W) +
-      matrix(
-        apply(
-          sapply(
-            1:p,
-            function(u)
-              I *
-                Theta %*%
-                  sigma.q.BW[
-                    (Kt * (u - 1) + 1):(Kt * u),
-                    (Kt * (u - 1) + 1):(Kt * u)
-                  ] %*%
-                  t(Theta)
-          ),
-          1,
-          sum
-        ),
-        D,
-        D
-      )
+      Theta %*% sum_var_coef(sigma.q.BW, crossprod(W.des)) %*% t(Theta)
 
     inv.sig = solve(mu.q.Psi / mu.q.v)
 

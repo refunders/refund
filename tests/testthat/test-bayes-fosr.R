@@ -311,3 +311,44 @@ test_that("multilevel fitters find variables outside of data frames (#159)", {
   expect_error(bayes_fosr(Y ~ x + re(id)), "Variable lengths differ")
   expect_error(vb_mult_fpca(Y ~ x), "exactly one random intercept")
 })
+
+test_that("sum_var_coef() uses all covariances of the coefficients (#162, #163)", {
+  set.seed(163)
+  X <- cbind(1, rnorm(6, 3), rnorm(6, -2, 5))
+  sigma <- crossprod(matrix(rnorm(12 * 12), 12))
+  # B x_i = (x_i' %x% I) vec(B)
+  ref <- matrix(0, 4, 4)
+  for (i in 1:6) {
+    A <- t(X[i, ]) %x% diag(4)
+    ref <- ref + A %*% sigma %*% t(A)
+  }
+  expect_equal(sum_var_coef(sigma, crossprod(X)), ref)
+})
+
+test_that("vb_cs_wish() is correct for covariates on any scale (#163)", {
+  set.seed(163)
+  n <- 40
+  s <- seq(0, 1, length.out = 12)
+  x <- rnorm(n)
+  Y <- rep(1, n) %o% (1 + s) +
+    x %o% (2 + s) +
+    rnorm(n, sd = 0.5) %o% cos(pi * s) +
+    matrix(rnorm(n * 12, sd = 0.3), n)
+  for (scale in c(0.01, 1, 100)) {
+    dat <- data.frame(x = x * scale)
+    dat$Y <- Y
+    vb <- vb_cs_wish(Y ~ x, data = dat, verbose = FALSE)
+    gibbs <- gibbs_cs_wish(
+      Y ~ x,
+      data = dat,
+      verbose = FALSE,
+      N.iter = 300,
+      N.burn = 100,
+      SEED = 1
+    )
+    width <- gibbs$beta.UB - gibbs$beta.LB
+    expect_lt(max(abs(vb$beta.hat - gibbs$beta.hat) / width), 0.1)
+    ratio <- rowMeans(vb$beta.UB - vb$beta.LB) / rowMeans(width)
+    expect_true(all(ratio > 0.8 & ratio < 1.2), info = scale)
+  }
+})
