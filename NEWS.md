@@ -1,5 +1,16 @@
 # refund (development version)
 
+* `fosr(method = "GLS", cov.method = "mod.chol")` prewhitened responses and
+  design matrix with the transpose of the required root of the estimated
+  precision matrix. The root from the modified Cholesky decomposition is not
+  symmetric, so the transformed residuals were still correlated and the fit was
+  not the GLS fit. **Numerical results change** for `cov.method = "mod.chol"`
+  only; `cov.method = "naive"` (the default) uses a symmetric root and is
+  unchanged. For the `CanadianWeather` example on the help page with
+  `cov.method = "mod.chol"`, coefficient functions change by at most 2.7 degrees
+  (root mean square 0.9), and their mean standard error from 1.49 to 1.05 (in
+  addition to the change of the smoothing parameter criterion below).
+
 * `fosr()` now uses `gam.method` to select smoothing parameters. The argument
   was only stored in `fit$method` and never passed to `mgcv`, so that the
   documented default `"REML"` in fact used generalized cross-validation (or

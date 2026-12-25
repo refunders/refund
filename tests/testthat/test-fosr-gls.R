@@ -293,3 +293,105 @@ test_that("fosr() uses gam.method for GLS and mixed models, not for OLS", {
     expect_equal(ols[[what]], ols_gcv[[what]])
   }
 })
+
+# closed-form GLS estimate for given residual covariance <Sigma>, smoothing
+# parameters by REML; pointwise standard errors from the Bayesian covariance
+gls_ref <- function(Y, X, B, S, Sigma) {
+  R <- chol(solve(Sigma)) # t(R) %*% R = Sigma^{-1}
+  ystar <- as.vector(R %*% t(Y))
+  Xstar <- X %x% (R %*% B)
+  ref <- mgcv::gam(ystar ~ Xstar - 1, paraPen = list(Xstar = S), method = "REML")
+  A <- crossprod(X) %x% (t(B) %*% solve(Sigma) %*% B) +
+    Reduce(`+`, Map(`*`, ref$sp, S))
+  rhs <- as.vector(t(B) %*% solve(Sigma) %*% t(Y) %*% X)
+  Bq <- diag(ncol(X)) %x% B
+  list(est = B %*% matrix(solve(A, rhs), ncol(B)),
+    se = matrix(sqrt(ref$sig2 * diag(Bq %*% solve(A, t(Bq)))), nrow(B)))
+}
+
+test_that("fosr() GLS with cov.method = 'mod.chol' whitens a known covariance", {
+  set.seed(5)
+  n <- 40; d <- 12; nb <- 7
+  tt <- seq(0, 1, length = d)
+  # heteroscedastic AR(1): tridiagonal precision, Cholesky root not symmetric
+  Sigma <- outer(1:d, 1:d, function(i, j) sqrt(i * j) * 0.8^abs(i - j))
+  X <- cbind(1, scale(rnorm(n)))
+  # errors with sample covariance exactly Sigma, orthogonal to the covariates
+  E <- qr.resid(qr(X), matrix(rnorm(n * d), n))
+  E <- sqrt(n - 1) * qr.Q(qr(E)) %*% chol(Sigma)
+  expect_equal(cov(E), Sigma)
+  bss <- fda::create.bspline.basis(c(0, 1), nbasis = nb, norder = 4)
+  B <- fda::eval.basis(tt, bss)
+  Y <- X %*% matrix(rnorm(2 * nb, sd = 1), 2) %*% t(B) + E
+  # (almost) unpenalized initial fit, so that its residuals are E
+  init <- fosr(Y = Y, X = X, method = "GLS", nbasis = nb, multi.sp = FALSE,
+    lambda = 1e-10, max.iter = 0)
+  expect_equal(unname(init$resid), unname(E), tolerance = 1e-6)
+
+  S <- list(diag(2) %x% fda::getbasispenalty(bss, 2))
+  ref <- gls_ref(Y, X, B, S, Sigma)
+  for (cov.method in c("mod.chol", "naive")) {
+    capture.output(gls <- suppressWarnings(
+      fosr(Y = Y, X = X, method = "GLS", nbasis = nb, multi.sp = FALSE,
+        lambda = 1e-10, cov.method = cov.method)
+    ))
+    expect_equal(unname(gls$est.func), unname(ref$est), tolerance = 1e-4)
+    # invariant to the factor (n - 1) / n of the "naive" covariance
+    expect_equal(unname(gls$se.func), unname(ref$se), tolerance = 1e-3)
+  }
+  # the weights matter: this is not the working independence estimate
+  ols <- gls_ref(Y, X, B, S, diag(d))
+  expect_gt(max(abs(ols$est - ref$est)), 0.05)
+})
+
+test_that("fosr() GLS with cov.method = 'mod.chol' uses the banded precision estimate", {
+  dat <- fosr_gls_data(n = 40)
+  X <- model.matrix(~ g + x, dat)
+  nb <- 7
+  n <- nrow(X)
+  # modified Cholesky estimate from the sample covariance: regressions on the
+  # (at most) <band> preceding values
+  banded_cov <- function(C, band) {
+    d <- ncol(C)
+    TT <- diag(d)
+    D <- diag(C)
+    for (k in 2:d) {
+      idx <- max(1, k - band):(k - 1)
+      phi <- solve(C[idx, idx], C[idx, k])
+      TT[k, idx] <- -phi
+      D[k] <- C[k, k] - sum(phi * C[idx, k])
+    }
+    solve(t(TT) %*% diag(1 / D) %*% TT)
+  }
+  pens <- function(P) lapply(1:3, function(j) {
+    E <- matrix(0, 3, 3)
+    E[j, j] <- 1
+    E %x% P
+  })
+  get_band <- function(out) as.numeric(gsub("[^0-9]", "", out[1]))
+
+  # raw data
+  out <- capture.output(gls <- fosr(Y = dat$Y, X = X, method = "GLS",
+    nbasis = nb, cov.method = "mod.chol"))
+  init <- fosr(Y = dat$Y, X = X, method = "GLS", nbasis = nb, max.iter = 0)
+  bss <- fda::create.bspline.basis(c(0, 1), nbasis = nb, norder = 4)
+  B <- fda::eval.basis(gls$argvals, bss)
+  Sigma <- banded_cov(cov(dat$Y - init$yhat), get_band(out))
+  ref <- gls_ref(dat$Y, X, B, pens(fda::getbasispenalty(bss, 2)), Sigma)
+  expect_equal(unname(gls$est.func), unname(ref$est), tolerance = 1e-3)
+  expect_equal(unname(gls$se.func), unname(ref$se), tolerance = 1e-3)
+
+  # functional data objects: coefficients transformed by the root of the gram matrix
+  Yfd <- fda::smooth.basis(gls$argvals, t(dat$Y), bss)$fd
+  out <- capture.output(gls <- fosr(fdobj = Yfd, X = X, method = "GLS",
+    cov.method = "mod.chol", argvals = gls$argvals))
+  init <- fosr(fdobj = Yfd, X = X, method = "GLS", max.iter = 0)
+  eJ <- eigen(fda::getbasispenalty(bss, 0), symmetric = TRUE)
+  J12 <- eJ$vectors %*% diag(sqrt(eJ$values)) %*% t(eJ$vectors)
+  resid <- t(Yfd$coefs - init$yhat$coefs) %*% J12
+  Sigma <- banded_cov(cov(resid), get_band(out))
+  ref <- gls_ref(t(Yfd$coefs) %*% J12, X, J12, pens(fda::getbasispenalty(bss, 2)),
+    Sigma)
+  expect_equal(unname(gls$est.func), unname(B %*% solve(J12, ref$est)),
+    tolerance = 1e-3)
+})
