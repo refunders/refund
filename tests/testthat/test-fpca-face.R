@@ -31,6 +31,27 @@ test_that("fpca.face() returns matrices and its grid, also for one component (#9
   expect_equal(fpca.face(d$Y, knots = 10)$argvals, (1:30) / 30 - 1 / 60)
 })
 
+test_that("fpca.face(var = TRUE) returns the conditional covariance of the fitted curves (#97)", {
+  d <- face_sim()
+  f <- fpca.face(d$Y, argvals = d$tt, knots = 15, npc = 2, var = TRUE, center = FALSE)
+  # closed form sigma^2 Phi (Phi'Phi + sigma^2 Lambda^-1)^-1 Phi', with Lambda the
+  # variances of the returned scores
+  Phi <- f$efunctions
+  V <- f$sigma2 * Phi %*% solve(crossprod(Phi) + f$sigma2 * diag(1 / f$evalues)) %*% t(Phi)
+  expect_equal(f$VarMats[[1]], V)
+  expect_equal(f$VarMats[[150]], V)
+  expect_equal(f$diag.var, matrix(diag(V), 150, 50, byrow = TRUE))
+  # it agrees with the same quantity from fpca.sc() ...
+  s <- fpca.sc(d$Y, argvals = d$tt, npc = 2, var = TRUE, center = FALSE)
+  expect_equal(mean(f$diag.var), mean(s$diag.var), tolerance = 0.15)
+  # ... and with the actual error of the fitted curves: pointwise 95% intervals
+  # covered the true curves in only 46% of all points before the fix
+  expect_equal(mean(f$diag.var), mean((f$Yhat - d$X)^2), tolerance = 0.35)
+  coverage <- mean(abs(f$Yhat - d$X) < qnorm(0.975) * sqrt(f$diag.var))
+  expect_gt(coverage, 0.88)
+  expect_lt(coverage, 0.99)
+})
+
 test_that("fpca.face() imputes missing values (#97)", {
   d <- face_sim(n = 80, D = 40, sigma = 0.2)
   Ymiss <- d$Y

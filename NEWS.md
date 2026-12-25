@@ -1,13 +1,23 @@
 # refund (development version)
 
+* `fpca.face(var = TRUE)` returned variances of the fitted curves that were
+  too small (#97): the covariance in `VarMats` and `diag.var` was computed as
+  `sigma2 * Phi (Phi'Phi + sigma2 * Lambda / J)^-1 Phi'` instead of
+  `sigma2 * Phi (Phi'Phi + sigma2 * Lambda^-1)^-1 Phi'`, with `Lambda` the
+  returned `evalues` and `J` the number of grid points. **`VarMats`,
+  `diag.var` and `crit.val` change**; `Yhat`, `scores`, `efunctions`,
+  `evalues` and `sigma2` do not. In a simulation with two components and
+  error standard deviation 2, pointwise 95% intervals `Yhat +/- 1.96 *
+  sqrt(diag.var)` covered the true curves at 46% of all points before and at
+  about 92% after the fix; the result now agrees with `fpca.sc(var = TRUE)`.
+
 * `fpca.face()` now has a Details section describing what is estimated, the
   role of the smoothing arguments, the selection of the number of components,
   and the handling of missing values (#97). Supplying `ydata` is now an error
   that points to `fpca.sc()` and `face::face.sparse()`: irregular data were
   never supported, `ydata` was silently ignored if `Y` was also given.
   `efunctions` and `scores` are now always matrices (they were vectors for a
-  single component, which broke `var = TRUE` and callers using `ncol()`), and
-  `argvals` is returned. The documentation of `npc` described a rule the
+  single component), and `argvals` is returned. The documentation of `npc` described a rule the
   function does not use.
 
 * The trapezoidal rule is now implemented once, in the internal helper

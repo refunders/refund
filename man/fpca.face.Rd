@@ -56,7 +56,7 @@ principal components.}
 default), the number is chosen by \code{pve}.}
 
 \item{var}{logical; should the error variance and an estimate of the
-covariance of the fitted curves be returned?}
+covariance of the fitted curves be returned? See Details.}
 
 \item{simul}{logical; if \code{TRUE} curves will we simulated using
 Monte Carlo to obtain an estimate of the \code{sim.alpha} quantile at each
@@ -186,6 +186,18 @@ imputed values are then replaced by their predictions from the fitted FPCA
 model and the model is refitted, until the smoothed data change by at most
 2\% in Frobenius norm or 100 iterations are reached; the smoothing
 parameter is kept at its value from the first iteration.
+
+\strong{Variability estimates.} If \code{var = TRUE}, \code{VarMats}
+contains the conditional covariance of the fitted curve given the data,
+\eqn{\hat\sigma^2 \Phi (\Phi^\top\Phi + \hat\sigma^2 \Lambda^{-1})^{-1}
+\Phi^\top}{sigma^2 Phi (Phi'Phi + sigma^2 Lambda^-1)^-1 Phi'} with
+\eqn{\Lambda}{Lambda} the diagonal matrix of \code{evalues}, as in
+\code{\link{fpca.sc}}. Because all curves share the grid, this matrix is
+the same for every curve. It treats the estimated mean, eigenfunctions,
+eigenvalues and error variance as known. If additionally \code{simul =
+TRUE}, \code{crit.val} holds critical values for simultaneous bands of the
+form \code{Yhat +/- crit.val * sqrt(diag.var)}, obtained from 2500 draws
+from that covariance.
 
 \strong{Scaling.} \code{argvals} is used to place the knots and to smooth
 the mean function, but not as a quadrature grid: the columns of
