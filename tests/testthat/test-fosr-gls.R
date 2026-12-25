@@ -2,6 +2,18 @@
 # matrix, so fosr() with several smoothing parameters either failed with
 # "subscript out of bounds" or silently left terms unpenalized.
 
+# The data sets here are too small for the naive covariance estimate, which gives
+# a warning (tested at the end of this file, #148).
+fosr <- function(...) {
+  withCallingHandlers(
+    refund::fosr(...),
+    warning = function(w) {
+      if (grepl("cov.method = \"naive\" are too small", conditionMessage(w),
+        fixed = TRUE)) invokeRestart("muffleWarning")
+    }
+  )
+}
+
 # penalized least squares, optionally subject to C %*% b = 0 (solved in an
 # orthonormal basis N of the null space of C, obtained from the SVD)
 pls_ref <- function(y, X, S, lambda, C = NULL) {
@@ -394,4 +406,38 @@ test_that("fosr() GLS with cov.method = 'mod.chol' uses the banded precision est
     Sigma)
   expect_equal(unname(gls$est.func), unname(B %*% solve(J12, ref$est)),
     tolerance = 1e-3)
+})
+
+test_that("standard errors of GLS fits treat the estimated covariance as known (#148)", {
+  dat <- fosr_gls_data()
+  nb <- 7
+  gls <- fosr(Y ~ g + x, data = dat, method = "GLS", nbasis = nb)
+  init <- fosr(Y ~ g + x, data = dat, method = "GLS", nbasis = nb, max.iter = 0)
+  X <- model.matrix(~ g + x, dat)
+  n <- nrow(X)
+  bss <- fda::create.bspline.basis(c(0, 1), nbasis = nb, norder = 4)
+  B <- fda::eval.basis(gls$argvals, bss)
+  Sinv <- solve(cov(dat$Y - init$yhat) * (n - 1) / n)
+  S <- lapply(1:3, function(j) diag(1:3 == j) %x% fda::getbasispenalty(bss, 2))
+  R <- chol(Sinv)
+  ref <- mgcv::gam(as.vector(R %*% t(dat$Y)) ~ X_w - 1,
+    data = list(X_w = X %x% (R %*% B)), paraPen = list(X_w = S), method = "REML")
+  # posterior covariance for prior precision sum_j lambda_j S_j / sigma^2
+  V <- ref$sig2 * solve(crossprod(X) %x% (t(B) %*% Sinv %*% B) +
+    Reduce(`+`, Map(`*`, ref$sp, S)))
+  se <- sqrt(diag((diag(3) %x% B) %*% V %*% t(diag(3) %x% B)))
+  expect_equal(unname(gls$se.func), matrix(se, ncol = 3), tolerance = 1e-4)
+})
+
+test_that("fosr() warns about standard errors for poorly estimated covariances (#148)", {
+  fit <- function(n, ...) {
+    dat <- fosr_gls_data(n = n, d = 8)
+    refund::fosr(Y ~ g + x, data = dat, nbasis = 5, ...)
+  }
+  expect_warning(fit(39, method = "GLS"), "estimated from only 39 curves")
+  expect_no_warning(fit(40, method = "GLS"))
+  expect_no_warning(fit(39, method = "OLS"))
+  expect_no_warning(capture.output(
+    fit(39, method = "GLS", cov.method = "mod.chol")
+  ))
 })

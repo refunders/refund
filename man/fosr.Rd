@@ -157,6 +157,26 @@ the p-value for a sphericity test (Ledoit and Wolf, 2002) applied to the
 assumption is sometimes inappropriate, e.g., for periodic functional
 responses.
 
+\strong{Standard errors of GLS fits.} For \code{method = "GLS"},
+\code{se.func} is derived from the Bayesian posterior covariance of the
+coefficients in the penalized regression for the prewhitened data (see
+\code{\link[mgcv]{vcov.gam}}), in which the estimated residual covariance
+matrix is treated as known. This is adequate if it is estimated well: in
+simulations with \eqn{d = 20} grid points, intervals \code{est.func +/- 2 *
+se.func} had an average pointwise coverage of 0.94-0.95 for \eqn{n = 30}
+curves if the true covariance was plugged in. With \code{cov.method =
+"naive"}, however, coverage was 0.67 for \eqn{n = 25}, 0.73-0.74 for
+\eqn{n = 30}, 0.80 for \eqn{n = 40}, 0.86 for \eqn{n = 60}, 0.89-0.92 for
+\eqn{n = 100} and 0.93 for \eqn{n = 200}: the fit adapts to the errors of
+the estimated covariance, so the coefficients are more variable and their
+estimated variances smaller than with the true one. What matters is the ratio
+of \eqn{n} to \eqn{d}: coverage was also 0.62 for \eqn{n = 50, d = 40}. There
+is a warning if \eqn{n < 5d}. In these cases, \code{method = "OLS"} is
+preferable: its coverage was 0.91-0.93 for \eqn{n = 30} and 0.93-0.95 for
+\eqn{n = 100}, and its estimates were at least as precise as the GLS
+estimates for \eqn{n = 30}. Results for \code{cov.method = "mod.chol"} were in
+between (0.89-0.92 for \eqn{n = 30}).
+
 There are three types of values for argument \code{lambda}:\enumerate{\item
 if \code{NULL}, the smoothing parameter is estimated by
 \code{[mgcv]{gam}} (package \pkg{mgcv}) if \code{method = "GLS"}, or

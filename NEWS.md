@@ -1,5 +1,11 @@
 # refund (development version)
 
+* `fosr(method = "GLS", cov.method = "naive")` now warns that its standard errors
+  are too small if there are fewer than five curves per grid point (or basis
+  function, for `fdobj`) (#148). The formula is correct for a known residual
+  covariance, but not for the noisy estimate used here. `?fosr` gives coverage
+  rates from simulations and recommends `method = "OLS"` in such cases. Results
+  do not change.
 * `fpca.face()` for curves with missing values (#156): the smoothing splines used
   as starting values for the imputation could take huge values within gaps, from
   which the iterations did not recover (`sigma2 = 0` and useless fits, without a
