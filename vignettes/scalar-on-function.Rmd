@@ -1,0 +1,359 @@
+---
+title: "Scalar-on-function regression with pfr()"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Scalar-on-function regression with pfr()}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 3.5)
+```
+
+`pfr()` fits regression models with a scalar response and functional covariates. This
+vignette gives the models in formulas, shows how they are turned into a penalized
+regression that is fitted by mgcv, and checks numerically that the fitted values are
+what the formulas say.
+
+We use the first visits of the multiple sclerosis patients in the `DTI` data. The response $y_i$ is the
+score in a cognitive test (`pasat`), the functional covariate $X_i(t)$ is the fractional
+anisotropy at position $t \in [0,1]$ along the corpus callosum (`cca`), on 93 equidistant points.
+
+```{r}
+library(refund)
+data(DTI)
+dti <- DTI[DTI$visit == 1 & DTI$case == 1 & complete.cases(DTI$cca), ]
+X <- unclass(dti$cca)
+n <- nrow(X)
+D <- ncol(X)
+tt <- seq(0, 1, length.out = D)
+
+# stops if two results do not agree
+agree <- function(x, y, tol = 1e-8) {
+  stopifnot(isTRUE(all.equal(as.vector(x), as.vector(y), tolerance = tol)))
+  TRUE
+}
+```
+
+## The functional linear model
+
+$$
+y_i = \alpha + \int_0^1 X_i(t)\beta(t)\,dt + \epsilon_i, \qquad
+\epsilon_i \text{ i.i.d. } N(0, \sigma^2).
+$$
+
+The coefficient function $\beta$ weights the positions $t$: replacing $X_i$ by $X_i + \delta$
+changes the expected response by $\int \delta(t)\beta(t)\,dt$.
+
+```{r}
+fit <- pfr(pasat ~ lf(cca), data = dti)
+```
+
+### From the integral to a weighted sum
+
+`lf()` replaces the integral by a quadrature formula with weights $l_j$,
+
+$$
+\int_0^1 X_i(t)\beta(t)\,dt \approx \sum_{j=1}^{D} l_j X_i(t_j)\beta(t_j).
+$$
+
+By default (`integration = "simpson"`) these are the composite Simpson weights for an equidistant
+grid with an odd number of points and spacing $h$,
+$l = \frac{h}{3}(1, 4, 2, 4, \dots, 2, 4, 1)$. (For an even number of points the last three intervals
+use the 3/8 rule.) Simpson weights are not correct for grids that are
+not equidistant, and `lf()` does not check this. Use `integration = "trapezoidal"` for such grids.
+
+```{r}
+h <- 1 / (D - 1)
+l <- h / 3 * c(1, rep(c(4, 2), length.out = D - 2), 1)
+sum(l)
+
+alpha <- coef(fit, select = 0)[1]
+beta <- coef(fit, n = D)     # beta(t) on the grid of the data
+agree(fitted(fit), alpha + X %*% (l * beta$value))
+```
+
+### Penalized estimation
+
+$\beta$ is expanded in a spline basis, $\beta(t) = \sum_{k=1}^K b_k(t)\gamma_k$. The model then is a linear
+model with design matrix entries $\sum_j l_j X_i(t_j)b_k(t_j)$, one column per basis function. The
+coefficients minimize the penalized least squares criterion
+
+$$
+\sum_{i=1}^n \Bigl\{y_i - \alpha - \sum_j l_jX_i(t_j)\beta(t_j)\Bigr\}^2 + \lambda\int \beta''(t)^2\,dt.
+$$
+
+The smoothing parameter $\lambda$ is estimated by REML unless another `method` is specified. This penalty and a basis
+of dimension $K = 10$ are the defaults of mgcv's `s()` (thin plate regression splines). Other bases and penalties are chosen
+by handing over the arguments of `s()`, e.g. `lf(cca, bs = "ps", k = 20, m = c(2, 1))` for cubic
+P-splines with a first order difference penalty. For generalized responses (argument `family`) the sum of squares
+is replaced by the deviance.
+
+In mgcv these are "linear functional terms": a smooth `s(T, by = LX)`, in which
+`T` and `LX` are $n \times D$ matrices with entries $t_j$ and $l_jX_i(t_j)$, contributes
+$\sum_j l_jX_i(t_j)\beta(t_j)$ to the linear predictor. `pfr()` constructs these matrices and calls `gam()`:
+
+```{r}
+T <- matrix(tt, n, D, byrow = TRUE)
+LX <- sweep(X, 2, l, "*")
+fit_mgcv <- mgcv::gam(dti$pasat ~ s(T, by = LX), method = "REML")
+agree(fitted(fit), fitted(fit_mgcv))
+```
+
+There is no sum-to-zero constraint on $\hat\beta$, because its level is identified by the data: a
+constant added to $\beta$ changes the linear predictor by a multiple of $\int X_i(t)\,dt$.
+
+### The null space of the penalty
+
+The penalty is zero for linear functions $\beta(t) = a + bt$. For
+$\lambda\to\infty$ the estimate is therefore not zero, but the least squares estimate in the model with a
+linear coefficient function, i.e. in a linear model with the two covariates $\int X_i(t)\,dt$ and
+$\int tX_i(t)\,dt$. A first order penalty would shrink towards a constant $\beta$, and thus
+towards a model in which only $\int X_i(t)\,dt$ matters.
+
+```{r}
+fit_inf <- pfr(pasat ~ lf(cca, sp = 1e10), data = dti)
+fit_lin <- lm(dti$pasat ~ I(X %*% l) + I(X %*% (l * tt)))
+agree(fitted(fit_inf), fitted(fit_lin), tol = 1e-5)
+```
+
+With these data the REML estimate is almost at this limit. The effective degrees of freedom of
+$\hat\beta$ are close to 2, the dimension of the null space:
+
+```{r}
+c(edf = sum(fit$edf[-1]), null_space = fit$smooth[[1]]$null.space.dim)
+agree(fitted(fit), fitted(fit_lin), tol = 1e-2)
+```
+
+An almost linear $\hat\beta$ is thus partly a consequence of the choice of the penalty. It
+means that the data contain no evidence for deviations from linearity that are strong enough for REML to
+reduce $\lambda$, not that $\beta$ was shown to be linear.
+
+### Extracting and plotting the coefficient function
+
+`coef()` evaluates $\hat\beta$ on a grid and returns pointwise standard errors, by default based on a covariance matrix that
+includes the uncertainty about $\lambda$ (`useVc = TRUE`). `coef(fit, select = 0)` returns the raw coefficients including
+$\hat\alpha$. `plot()` shows $\hat\beta$ with a band of $\pm 2$ standard errors that treat $\lambda$ as known.
+
+```{r, fig.alt = "Estimated coefficient function with pointwise intervals."}
+head(beta, 3)
+par(mar = c(4, 5, 1, 1))
+plot(fit, xlab = "t", ylab = expression(hat(beta)(t)), rug = FALSE)
+abline(h = 0, lty = 3)
+```
+
+## Prediction, link functions
+
+New functional covariates are supplied as matrices with one curve per row, on the same grid as in the
+fit. The new curves enter the same quadrature formula:
+
+```{r}
+new <- list(cca = X[1:5, ] + 0.02)
+agree(predict(fit, newdata = new), alpha + (X[1:5, ] + 0.02) %*% (l * beta$value))
+```
+
+In a generalized functional linear model $g\{E(y_i)\} = \eta_i = \alpha + \int X_i(t)\beta(t)\,dt$. As in mgcv, `predict()`
+returns $\hat\eta_i$ by default (`type = "link"`); `type = "response"` gives $g^{-1}(\hat\eta_i)$. We
+illustrate this with a logistic regression for the disease status (1: patient, 0: healthy control):
+
+```{r}
+both <- DTI[DTI$visit == 1 & complete.cases(DTI$cca), ]
+fit_logit <- pfr(case ~ lf(cca), data = both, family = binomial())
+new <- list(cca = both$cca[1:3, ])
+eta <- predict(fit_logit, newdata = new)
+beta_logit <- coef(fit_logit, n = D)$value
+agree(eta, coef(fit_logit, select = 0)[1] + unclass(new$cca) %*% (l * beta_logit))
+agree(predict(fit_logit, newdata = new, type = "response"), plogis(eta))
+```
+
+## Scalar covariates and random effects
+
+Scalar covariates enter as in `mgcv::gam()`: `x` for linear effects and factors, `s(x)` for smooth effects. `re()` adds
+random effects for a grouping factor. For repeated visits $j$ of subject $i$, the longitudinal penalized
+functional regression model of Goldsmith et al. (2012) with a random intercept is
+
+$$
+y_{ij} = \alpha + z_i\gamma + b_i + \int X_{ij}(t)\beta(t)\,dt + \epsilon_{ij}, \qquad b_i\sim N(0, \sigma_b^2).
+$$
+
+```{r}
+long <- DTI[DTI$case == 1 & DTI$visit <= 3 & complete.cases(DTI$cca) &
+              !is.na(DTI$pasat), ]
+long$ID <- factor(long$ID)
+fit_re <- pfr(pasat ~ sex + lf(cca) + re(ID), data = long)
+```
+
+The $b_i$ are estimated with the ridge penalty $\lambda_b\sum_i b_i^2$, which is equivalent to normal
+random effects with variance $\sigma_b^2 = \sigma^2 / \lambda_b$:
+
+```{r}
+b_hat <- coef(fit_re, select = 2)$value
+beta_re <- coef(fit_re, select = 1, n = D)$value
+theta <- coef(fit_re, select = 0)
+eta <- theta["(Intercept)"] + theta["sexfemale"] * (long$sex == "female") +
+  unclass(long$cca) %*% (l * beta_re) + b_hat[as.integer(long$ID)]
+agree(fitted(fit_re), eta)
+sqrt(c(b = unname(fit_re$sig2 / fit_re$sp["s(ID)"]), eps = fit_re$sig2))
+```
+
+## Nonlinear effects: `af()`
+
+The functional generalized additive model (McLean et al., 2014) replaces $X_i(t)\beta(t)$ by a smooth function of the
+value of the covariate and of $t$:
+
+$$
+\eta_i = \alpha + \int_0^1 F\{X_i(t), t\}\,dt .
+$$
+
+The functional linear model is the special case $F(x, t) = x\beta(t)$. $F$ is represented by a
+tensor product spline, with separate penalties for the directions $t$ (first margin) and $x$ (second margin).
+
+Not every aspect of $F$ is identified. For any function $g$ with $\int g(t)\,dt = 0$, the surfaces $F(x,t)$
+and $F(x,t) + g(t)$ give the same model, and a constant added to $F$ can be moved to
+$\alpha$. The constant is removed by the constraint $\sum_i\sum_j \hat F\{X_i(t_j), t_j\} = 0$, but
+$g$ is determined only by the penalty. The default second derivative penalties do not penalize $g(t) = t - 1/2$.
+The fitted values are then unique, but $\hat F$ is not, which
+shows in a rank deficient model and extremely large standard errors. A first order penalty in the direction of $t$ penalizes all such $g$.
+
+```{r}
+fit_af_default <- pfr(pasat ~ af(cca), data = dti)
+fit_af <- pfr(pasat ~ af(cca, bs = "ps", k = c(6, 6), m = list(c(2, 1), c(2, 2))),
+              data = dti)
+summarize <- function(fit) {
+  c(rank = fit$rank, coefficients = length(coef(fit, select = 0)),
+    max_se = max(coef(fit)$se))
+}
+rbind(default = summarize(fit_af_default), first_order_in_t = summarize(fit_af))
+```
+
+The fitted values are the intercept and the quadrature sum over $\hat F$:
+
+```{r}
+F_hat <- function(fit, x, t) {
+  sm <- fit$smooth[[1]]
+  gamma <- coef(fit, select = 0)[sm$first.para:sm$last.para]
+  mgcv::PredictMat(sm, data.frame(cca.tmat = t, cca.omat = x, L.cca = 1)) %*% gamma
+}
+F_ij <- matrix(F_hat(fit_af, as.vector(X), rep(tt, each = n)), n, D)
+agree(fitted(fit_af), coef(fit_af, select = 0)[1] + F_ij %*% l)
+abs(sum(F_ij)) < 1e-6
+```
+
+Here the effective degrees of freedom are again close to a null space, this time with
+$\hat F(x, t) \approx a + bx$: a linear effect of $\int X_i(t)\,dt$. `Qtransform = TRUE` replaces
+$X_i(t)$ by its empirical quantile at $t$. `plot()` and `vis.pfr()` display the surface.
+
+```{r}
+sum(fit_af$edf[-1])
+```
+
+## Functional principal component regression
+
+### `fpc()`
+
+Instead of a rich basis for $\beta$ with a penalty, functional principal component regression (FPCR; Reiss and Ogden, 2007) uses a
+low-dimensional basis derived from the data. `fpc()` takes a B-spline basis
+$b(t) = (b_1(t), \dots, b_K(t))^\top$ ($K = 40$ by default), computes the matrix $XB$ with
+$B_{jk} = b_k(t_j)$, and uses its leading right singular vectors $V = (v_1, \dots, v_m)$:
+
+$$
+\beta(t) = \sum_{k=1}^{m} \gamma_k\, b(t)^\top v_k .
+$$
+
+The coefficients $\gamma$ are penalized with the difference penalty of the B-spline
+basis (FPCR-R, the default for `method = "svd"`) or not at all (`penalize = FALSE`). Without the penalty, the model is a linear regression on
+$m$ covariates:
+
+```{r}
+B <- mgcv::smooth.construct(mgcv::s(t, bs = "ps", k = 40),
+                            data.frame(t = tt), NULL)$X
+sv <- svd(X %*% B)
+Z <- X %*% (l * B %*% sv$v[, 1:5])
+fit_fpc0 <- pfr(pasat ~ fpc(cca, ncomp = 5, penalize = FALSE), data = dti)
+agree(fitted(fit_fpc0), fitted(lm(dti$pasat ~ Z)), tol = 1e-6)
+```
+
+Two details of `method = "svd"` differ from a principal component analysis of the curves: the columns of $XB$ are not
+centered, so that the first component mostly represents the mean curve, and `pve`, which selects the
+number of components if `ncomp` is not given, refers to the *sum of the singular values* $d_k$, not to the
+sum of their squares. This selects many more components than the usual definition would:
+
+```{r}
+share <- function(d) min(which(cumsum(d) / sum(d) > 0.99))
+fit_fpc <- pfr(pasat ~ fpc(cca), data = dti)       # pve = 0.99
+c(fpc = ncol(fit_fpc$smooth[[1]]$V.A), singular_values = share(sv$d),
+  squared_singular_values = share(sv$d^2))
+```
+
+With a penalty the number of components matters less as long as it is large enough. Without one it determines the
+smoothness of $\hat\beta$, and it is safer to choose `ncomp` explicitly.
+
+### `fpcr()`
+
+`fpcr()` is an older stand-alone implementation of FPCR-R, which also handles images as covariates. It centers the curves (or, with
+scalar covariates `covt`, replaces them by their residuals from a regression on these covariates)
+before computing the components. Its `pve` refers to the singular values as in `fpc()`. It uses the plain sum *without quadrature weights*,
+
+$$
+\hat\eta_i = \hat\alpha + \sum_{j=1}^D X_i(t_j)\hat f(t_j),
+$$
+
+so that `fhat` corresponds to $h\hat\beta(t)$, not to $\hat\beta(t)$. The intercept in
+`undecor.coef` belongs to the original, uncentered curves.
+
+```{r, results = "hide"}
+old <- fpcr(dti$pasat, xfuncs = X)
+```
+
+```{r, fig.alt = "Coefficient functions estimated with lf, fpc and fpcr."}
+agree(old$fitted.values, old$undecor.coef[1] + X %*% old$fhat)
+agree(predict(old, xfuncs = X[1:5, ]), old$fitted.values[1:5])
+b_fpc <- coef(fit_fpc, n = D)$value
+par(mar = c(4, 5, 1, 1))
+matplot(tt, cbind(beta$value, b_fpc, old$fhat / h), type = "l", col = 1,
+        xlab = "t", ylab = expression(hat(beta)(t)))
+legend("bottom", c("lf()", "fpc()", "fpcr(): fhat / h"), lty = 1:3, bty = "n")
+```
+
+The estimates look different, but all of them lie within the wide pointwise band around the estimate of `lf()` shown above,
+and the fitted values are similar:
+
+```{r}
+cor(cbind(lf = fitted(fit), fpc = fitted(fit_fpc), fpcr = old$fitted.values))
+```
+
+Note that `predict()` for `fpcr()` fits returns the response scale by default.
+
+## Curves observed on domains of different lengths
+
+`lf.vd()` (Gellar et al., 2014) is for curves $X_i$ that are observed on $[0, T_i]$ with subject-specific
+$T_i$, e.g. for daily measurements until discharge from hospital. The term is
+$\frac{1}{T_i}\int_0^{T_i}X_i(t)\beta(t, T_i)\,dt$ with a bivariate
+coefficient function, so that the effect of the covariate at time $t$ may depend on the length of the
+observation period. Curves are padded with `NA` after $T_i$, and the quadrature
+weights are normalized to sum to one for each curve. The argument `transform` offers
+alternative parametrizations, e.g. in terms of $t - T_i$ or $t/T_i$. See `?lf.vd` for an example with
+the `sofa` data.
+
+## Missing values
+
+Except in `lf.vd()`, a curve with a missing value has a missing quadrature sum, and the observation is dropped from
+the fit. To use such curves, complete them first, e.g. with
+`presmooth = "fpca.sc"` in `lf()` or `af()`, or by using the fitted curves `Yhat` of `fpca.sc()` as covariate.
+
+## References
+
+* Gellar, J. E., Colantuoni, E., Needham, D. M., and Crainiceanu, C. M. (2014). Variable-domain
+  functional regression for modeling ICU data. *Journal of the American Statistical Association*, 109(508),
+  1425-1439.
+* Goldsmith, J., Bobb, J., Crainiceanu, C., Caffo, B., and Reich, D. (2011). Penalized functional regression.
+  *Journal of Computational and Graphical Statistics*, 20(4), 830-851.
+* Goldsmith, J., Crainiceanu, C., Caffo, B., and Reich, D. (2012). Longitudinal penalized functional regression for
+  cognitive outcomes on neuronal tract measurements. *Journal of the Royal Statistical Society: Series C*,
+  61(3), 453-469.
+* McLean, M. W., Hooker, G., Staicu, A.-M., Scheipl, F., and Ruppert, D. (2014). Functional generalized additive
+  models. *Journal of Computational and Graphical Statistics*, 23(1), 249-269.
+* Reiss, P. T., and Ogden, R. T. (2007). Functional principal component regression and functional partial least
+  squares. *Journal of the American Statistical Association*, 102, 984-996.
